@@ -81,8 +81,8 @@ The 2026-12-16 [downstream adoption plan](active/downstream-adoption-plan.md)
 ([繁體中文](active/downstream-adoption-plan_zh.md)) maps an external usage survey
 to a candidate 0.19: non-exhaustive error enums, automatic Media selection on the
 main flow, a multi-target unicast probe, and documentation and migration work
-that lets existing users reach what 0.18 already ships. Implementation is not yet
-authorized.
+that lets existing users reach what 0.18 already ships. A1, the non-exhaustive
+error enums, is delivered; A2–A6 are open.
 
 2026-09-22 歸檔與校準合計將 27 組已交付計畫／批次的 46 份 Markdown 文件，
 以及一份原始審查 JSON 移至 `done/`。原 16 組 active 文件已逐份核對，

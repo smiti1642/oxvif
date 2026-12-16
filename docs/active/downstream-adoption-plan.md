@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-Status: PLANNED — written 2026-12-16; implementation is not yet authorized.
+Status: IN PROGRESS — written 2026-12-16; A1 delivered 2026-12-16 (`6b6f1c3`), A2–A6 open.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -63,8 +63,8 @@ Goal: future error variants no longer break downstream exhaustive `match`es (U6)
 
 - Add `#[non_exhaustive]` to `OnvifError`, `SoapError` and `TransportError`.
   The other public enums that are still exhaustive go to [D1](#decisions):
-  - `HttpTransportBuildError` ([transport.rs:88](../../src/transport.rs), new in 0.18)
-  - `health::ErrorClass` ([health/report.rs:91](../../src/health/report.rs))
+  - `HttpTransportBuildError` ([transport.rs:156](../../src/transport.rs), new in 0.18)
+  - `health::ErrorClass` ([health/report.rs:126](../../src/health/report.rs))
   - `stream_probe::talkback::InputError` ([talkback.rs:59](../../src/stream_probe/talkback.rs))
 - Mark the enum only. Variant construction and `match`es inside the crate are unaffected.
 - Fix the exhaustive `match`es in the workspace that stop compiling, across
@@ -75,14 +75,15 @@ Goal: future error variants no longer break downstream exhaustive `match`es (U6)
 
 Completion:
 
-- [ ] The three core enums carry the attribute, plus the enums D1 selects.
-- [ ] Each marked enum has a `compile_fail` doctest containing an exhaustive
+- [x] The three core enums carry the attribute, plus the enums D1 selects.
+- [x] Each marked enum has a `compile_fail` doctest containing an exhaustive
       `match`. Doctests compile as an external crate, so this is a standing
       proof that the attribute is present.
-- [ ] Perturbation: removing one attribute turns its `compile_fail` doctest red;
+- [x] Perturbation: removing one attribute turns its `compile_fail` doctest red;
       restoring it turns it green.
-- [ ] oxdm builds against a temporary path dependency; nothing is committed in
-      the oxdm repository.
+- [x] oxdm builds against a temporary path dependency; nothing is committed in
+      the oxdm repository. Checked: it needs the one-line migration itself, see
+      [Delivery evidence](#delivery-evidence).
 
 ### A2 — Automatic selection on the main flow (additive)
 
@@ -275,3 +276,28 @@ commit, following CLAUDE.md's commit discipline and its Before every commit rule
   neither closes nor replaces any of them.
 - P5 hardware acceptance in the [next-version plan](next-version-plan.md) is
   still waiting for evidence and is unrelated to this plan.
+
+## Delivery evidence
+
+### A1 — `6b6f1c3` (2026-12-16)
+
+- `#[non_exhaustive]` on `OnvifError`, `SoapError`, `TransportError`,
+  `HttpTransportBuildError` and `health::ErrorClass`. `InputError` stays
+  exhaustive per D1.
+- Each enum has a passing wildcard example and a `compile_fail,E0004`
+  exhaustive-match doctest. Removing the attribute from each enum in turn failed
+  exactly that enum's `compile_fail` doctest (5/5). Restoring it turned the
+  doctest green.
+- Exhaustive matches fixed with a wildcard arm and no other change:
+  `crates/oxvif-cli/src/retry.rs` (unknown variant is not retried) and
+  `tests/mock_action_snapshot.rs`.
+- Full gate, all exit 0: fmt, both clippy lines with `--workspace`, `cargo test
+  --all-features`, `cargo test`, `cargo test -p oxvif-cli`, and both `cargo doc`
+  forms under `RUSTDOCFLAGS="-D warnings"`.
+- oxdm, checked through a temporary `--config patch` to the local path, does
+  **not** compile as is. `src/views/health_overview.rs:1711` matches `ErrorClass`
+  exhaustively. With one `_ =>` arm, `cargo check --all-targets` passes, and that
+  is the only break. oxdm was restored, with nothing committed. oxdm needs that
+  line when it moves to 0.19.
+- Left for the release: the `Cargo.toml` bump to 0.19.0 and the per-feature
+  warning sweep.

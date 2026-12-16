@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：PLANNED — 2026-12-16 撰寫，尚未授權實作。程式走訪基準為 `master`
+狀態：IN PROGRESS — 2026-12-16 撰寫；A1 已於 2026-12-16 交付（`6b6f1c3`），A2–A6 未完成。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -59,8 +59,8 @@
 
 - 為 `OnvifError`、`SoapError`、`TransportError` 加上 `#[non_exhaustive]`。
   其他目前仍是窮舉的公開 enum 列入 [D1](#決策點)：
-  - `HttpTransportBuildError`（[transport.rs:88](../../src/transport.rs)，0.18 新增）
-  - `health::ErrorClass`（[health/report.rs:91](../../src/health/report.rs)）
+  - `HttpTransportBuildError`（[transport.rs:156](../../src/transport.rs)，0.18 新增）
+  - `health::ErrorClass`（[health/report.rs:126](../../src/health/report.rs)）
   - `stream_probe::talkback::InputError`（[talkback.rs:59](../../src/stream_probe/talkback.rs)）
 - 只標 enum 本身。變體的建構方式與 crate 內部的 `match` 都不受影響。
 - 修正 workspace 內因此無法編譯的窮舉 `match`，範圍包括 `crates/oxvif-cli`、`tests/`
@@ -70,11 +70,12 @@
 
 完成條件：
 
-- [ ] 三個核心 enum 加上屬性，D1 選定的 enum 也一併加上。
-- [ ] 每個標記的 enum 各有一個 `compile_fail` doctest，內容為窮舉 `match`。
+- [x] 三個核心 enum 加上屬性，D1 選定的 enum 也一併加上。
+- [x] 每個標記的 enum 各有一個 `compile_fail` doctest，內容為窮舉 `match`。
       doctest 以外部 crate 身分編譯，所以這是屬性確實存在的常駐證明。
-- [ ] 擾動驗證：移除其中一個屬性後，對應的 `compile_fail` doctest 必須變紅；還原後轉綠。
-- [ ] oxdm 暫時改成 path 依賴可以編譯；oxdm repository 不提交任何變更。
+- [x] 擾動驗證：移除其中一個屬性後，對應的 `compile_fail` doctest 必須變紅；還原後轉綠。
+- [x] oxdm 暫時改成 path 依賴可以編譯；oxdm repository 不提交任何變更。
+      已驗證：oxdm 本身需要那一行遷移，見[交付證據](#交付證據)。
 
 ### A2 — 主流程預設走自動選擇（additive）
 
@@ -244,3 +245,23 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 - [post-0.17 backlog](post-0.17-backlog_zh.md) 的 F01–F15 維持原本的處置。
   本計畫是另一條以下游使用者為中心的主線，不關閉、也不取代其中任何一項。
 - [下一版實作計畫](next-version-plan_zh.md) 的 P5 實機驗收仍在等待證據，與本計畫無關。
+
+## 交付證據
+
+### A1 — `6b6f1c3`（2026-12-16）
+
+- `OnvifError`、`SoapError`、`TransportError`、`HttpTransportBuildError` 與
+  `health::ErrorClass` 已加上 `#[non_exhaustive]`；依 D1，`InputError` 維持窮舉。
+- 每個 enum 各有一個通過的 wildcard 範例，以及一個 `compile_fail,E0004` 窮舉
+  `match` doctest。逐一移除各 enum 的屬性後，恰好該 enum 的 `compile_fail` doctest
+  變紅（5/5）；還原後轉綠。
+- 以 wildcard 分支修正窮舉 `match`，未做其他變更：`crates/oxvif-cli/src/retry.rs`
+  （未知變體不重試）與 `tests/mock_action_snapshot.rs`。
+- 完整關卡全部 exit 0：fmt、兩條加上 `--workspace` 的 clippy、`cargo test
+  --all-features`、`cargo test`、`cargo test -p oxvif-cli`，以及在
+  `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。
+- 以暫時的 `--config patch` 指向本機路徑檢查 oxdm：原樣**無法**編譯，
+  `src/views/health_overview.rs:1711` 對 `ErrorClass` 做了窮舉 `match`。加上一行
+  `_ =>` 後 `cargo check --all-targets` 通過，且這是唯一的破壞。oxdm 已還原，未提交
+  任何變更；oxdm 升級到 0.19 時需要加上這一行。
+- 留待發版：`Cargo.toml` 升到 0.19.0，以及逐 feature 的 warning sweep。
