@@ -20,7 +20,7 @@
 //! ```
 
 use std::collections::HashSet;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use tokio::net::UdpSocket;
@@ -31,6 +31,8 @@ use crate::soap::XmlNode;
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const WSD_MULTICAST: &str = "239.255.255.250:3702";
+/// WS-Discovery UDP port, the destination of every unicast probe.
+const WSD_PORT: u16 = 3702;
 const WSD_MULTICAST_ADDR: std::net::Ipv4Addr = std::net::Ipv4Addr::new(239, 255, 255, 250);
 /// Maximum UDP datagram size (IPv4 theoretical maximum).
 const UDP_MAX_SIZE: usize = 65_535;
@@ -237,7 +239,7 @@ pub async fn probe_rounds(
 /// Useful for "is this device still there" checks against a known address —
 /// avoids flooding the LAN with multicast and works across subnets where
 /// multicast WS-Discovery cannot reach. The target only needs to listen on
-/// UDP 3702 (every ONVIF device does).
+/// UDP 3702 (every ONVIF device does). `ip` may be IPv4 or IPv6.
 ///
 /// Sends both `NetworkVideoTransmitter` and `Device` probes (the same dual
 /// probe used by [`probe`] / [`probe_rounds`]) and deduplicates the responses
@@ -263,8 +265,7 @@ pub async fn probe_rounds(
 /// # }
 /// ```
 pub async fn probe_unicast(ip: IpAddr, timeout_dur: Duration) -> Vec<DiscoveredDevice> {
-    let target = format!("{ip}:3702");
-    probe_unicast_inner(timeout_dur, &target)
+    probe_unicast_inner(timeout_dur, SocketAddr::new(ip, WSD_PORT))
         .await
         .unwrap_or_default()
 }
@@ -370,14 +371,13 @@ fn merge_unique(target: &mut Vec<String>, incoming: Vec<String>) {
 /// rule applies because cameras often respond once per probe type.
 async fn probe_unicast_inner(
     timeout_dur: Duration,
-    target: &str,
+    target: SocketAddr,
 ) -> std::io::Result<Vec<DiscoveredDevice>> {
-    // Resolve target up front so we can pick the matching bind family. If
-    // resolution fails we still try the OS default (`0.0.0.0:0`) — covers
-    // hostnames that resolve only at send time on some platforms.
-    let bind_addr: &str = match target.parse::<std::net::SocketAddr>() {
-        Ok(addr) if addr.is_ipv6() => "[::]:0",
-        _ => "0.0.0.0:0",
+    // The socket must be of the target's family: a send across families fails.
+    let bind_addr = if target.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
     };
 
     let sock = UdpSocket::bind(bind_addr).await?;
@@ -1628,7 +1628,7 @@ mod tests {
             }
         });
 
-        let devices = probe_unicast_inner(Duration::from_millis(500), &mock_addr.to_string())
+        let devices = probe_unicast_inner(Duration::from_millis(500), mock_addr)
             .await
             .unwrap();
 
@@ -1637,6 +1637,45 @@ mod tests {
             devices[0].endpoint,
             "uuid:unicast-mock-0000-0000-000000000010"
         );
+    }
+
+    /// An IPv6 target is probed from an IPv6 socket and found. Before this
+    /// was fixed, `probe_unicast` wrote an IPv6 target as `::1:3702`, which is
+    /// not a socket address, so the send failed silently and the result was
+    /// always empty. Skipped where the host has no IPv6 loopback.
+    #[tokio::test]
+    async fn test_probe_unicast_reaches_ipv6_target() {
+        use std::time::Duration;
+        use tokio::net::UdpSocket;
+
+        let Ok(mock) = UdpSocket::bind("[::1]:0").await else {
+            eprintln!("skipped: no IPv6 loopback");
+            return;
+        };
+        let mock_addr = mock.local_addr().unwrap();
+        assert!(mock_addr.is_ipv6());
+
+        let canned = probe_match_xml(
+            "uuid:unicast-mock-0000-0000-000000000016",
+            "http://[::1]/onvif/device_service",
+        );
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; UDP_MAX_SIZE];
+            if let Ok((_, src)) = mock.recv_from(&mut buf).await {
+                let _ = mock.send_to(canned.as_bytes(), src).await;
+            }
+        });
+
+        let devices = probe_unicast_inner(Duration::from_millis(500), mock_addr)
+            .await
+            .unwrap();
+
+        assert_eq!(devices.len(), 1);
+        assert_eq!(
+            devices[0].endpoint,
+            "uuid:unicast-mock-0000-0000-000000000016"
+        );
+        assert_eq!(devices[0].xaddrs, ["http://[::1]/onvif/device_service"]);
     }
 
     /// Dropping the `probe_inner` future via `tokio::select!` must return
@@ -1672,11 +1711,11 @@ mod tests {
             let s = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
             let addr = s.local_addr().unwrap();
             drop(s);
-            addr.to_string()
+            addr
         };
 
         let started = Instant::now();
-        let devices = probe_unicast_inner(Duration::from_millis(150), &probe_target)
+        let devices = probe_unicast_inner(Duration::from_millis(150), probe_target)
             .await
             .unwrap();
 

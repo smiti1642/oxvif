@@ -92,6 +92,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its bottles remain artifacts of the release workflow run. The 0.18.0 Release
   was trimmed to the same set; GitHub shows a SHA-256 digest for each asset.
 
+### Fixed
+
+- `discovery::probe_unicast` now reaches an IPv6 address. It wrote the target
+  as `{ip}:3702`, which for IPv6 (`::1:3702`) is not a socket address, so the
+  send failed silently and every IPv6 probe returned an empty list. IPv4 is
+  unaffected.
+
 ### Security
 
 - Lock `serde_json` 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650
