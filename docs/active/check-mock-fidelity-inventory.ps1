@@ -140,12 +140,25 @@ fn dispatch_demo(op: &str) -> Option<String> {
     $readerSource = "fn sample() {`n extract_tag(body, name);`n extract_tag(body, name);`n}`n#[cfg(test)]`nmod tests {`nfn check() {`n extract_attr(body, name, attr);`n}`n}"
     $readerSites = @(Get-ReaderSites $readerSource 'src/demo.rs')
     Assert-IndexEqual @('src/demo.rs::sample|extract_tag|production', 'src/demo.rs::sample|extract_tag|production', 'src/demo.rs::check|extract_attr|test') @($readerSites | ForEach-Object { "$($_.Site)|$($_.Helper)|$($_.Kind)" }) 'Reader control'
-    Write-Output 'PASS: Action/reader positive controls and 7 rejection controls; no files modified.'
+    $literalSource = 'fn go() { send("http://www.onvif.org/ver10/media/wsdl/GetProfiles"); let ns = "http://www.onvif.org/ver10/media/wsdl"; let topic = "http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet"; }'
+    $literalSites = @(Get-LiteralActionSites $literalSource 'src/demo.rs')
+    Assert-IndexEqual @('src/demo.rs::go|media.GetProfiles') @($literalSites | ForEach-Object { "$($_.Site)|$(Get-ActionRoute $_.Action)" }) 'Literal Action control'
+    $dynamicSource = "fn dispatch() {}`n#[cfg(test)]`nmod tests {`n    const NS_DEMO: &str = `"http://www.onvif.org/ver10/media/wsdl`";`n    const DYNAMIC_ACTIONS: &[(&str, &str, &str, Routing)] = &[`n        // demo rows`n        (`"demo.rs`", NS_DEMO, `"GetProfiles`", Routed),`n        (`"demo.rs`", NS_DEMO, `"GetOSDs`", Unrouted),`n    ];`n    const UNROUTED_CLIENT_ACTIONS: &[&str] = &[`"http://www.onvif.org/ver10/media/wsdl/GetOSD`"];`n}"
+    $dynamicSites = @(Get-DynamicActionSites $dynamicSource)
+    Assert-IndexEqual @('src/demo.rs|media.GetProfiles|True', 'src/demo.rs|media.GetOSDs|False') @(
+        $dynamicSites | ForEach-Object { "$($_.Site)|$(Get-ActionRoute $_.Action)|$($_.Routed)" }
+    ) 'Run-time Action control'
+    Assert-IndexEqual @('http://www.onvif.org/ver10/media/wsdl/GetOSD') @(Get-UnroutedLiteralActions $dynamicSource) 'Unrouted literal control'
+    Assert-Rejected { Get-DynamicActionSites ($dynamicSource.Replace('Unrouted)', 'Maybe)')) | Out-Null } 'Unrecognized DYNAMIC_ACTIONS row syntax'
+    Assert-Rejected { Get-DynamicActionSites ($dynamicSource.Replace('NS_DEMO, "GetOSDs"', 'NS_OTHER, "GetOSDs"')) | Out-Null } 'Unknown DYNAMIC_ACTIONS namespace'
+    Assert-Rejected { Get-DynamicActionSites 'fn dispatch() {}' | Out-Null } 'No dispatch test module'
+    Write-Output 'PASS: Action/reader positive controls and 10 rejection controls; no files modified.'
 }
 
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $dispatchPath = Join-Path $repository 'src/mock/dispatch.rs'
-$sourceRows = @(Get-Routes (Get-Content -LiteralPath $dispatchPath -Encoding UTF8 -Raw))
+$dispatchSource = Get-Content -LiteralPath $dispatchPath -Encoding UTF8 -Raw
+$sourceRows = @(Get-Routes $dispatchSource)
 $english = @(Get-Ledger (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'mock-fidelity-operation-ledger.md') -Encoding UTF8 -Raw))
 $chinese = @(Get-Ledger (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'mock-fidelity-operation-ledger_zh.md') -Encoding UTF8 -Raw))
 Assert-RoutesMatch $sourceRows $english
@@ -181,9 +194,21 @@ foreach ($path in @('src/overlays.rs', 'src/overlays/osd.rs', 'src/overlays/mask
     $source = Get-Content -LiteralPath (Join-Path $repository $path) -Encoding UTF8 -Raw
     $actions += @(Get-OverlayActionSites $source $path $binding.Groups[1].Value)
 }
+foreach ($path in @('src/events.rs', 'src/media_workflow.rs', 'src/ptz_motion.rs')) {
+    $source = Get-Content -LiteralPath (Join-Path $repository $path) -Encoding UTF8 -Raw
+    $actions += @(Get-LiteralActionSites $source $path)
+}
+$dynamic = @(Get-DynamicActionSites $dispatchSource)
+# Overlay calls are already indexed per method above; the table adds the other run-time clients.
+$actions += @($dynamic | Where-Object { $_.Site -notlike 'src/overlays*' } | ForEach-Object {
+    [pscustomobject]@{ Site = $_.Site; Action = $_.Action }
+})
 if ($actions.Count -eq 0) { throw 'Empty client Action inventory.' }
 $actionRows = @($actions | ForEach-Object { "$($_.Site)|$($_.Action)|$(Get-ActionRoute $_.Action)" })
-$keys = @($actions | ForEach-Object { Get-ActionRoute $_.Action } | Sort-Object -Unique)
+# Client Actions dispatch.rs declares Unrouted have no route yet; they stay in the source index.
+$unrouted = @(@($dynamic | Where-Object { -not $_.Routed } | ForEach-Object { Get-ActionRoute $_.Action }) +
+    @(Get-UnroutedLiteralActions $dispatchSource | ForEach-Object { Get-ActionRoute $_ }) | Sort-Object -Unique)
+$keys = @($actions | ForEach-Object { Get-ActionRoute $_.Action } | Sort-Object -Unique | Where-Object { $unrouted -cnotcontains $_ })
 # GetSearchState is exposed by the Mock SOAP runtime and exercised via raw requests.
 $mockOnlyKey = 'search.GetSearchState'
 Assert-IndexEqual @($sourceRows | ForEach-Object { $_.Key }) ($keys + $mockOnlyKey) 'Action route coverage'
@@ -199,5 +224,5 @@ foreach ($name in @('mock-fidelity-source-audit.md', 'mock-fidelity-source-audit
     Assert-IndexEqual $actionRows @(Get-AuditRows $audit 'action') 'Action source index'
     Assert-IndexEqual $readerRows @(Get-AuditRows $audit 'reader') 'Reader source index'
 }
-Write-Output "PASS: $($actions.Count) client Action sites cover $($keys.Count) routes plus one Mock-only route; $($readers.Count) reader occurrences match both source audits."
+Write-Output "PASS: $($actions.Count) client Action sites cover $($keys.Count) routes plus one Mock-only route; $($unrouted.Count) declared Unrouted; $($readers.Count) reader occurrences match both source audits."
 Write-Output 'NOT CHECKED: normative contracts, arbitrary Rust syntax/aliases, transitive call graphs, runtime Action rejection, fidelity, or CI execution.'

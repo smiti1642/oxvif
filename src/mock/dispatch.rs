@@ -655,18 +655,21 @@ mod tests {
     /// in `DYNAMIC_ACTIONS`; `dynamic_actions_match_their_sources` keeps that
     /// list in step with these files.
     const DYNAMIC_SOURCES: &[(&str, &str)] = &[
-        ("analytics", include_str!("../analytics.rs")),
+        ("analytics.rs", include_str!("../analytics.rs")),
         (
-            "audio_configuration",
+            "audio_configuration.rs",
             include_str!("../audio_configuration.rs"),
         ),
-        ("event_references", include_str!("../events.rs")),
-        ("overlays", include_str!("../overlays.rs")),
-        ("overlays::mask", include_str!("../overlays/mask.rs")),
-        ("overlays::osd", include_str!("../overlays/osd.rs")),
-        ("recording::export", include_str!("../recording/export.rs")),
+        ("events.rs", include_str!("../events.rs")),
+        ("overlays.rs", include_str!("../overlays.rs")),
+        ("overlays/mask.rs", include_str!("../overlays/mask.rs")),
+        ("overlays/osd.rs", include_str!("../overlays/osd.rs")),
         (
-            "recording::timeline",
+            "recording/export.rs",
+            include_str!("../recording/export.rs"),
+        ),
+        (
+            "recording/timeline.rs",
             include_str!("../recording/timeline.rs"),
         ),
     ];
@@ -690,84 +693,75 @@ mod tests {
     const NS_PULL_POINT: &str = "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription";
 
     /// Every action the `DYNAMIC_SOURCES` clients can send, as
-    /// `(namespace, action tail, routing)`.
+    /// `(source, namespace, action tail, routing)`. `source` is the
+    /// `DYNAMIC_SOURCES` key; `docs/active/check-mock-fidelity-inventory.ps1`
+    /// reads this table as the run-time part of its client Action inventory.
     ///
-    /// `dynamic_actions_match_their_sources` compares operation *names* only.
-    /// Which namespaces an operation is sent on (Media1, Media2 or both, per
-    /// `MediaService` binding) is read from the client code by hand.
-    const DYNAMIC_ACTIONS: &[(&str, &str, Routing)] = &[
+    /// `dynamic_actions_match_their_sources` compares operation *names* per
+    /// source. Which namespaces an operation is sent on (Media1, Media2 or both,
+    /// per `MediaService` binding) is read from the client code by hand.
+    #[rustfmt::skip]
+    const DYNAMIC_ACTIONS: &[(&str, &str, &str, Routing)] = &[
         // analytics: the mock has no Analytics service at all.
-        (NS_ANALYTICS, "GetServiceCapabilities", Unrouted),
-        (NS_ANALYTICS, "GetRules", Unrouted),
-        (NS_ANALYTICS, "GetAnalyticsModules", Unrouted),
-        (NS_ANALYTICS, "GetSupportedRules", Unrouted),
-        (NS_ANALYTICS, "GetSupportedAnalyticsModules", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetServiceCapabilities", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetRules", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetAnalyticsModules", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetSupportedRules", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetSupportedAnalyticsModules", Unrouted),
         // audio_configuration on Media1: get, list, compatible list, options
         // and set for each family.
-        (NS_MEDIA1, "GetAudioSourceConfiguration", Unrouted),
-        (NS_MEDIA1, "GetAudioSourceConfigurations", Routed),
-        (
-            NS_MEDIA1,
-            "GetCompatibleAudioSourceConfigurations",
-            Unrouted,
-        ),
-        (NS_MEDIA1, "GetAudioSourceConfigurationOptions", Unrouted),
-        (NS_MEDIA1, "SetAudioSourceConfiguration", Unrouted),
-        (NS_MEDIA1, "GetAudioOutputConfiguration", Unrouted),
-        (NS_MEDIA1, "GetAudioOutputConfigurations", Unrouted),
-        (
-            NS_MEDIA1,
-            "GetCompatibleAudioOutputConfigurations",
-            Unrouted,
-        ),
-        (NS_MEDIA1, "GetAudioOutputConfigurationOptions", Unrouted),
-        (NS_MEDIA1, "SetAudioOutputConfiguration", Unrouted),
-        (NS_MEDIA1, "GetAudioDecoderConfiguration", Unrouted),
-        (NS_MEDIA1, "GetAudioDecoderConfigurations", Unrouted),
-        (
-            NS_MEDIA1,
-            "GetCompatibleAudioDecoderConfigurations",
-            Unrouted,
-        ),
-        (NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Unrouted),
-        (NS_MEDIA1, "SetAudioDecoderConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioSourceConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioOutputConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioOutputConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioDecoderConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioDecoderConfiguration", Unrouted),
         // audio_configuration on Media2: get goes through the plural list,
         // and there is no compatible list.
-        (NS_MEDIA2, "GetAudioSourceConfigurations", Routed),
-        (NS_MEDIA2, "GetAudioSourceConfigurationOptions", Unrouted),
-        (NS_MEDIA2, "SetAudioSourceConfiguration", Unrouted),
-        (NS_MEDIA2, "GetAudioOutputConfigurations", Routed),
-        (NS_MEDIA2, "GetAudioOutputConfigurationOptions", Unrouted),
-        (NS_MEDIA2, "SetAudioOutputConfiguration", Unrouted),
-        (NS_MEDIA2, "GetAudioDecoderConfigurations", Routed),
-        (NS_MEDIA2, "GetAudioDecoderConfigurationOptions", Unrouted),
-        (NS_MEDIA2, "SetAudioDecoderConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioSourceConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioSourceConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioOutputConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioOutputConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioOutputConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioDecoderConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioDecoderConfigurationOptions", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioDecoderConfiguration", Unrouted),
         // overlays: Media2 OSD and privacy masks.
-        (NS_MEDIA2, "GetServiceCapabilities", Routed),
-        (NS_MEDIA2, "GetOSDs", Routed),
-        (NS_MEDIA2, "GetOSDOptions", Routed),
-        (NS_MEDIA2, "CreateOSD", Routed),
-        (NS_MEDIA2, "SetOSD", Routed),
-        (NS_MEDIA2, "DeleteOSD", Routed),
-        (NS_MEDIA2, "GetMasks", Routed),
-        (NS_MEDIA2, "GetMaskOptions", Routed),
-        (NS_MEDIA2, "CreateMask", Routed),
-        (NS_MEDIA2, "SetMask", Routed),
-        (NS_MEDIA2, "DeleteMask", Routed),
+        ("overlays.rs", NS_MEDIA2, "GetServiceCapabilities", Routed),
+        ("overlays/osd.rs", NS_MEDIA2, "GetOSDs", Routed),
+        ("overlays/osd.rs", NS_MEDIA2, "GetOSDOptions", Routed),
+        ("overlays/osd.rs", NS_MEDIA2, "CreateOSD", Routed),
+        ("overlays/osd.rs", NS_MEDIA2, "SetOSD", Routed),
+        ("overlays/osd.rs", NS_MEDIA2, "DeleteOSD", Routed),
+        ("overlays/mask.rs", NS_MEDIA2, "GetMasks", Routed),
+        ("overlays/mask.rs", NS_MEDIA2, "GetMaskOptions", Routed),
+        ("overlays/mask.rs", NS_MEDIA2, "CreateMask", Routed),
+        ("overlays/mask.rs", NS_MEDIA2, "SetMask", Routed),
+        ("overlays/mask.rs", NS_MEDIA2, "DeleteMask", Routed),
         // recording::export
-        (NS_RECORDING, "ExportRecordedData", Unrouted),
-        (NS_RECORDING, "StopExportRecordedData", Unrouted),
-        (NS_RECORDING, "GetExportRecordedDataState", Unrouted),
+        ("recording/export.rs", NS_RECORDING, "ExportRecordedData", Unrouted),
+        ("recording/export.rs", NS_RECORDING, "StopExportRecordedData", Unrouted),
+        ("recording/export.rs", NS_RECORDING, "GetExportRecordedDataState", Unrouted),
         // recording::timeline
-        (NS_SEARCH, "GetRecordingSummary", Unrouted),
-        (NS_SEARCH, "GetRecordingInformation", Unrouted),
-        (NS_SEARCH, "GetMediaAttributes", Unrouted),
-        (NS_SEARCH, "FindEvents", Unrouted),
-        (NS_SEARCH, "GetEventSearchResults", Unrouted),
-        (NS_SEARCH, "EndSearch", Routed),
+        ("recording/timeline.rs", NS_SEARCH, "GetRecordingSummary", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "GetRecordingInformation", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "GetMediaAttributes", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "FindEvents", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "GetEventSearchResults", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "EndSearch", Routed),
         // events: commands addressed to a referenced pull point.
-        (NS_PULL_POINT, "SeekRequest", Unrouted),
-        (NS_PULL_POINT, "SetSynchronizationPointRequest", Routed),
+        ("events.rs", NS_PULL_POINT, "SeekRequest", Unrouted),
+        ("events.rs", NS_PULL_POINT, "SetSynchronizationPointRequest", Routed),
     ];
 
     /// `src` without its test module and comment lines, so a scan sees only
@@ -893,7 +887,7 @@ mod tests {
     fn dynamic_actions_are_routed_as_declared() {
         let state = MockState::new();
         let mut wrong = Vec::new();
-        for &(namespace, tail, routing) in DYNAMIC_ACTIONS {
+        for &(_, namespace, tail, routing) in DYNAMIC_ACTIONS {
             let action = format!("{namespace}/{tail}");
             let body = Route::resolve(&action)
                 .map(|_| empty_operation(&action))
@@ -911,28 +905,33 @@ mod tests {
         assert!(wrong.is_empty(), "\n  {}", wrong.join("\n  "));
     }
 
-    /// `DYNAMIC_ACTIONS` names exactly the operations its sources send, so a new
+    /// `DYNAMIC_ACTIONS` names exactly the operations each source sends, so a new
     /// run-time operation cannot skip the routing check above.
     #[test]
     fn dynamic_actions_match_their_sources() {
-        let sent: BTreeSet<String> = DYNAMIC_SOURCES
-            .iter()
-            .flat_map(|(_, src)| dynamic_operations(src))
-            .collect();
-        let listed: BTreeSet<String> = DYNAMIC_ACTIONS
-            .iter()
-            .map(|(_, tail, _)| tail.strip_suffix("Request").unwrap_or(tail).to_owned())
-            .collect();
-        assert_eq!(
-            sent.difference(&listed).collect::<Vec<_>>(),
-            Vec::<&String>::new(),
-            "sent by a DYNAMIC_SOURCES file but missing from DYNAMIC_ACTIONS"
-        );
-        assert_eq!(
-            listed.difference(&sent).collect::<Vec<_>>(),
-            Vec::<&String>::new(),
-            "listed in DYNAMIC_ACTIONS but sent by no DYNAMIC_SOURCES file"
-        );
+        let mut wrong = Vec::new();
+        for &(source, _, _, _) in DYNAMIC_ACTIONS {
+            if !DYNAMIC_SOURCES.iter().any(|(name, _)| *name == source) {
+                wrong.push(format!("row names unknown source {source}"));
+            }
+        }
+        for (source, text) in DYNAMIC_SOURCES {
+            let sent = dynamic_operations(text);
+            let listed: BTreeSet<String> = DYNAMIC_ACTIONS
+                .iter()
+                .filter(|row| row.0 == *source)
+                .map(|row| row.2.strip_suffix("Request").unwrap_or(row.2).to_owned())
+                .collect();
+            for name in sent.difference(&listed) {
+                wrong.push(format!("{source} sends {name}; add it to DYNAMIC_ACTIONS"));
+            }
+            for name in listed.difference(&sent) {
+                wrong.push(format!(
+                    "DYNAMIC_ACTIONS lists {name} for {source}, which never sends it"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "\n  {}", wrong.join("\n  "));
     }
 
     /// Every source outside the mock that names an action URI or a run-time

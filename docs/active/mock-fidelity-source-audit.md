@@ -8,7 +8,7 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | W00 reconciles 170 Mock routes with the dispatcher and 174 client Action sites with the source index. K27 collision retention and request-aware replay were repaired in [the migration](../replay-storage.md). |
+| Confirmed | W00 reconciles 170 Mock routes with the dispatcher and 226 client Action sites with the source index; 35 of those Actions are declared Unrouted. K27 collision retention and request-aware replay were repaired in [the migration](../replay-storage.md). |
 | Remaining | W02 transitive helper/field classification and migration ownership remain partial. The 162 indexed reader occurrences include tests, discovery and canonicalization; they are not 162 bugs or a backlog of identical replacements. |
 | Next step / exit criteria | For the next selected service, trace all transitive readers/renderers/state effects and assign each to migration or intentional isolation. Re-run [the checker](check-mock-fidelity-inventory.ps1); preserve the direct index and attach field-specific C01–C12 evidence in the batch card. |
 
@@ -253,6 +253,80 @@ These calls use the Media2 namespace and operation name to construct the Action 
 | `src/overlays/mask.rs::create_mask` | `http://www.onvif.org/ver20/media/wsdl/CreateMask` | `media2.CreateMask` |
 | `src/overlays/mask.rs::set_mask` | `http://www.onvif.org/ver20/media/wsdl/SetMask` | `media2.SetMask` |
 | `src/overlays/mask.rs::delete_mask` | `http://www.onvif.org/ver20/media/wsdl/DeleteMask` | `media2.DeleteMask` |
+
+### Inline Action literals outside `src/client/`
+
+Typed workflows in `src/events.rs`, `src/media_workflow.rs` and `src/ptz_motion.rs`
+pass full Action URIs inline. The checker reads them with `Get-LiteralActionSites`
+and skips namespace and value URIs.
+
+| Site | Action | Route |
+| --- | --- | --- |
+| `src/events.rs::persistent_notification_storage` | `http://www.onvif.org/ver10/events/wsdl/EventPortType/GetServiceCapabilitiesRequest` | `events.GetServiceCapabilitiesRequest` |
+| `src/events.rs::create_referenced_pull_point_filtered` | `http://www.onvif.org/ver10/events/wsdl/EventPortType/CreatePullPointSubscriptionRequest` | `events.CreatePullPointSubscriptionRequest` |
+| `src/events.rs::pull_referenced_messages` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/PullMessagesRequest` | `events.PullMessagesRequest` |
+| `src/events.rs::renew_referenced_pull_point` | `http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest` | `events.RenewRequest` |
+| `src/events.rs::unsubscribe_referenced_pull_point` | `http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/UnsubscribeRequest` | `events.UnsubscribeRequest` |
+| `src/media_workflow.rs::media_compatible_video_encoders` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleVideoEncoderConfigurations` | `media.GetCompatibleVideoEncoderConfigurations` |
+| `src/media_workflow.rs::media_compatible_video_encoders` | `http://www.onvif.org/ver20/media/wsdl/GetVideoEncoderConfigurations` | `media2.GetVideoEncoderConfigurations` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/AbsoluteMove` | `ptz.AbsoluteMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/RelativeMove` | `ptz.RelativeMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove` | `ptz.ContinuousMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/Stop` | `ptz.Stop` |
+| `src/ptz_motion.rs::ptz_motion_capabilities` | `http://www.onvif.org/ver20/ptz/wsdl/GetConfigurationOptions` | `ptz.GetConfigurationOptions` |
+
+### Run-time Actions from `DYNAMIC_ACTIONS`
+
+These clients choose the operation at run time (`ScopedService::call`, the audio
+operation macro and the referenced event commands), so the site is the source
+file, not a method. The checker reads the `DYNAMIC_ACTIONS` table in
+`src/mock/dispatch.rs`, which `dynamic_actions_match_their_sources` keeps equal
+to each file. Overlay rows are indexed per method above. An Action that table
+declares `Unrouted` stays in this index but is left out of route coverage until
+the mock routes it.
+
+| Site | Action | Route |
+| --- | --- | --- |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetServiceCapabilities` | `analytics.GetServiceCapabilities` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetRules` | `analytics.GetRules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetAnalyticsModules` | `analytics.GetAnalyticsModules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetSupportedRules` | `analytics.GetSupportedRules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetSupportedAnalyticsModules` | `analytics.GetSupportedAnalyticsModules` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfiguration` | `media.GetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfigurations` | `media.GetAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioSourceConfigurations` | `media.GetCompatibleAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfigurationOptions` | `media.GetAudioSourceConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioSourceConfiguration` | `media.SetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfiguration` | `media.GetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfigurations` | `media.GetAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioOutputConfigurations` | `media.GetCompatibleAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfigurationOptions` | `media.GetAudioOutputConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioOutputConfiguration` | `media.SetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfiguration` | `media.GetAudioDecoderConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfigurations` | `media.GetAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioDecoderConfigurations` | `media.GetCompatibleAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfigurationOptions` | `media.GetAudioDecoderConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioDecoderConfiguration` | `media.SetAudioDecoderConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioSourceConfigurations` | `media2.GetAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioSourceConfigurationOptions` | `media2.GetAudioSourceConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioSourceConfiguration` | `media2.SetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioOutputConfigurations` | `media2.GetAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioOutputConfigurationOptions` | `media2.GetAudioOutputConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioOutputConfiguration` | `media2.SetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioDecoderConfigurations` | `media2.GetAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioDecoderConfigurationOptions` | `media2.GetAudioDecoderConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioDecoderConfiguration` | `media2.SetAudioDecoderConfiguration` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/ExportRecordedData` | `recording.ExportRecordedData` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/StopExportRecordedData` | `recording.StopExportRecordedData` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/GetExportRecordedDataState` | `recording.GetExportRecordedDataState` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetRecordingSummary` | `search.GetRecordingSummary` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetRecordingInformation` | `search.GetRecordingInformation` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetMediaAttributes` | `search.GetMediaAttributes` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/FindEvents` | `search.FindEvents` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetEventSearchResults` | `search.GetEventSearchResults` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/EndSearch` | `search.EndSearch` |
+| `src/events.rs` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SeekRequest` | `events.SeekRequest` |
+| `src/events.rs` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SetSynchronizationPointRequest` | `events.SetSynchronizationPointRequest` |
 
 ## Reader call sites
 

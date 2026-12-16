@@ -23,6 +23,7 @@ function Get-ActionRoute([string]$Action) {
         'ver10/media' = 'media'; 'ver20/media' = 'media2'
         'ver20/ptz' = 'ptz'; 'ver20/imaging' = 'imaging'
         'ver10/recording' = 'recording'; 'ver10/search' = 'search'; 'ver10/replay' = 'replay'
+        'ver20/analytics' = 'analytics'
     }
     $match = [regex]::Match($Action, '^http://www\.onvif\.org/(ver\d+/[a-z]+)/wsdl/([A-Za-z0-9]+)$')
     if ($match.Success -and $families.ContainsKey($match.Groups[1].Value)) {
@@ -53,6 +54,62 @@ function Get-OverlayActionSites([string]$Source, [string]$Path, [string]$Namespa
             Action = "$Namespace/$($operation.Groups[1].Value)"
         }
     }
+}
+
+function Get-LiteralActionSites([string]$Source, [string]$Path) {
+    # Typed workflows outside src/client name full Action URIs inline, not as `const ACTION`.
+    $production = ($Source -split '#\[cfg\(test\)\]', 2)[0]
+    $production = [regex]::Replace($production, '(?m)^\s*//[^\r\n]*', '')
+    $pattern = '"(http://(?:www\.onvif\.org/[^"\s]*/wsdl|docs\.oasis-open\.org/wsn/bw-2)/[^"\s]+)"'
+    foreach ($literal in [regex]::Matches($production, $pattern)) {
+        $action = $literal.Groups[1].Value
+        # Namespace and value URIs do not end in an operation-shaped segment.
+        if ($action -cnotmatch '/[A-Z][A-Za-z0-9]*$') { continue }
+        $functions = [regex]::Matches($production.Substring(0, $literal.Index), '\bfn\s+(\w+)')
+        if ($functions.Count -eq 0) { throw "Literal Action without source method: $Path" }
+        [pscustomobject]@{
+            Site = "${Path}::$($functions[$functions.Count - 1].Groups[1].Value)"
+            Action = $action
+        }
+    }
+}
+
+function Get-DispatchTests([string]$Dispatch) {
+    $parts = $Dispatch -split '#\[cfg\(test\)\]', 2
+    if ($parts.Count -ne 2) { throw 'No dispatch test module; audit extractor.' }
+    return $parts[1]
+}
+
+function Get-DynamicActionSites([string]$Dispatch) {
+    # Run-time Actions come from dispatch.rs's DYNAMIC_ACTIONS test table, which
+    # dynamic_actions_match_their_sources keeps equal to each client source.
+    $tests = Get-DispatchTests $Dispatch
+    $namespaces = @{}
+    foreach ($constant in [regex]::Matches($tests, 'const (NS_[A-Z0-9_]+): &str = "([^"]+)";')) {
+        $namespaces[$constant.Groups[1].Value] = $constant.Groups[2].Value
+    }
+    $table = [regex]::Match($tests, '(?s)const DYNAMIC_ACTIONS: &\[\(&str, &str, &str, Routing\)\] = &\[(.*?)\r?\n    \];')
+    if (-not $table.Success) { throw 'DYNAMIC_ACTIONS table not found; audit extractor.' }
+    $body = [regex]::Replace($table.Groups[1].Value, '(?m)^\s*//[^\r\n]*', '')
+    $rows = [regex]::Matches($body, '\(\s*"([a-z_/]+\.rs)",\s*(NS_[A-Z0-9_]+),\s*"([A-Za-z0-9]+)",\s*(Routed|Unrouted),?\s*\)')
+    if ($rows.Count -eq 0 -or [regex]::Matches($body, '\(').Count -ne $rows.Count) {
+        throw 'Unrecognized DYNAMIC_ACTIONS row syntax; audit extractor.'
+    }
+    foreach ($row in $rows) {
+        $namespace = $row.Groups[2].Value
+        if (-not $namespaces.ContainsKey($namespace)) { throw "Unknown DYNAMIC_ACTIONS namespace: $namespace" }
+        [pscustomobject]@{
+            Site = "src/$($row.Groups[1].Value)"
+            Action = "$($namespaces[$namespace])/$($row.Groups[3].Value)"
+            Routed = $row.Groups[4].Value -ceq 'Routed'
+        }
+    }
+}
+
+function Get-UnroutedLiteralActions([string]$Dispatch) {
+    $list = [regex]::Match((Get-DispatchTests $Dispatch), '(?s)const UNROUTED_CLIENT_ACTIONS: &\[&str\] =\s*&\[(.*?)\];')
+    if (-not $list.Success) { throw 'UNROUTED_CLIENT_ACTIONS not found; audit extractor.' }
+    foreach ($action in [regex]::Matches($list.Groups[1].Value, '"([^"]+)"')) { $action.Groups[1].Value }
 }
 
 function Get-ReaderSites([string]$Source, [string]$Path) {

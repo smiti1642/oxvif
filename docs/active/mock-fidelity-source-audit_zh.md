@@ -245,6 +245,77 @@ W19 其餘項目仍未結案。
 | `src/overlays/mask.rs::set_mask` | `http://www.onvif.org/ver20/media/wsdl/SetMask` | `media2.SetMask` |
 | `src/overlays/mask.rs::delete_mask` | `http://www.onvif.org/ver20/media/wsdl/DeleteMask` | `media2.DeleteMask` |
 
+### `src/client/` 以外的內嵌 Action 字串
+
+`src/events.rs`、`src/media_workflow.rs` 與 `src/ptz_motion.rs` 的型別化流程直接傳入完整
+Action URI。checker 以 `Get-LiteralActionSites` 讀取，並略過 namespace 與數值 URI。
+
+| 位置 | Action | 路由 |
+| --- | --- | --- |
+| `src/events.rs::persistent_notification_storage` | `http://www.onvif.org/ver10/events/wsdl/EventPortType/GetServiceCapabilitiesRequest` | `events.GetServiceCapabilitiesRequest` |
+| `src/events.rs::create_referenced_pull_point_filtered` | `http://www.onvif.org/ver10/events/wsdl/EventPortType/CreatePullPointSubscriptionRequest` | `events.CreatePullPointSubscriptionRequest` |
+| `src/events.rs::pull_referenced_messages` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/PullMessagesRequest` | `events.PullMessagesRequest` |
+| `src/events.rs::renew_referenced_pull_point` | `http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest` | `events.RenewRequest` |
+| `src/events.rs::unsubscribe_referenced_pull_point` | `http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/UnsubscribeRequest` | `events.UnsubscribeRequest` |
+| `src/media_workflow.rs::media_compatible_video_encoders` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleVideoEncoderConfigurations` | `media.GetCompatibleVideoEncoderConfigurations` |
+| `src/media_workflow.rs::media_compatible_video_encoders` | `http://www.onvif.org/ver20/media/wsdl/GetVideoEncoderConfigurations` | `media2.GetVideoEncoderConfigurations` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/AbsoluteMove` | `ptz.AbsoluteMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/RelativeMove` | `ptz.RelativeMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove` | `ptz.ContinuousMove` |
+| `src/ptz_motion.rs::motion_body` | `http://www.onvif.org/ver20/ptz/wsdl/Stop` | `ptz.Stop` |
+| `src/ptz_motion.rs::ptz_motion_capabilities` | `http://www.onvif.org/ver20/ptz/wsdl/GetConfigurationOptions` | `ptz.GetConfigurationOptions` |
+
+### 來自 `DYNAMIC_ACTIONS` 的執行期 Action
+
+這些 client 在執行期才決定操作（`ScopedService::call`、音訊操作巨集與參照式事件命令），
+因此位置是原始檔而非方法。checker 讀取 `src/mock/dispatch.rs` 的 `DYNAMIC_ACTIONS`
+表格，而 `dynamic_actions_match_their_sources` 讓該表格與每個檔案保持一致。疊加呼叫
+已在上方逐方法建立索引。該表格宣告為 `Unrouted` 的 Action 仍留在本索引中，但在 mock
+接上路由之前不計入路由覆蓋。
+
+| 位置 | Action | 路由 |
+| --- | --- | --- |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetServiceCapabilities` | `analytics.GetServiceCapabilities` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetRules` | `analytics.GetRules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetAnalyticsModules` | `analytics.GetAnalyticsModules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetSupportedRules` | `analytics.GetSupportedRules` |
+| `src/analytics.rs` | `http://www.onvif.org/ver20/analytics/wsdl/GetSupportedAnalyticsModules` | `analytics.GetSupportedAnalyticsModules` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfiguration` | `media.GetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfigurations` | `media.GetAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioSourceConfigurations` | `media.GetCompatibleAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioSourceConfigurationOptions` | `media.GetAudioSourceConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioSourceConfiguration` | `media.SetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfiguration` | `media.GetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfigurations` | `media.GetAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioOutputConfigurations` | `media.GetCompatibleAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioOutputConfigurationOptions` | `media.GetAudioOutputConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioOutputConfiguration` | `media.SetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfiguration` | `media.GetAudioDecoderConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfigurations` | `media.GetAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetCompatibleAudioDecoderConfigurations` | `media.GetCompatibleAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/GetAudioDecoderConfigurationOptions` | `media.GetAudioDecoderConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver10/media/wsdl/SetAudioDecoderConfiguration` | `media.SetAudioDecoderConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioSourceConfigurations` | `media2.GetAudioSourceConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioSourceConfigurationOptions` | `media2.GetAudioSourceConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioSourceConfiguration` | `media2.SetAudioSourceConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioOutputConfigurations` | `media2.GetAudioOutputConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioOutputConfigurationOptions` | `media2.GetAudioOutputConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioOutputConfiguration` | `media2.SetAudioOutputConfiguration` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioDecoderConfigurations` | `media2.GetAudioDecoderConfigurations` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/GetAudioDecoderConfigurationOptions` | `media2.GetAudioDecoderConfigurationOptions` |
+| `src/audio_configuration.rs` | `http://www.onvif.org/ver20/media/wsdl/SetAudioDecoderConfiguration` | `media2.SetAudioDecoderConfiguration` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/ExportRecordedData` | `recording.ExportRecordedData` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/StopExportRecordedData` | `recording.StopExportRecordedData` |
+| `src/recording/export.rs` | `http://www.onvif.org/ver10/recording/wsdl/GetExportRecordedDataState` | `recording.GetExportRecordedDataState` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetRecordingSummary` | `search.GetRecordingSummary` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetRecordingInformation` | `search.GetRecordingInformation` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetMediaAttributes` | `search.GetMediaAttributes` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/FindEvents` | `search.FindEvents` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/GetEventSearchResults` | `search.GetEventSearchResults` |
+| `src/recording/timeline.rs` | `http://www.onvif.org/ver10/search/wsdl/EndSearch` | `search.EndSearch` |
+| `src/events.rs` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SeekRequest` | `events.SeekRequest` |
+| `src/events.rs` | `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SetSynchronizationPointRequest` | `events.SetSynchronizationPointRequest` |
+
 ## Reader 呼叫位置
 
 按 symbol／helper／scope 計數；移動呼叫或增加次數會改變多重集合。
