@@ -17,6 +17,8 @@ health diagnostics, and camera-free testing.
 - Async-first with `tokio` and `reqwest`.
 - WS-Security `UsernameToken` and HTTP Digest authentication.
 - WS-Discovery with fallible, interface-aware APIs.
+- Event subscriptions that renew themselves, recover after an interruption and
+  report what may have been missed.
 - High-level `OnvifSession` URL caching or direct `OnvifClient` routing.
 - Built-in stateful mock device and bound-port mock server.
 - Metamorph tooling to clone, replay, and compare real camera behavior.

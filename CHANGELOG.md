@@ -92,6 +92,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The library guide (both languages) gains three sections: monitoring events
+  across interruptions with `managed_events_recovering`, logging and privacy,
+  and calling oxvif from synchronous code. Their examples are compiled as
+  doctests on `OnvifSession::managed_events_recovering` and the crate front
+  page. The README lists event recovery among the features.
 - The `OnvifSession` quick start in the README, the crate front page and the
   library guide now reads profiles with `media_catalogue(MediaSelection::Auto)`
   and asks for the stream with `media_stream_uri`. It works on a device that
@@ -111,6 +116,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- Documented what oxvif 0.9.4 to 0.17.1 wrote at `trace` level: every SOAP
+  request with its URL and every response, in full, including WS-Security
+  password digests and the plaintext password of accounts created or changed
+  with `create_users` or `set_user`. 0.18.0 already logs only metadata. If you
+  enabled `trace` for oxvif on those versions and kept the logs, see
+  `SECURITY.md` and the guide's "Logging and privacy" section.
 - Lock `serde_json` 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650
   and RUSTSEC-2026-0659. Lock `url` 2.5.9, with `form_urlencoded` 1.2.3, to
   address RUSTSEC-2026-0592. Downstream consumers must update their own

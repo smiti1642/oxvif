@@ -434,6 +434,55 @@ impl OnvifSession {
     }
 
     /// Start history-aware monitoring using the resolved Events service.
+    ///
+    /// See [`OnvifClient::managed_events_recovering`] for what is recovered.
+    /// A recovery always delivers [`ManagedEvent::RecoveryGap`] first. Call
+    /// [`ManagedEventSubscription::close`] to unsubscribe; dropping the
+    /// subscription leaves the device's lease to expire on its own.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use oxvif::OnvifSession;
+    /// use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
+    ///
+    /// async fn monitor(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+    ///     let mut events = session
+    ///         .managed_events_recovering(
+    ///             ManagedEventOptions::default(),
+    ///             Some("tns1:VideoSource/MotionAlarm"),
+    ///         )
+    ///         .await?;
+    ///     while let Some(item) = events.next().await {
+    ///         match item {
+    ///             Ok(ManagedEvent::Notification(event) | ManagedEvent::Recovered(event)) => {
+    ///                 let message = event.to_legacy();
+    ///                 println!("{} {}", message.utc_time, message.topic);
+    ///             }
+    ///             Ok(ManagedEvent::Snapshot(event)) => {
+    ///                 // The present state of a property, such as whether motion is active.
+    ///                 let message = event.to_legacy();
+    ///                 println!("state of {}: {:?}", message.topic, message.data);
+    ///             }
+    ///             Ok(ManagedEvent::RecoveryGap { since }) => {
+    ///                 // Events after `since` may be missing or repeated. Treat state
+    ///                 // derived from earlier events as stale.
+    ///                 println!("gap since {since}");
+    ///             }
+    ///             Ok(_) => {}      // RecoveryResumed, and variants added later
+    ///             Err(_) => break, // terminal; the report says why
+    ///         }
+    ///     }
+    ///     let report = events.close().await;
+    ///     if report.stop == ManagedEventStop::RecoveryExhausted {
+    ///         // Start a new subscription after a back-off, and treat it as another gap.
+    ///     }
+    ///     if let Some(error) = &report.cleanup_error {
+    ///         println!("unsubscribe failed, the lease expires on its own: {error}");
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
     pub async fn managed_events_recovering(
         &self,
         options: ManagedEventOptions,

@@ -50,7 +50,7 @@
 //! | [Per-service capabilities](#per-service-capabilities) | Capability types and consistency checks. |
 //! | [Optional features](#optional-features) | Serde, Mock, health, and Metamorph feature flags. |
 //! | [Architecture](#architecture) | Relationship between sessions, clients, transport, and services. |
-//! | [Quick start](#quick-start) | Minimal session and direct-client examples. |
+//! | [Quick start](#quick-start) | Minimal session, direct-client and synchronous-code examples. |
 //! | [Testing without a camera](#testing-without-a-real-camera) | In-process mock and custom transport examples. |
 //! | [Metamorph](#metamorph) | Clone/replay and adapter workflows. |
 //! | [Health checks](#health--conformance-checks) | Diagnostic and parser-conformance surfaces. |
@@ -253,6 +253,32 @@
 //!     let profiles = client.get_profiles(media_url).await?;
 //!     let uri = client.get_stream_uri(media_url, &profiles[0].token).await?;
 //!     println!("RTSP stream: {}", uri.uri);
+//!     Ok(())
+//! }
+//! ```
+//!
+//! ### Calling from synchronous code
+//!
+//! oxvif has no blocking API. Build one Tokio runtime, keep it as long as the
+//! session, and run each call with `block_on`. A multi-thread runtime keeps
+//! background work, such as a managed event subscription's renewal, running
+//! between calls.
+//!
+//! ```no_run
+//! use oxvif::OnvifSession;
+//!
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     // One runtime for the life of the session; every call runs on it.
+//!     let runtime = tokio::runtime::Builder::new_multi_thread()
+//!         .enable_all()
+//!         .build()?;
+//!     let session = runtime.block_on(
+//!         OnvifSession::builder("http://192.168.1.100/onvif/device_service")
+//!             .with_credentials("admin", "password")
+//!             .build(),
+//!     )?;
+//!     let info = runtime.block_on(session.get_device_info())?;
+//!     println!("{} {}", info.manufacturer, info.model);
 //!     Ok(())
 //! }
 //! ```

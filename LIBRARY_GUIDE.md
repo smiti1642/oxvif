@@ -14,16 +14,18 @@ and the shortest path to a working client, start with the
 | [Architecture](#architecture-at-a-glance) | How discovery, sessions, clients, and service families fit together. |
 | [Quick start](#quick-start) | Minimal `OnvifSession`, direct-client, and mock examples. |
 | [Installation](#installation) | Library dependency and feature guidance. |
+| [Calling from synchronous code](#calling-from-synchronous-code) | One runtime and `block_on`; why there is no blocking API. |
 | [Command-line interface](#command-line-interface) | CLI overview and links to the complete CLI manuals. |
 | [Serde support](#serde-support-serde-feature) | JSON serialization for response and discovery types. |
 | [`OnvifSession`](#onvifsession) / [`OnvifClient`](#onvifclient) | Session caching, builders, constructors, and accessors. |
 | [WS-Discovery](#ws-discovery) | Multicast and unicast discovery and interface-aware APIs. |
 | [Device and media](#device-service-methods) | Device, Media1, Media2, and audio operations. |
 | [PTZ, imaging, and OSD](#ptz-methods) | Camera movement and image/overlay configuration APIs. |
-| [Events and recording](#events-service-methods) | Pull events, recording, search, and replay. |
+| [Events and recording](#events-service-methods) | Pull events, monitoring that recovers after interruptions, recording, search, and replay. |
 | [Health checks](#health-check-health-feature) | Diagnostic behavior, options, and report interpretation. |
 | [Error handling](#error-handling) | Typed failures and handling patterns. |
 | [HTTP response limits](#http-response-limits) | Deadlines, bounded bodies, and custom transports. |
+| [Logging and privacy](#logging-and-privacy) | What oxvif logs, what 0.9.4–0.17.1 logged, and how to look at the wire. |
 | [Testing without a camera](#testing-without-a-real-camera) | Mock transport, mock server, and fault injection. |
 | [Metamorph](#metamorph-metamorph--metamorph-server-features) | Clone, replay, compare, and adapt device behavior. |
 | [Examples](#running-the-built-in-examples) | Commands for the repository's runnable examples. |
@@ -162,6 +164,46 @@ See [Testing without a real camera](#testing-without-a-real-camera) for details.
 oxvif = "0.18"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
+
+---
+
+## Calling from synchronous code
+
+oxvif is async only. From synchronous code, build one Tokio runtime and run
+each call with `block_on`:
+
+```rust
+use oxvif::OnvifSession;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // One runtime for the life of the session; every call runs on it.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let session = runtime.block_on(
+        OnvifSession::builder("http://192.168.1.100/onvif/device_service")
+            .with_credentials("admin", "password")
+            .build(),
+    )?;
+    let info = runtime.block_on(session.get_device_info())?;
+    println!("{} {}", info.manufacturer, info.model);
+    Ok(())
+}
+```
+
+- Keep the runtime as long as the session, and run every call of that session
+  on it. The session's HTTP connections belong to the runtime they were opened
+  on; using them from another runtime, or after it is dropped, can fail or
+  stall.
+- Use a multi-thread runtime when anything must keep running between calls.
+  On a current-thread runtime, background work such as a managed event
+  subscription's renewal runs only while `block_on` is running.
+- Do not call `block_on` from inside async code; Tokio panics.
+
+There is no blocking API because it would still need a runtime inside, and a
+second copy of every method to keep correct and tested. `block_on` keeps your
+code on the one implementation. The same example is a compiled doctest on the
+crate front page.
 
 ---
 
@@ -1299,6 +1341,94 @@ serialized events. Parsed response and queue bookkeeping have separate costs.
 The built-in addressed HTTP path sends directly to the validated URL.
 Custom transports control their HTTP routing and authentication.
 
+### Event monitoring that survives interruptions
+
+`managed_events` renews its lease and replaces a lost subscription, but does
+not try to get back what happened in between. `managed_events_recovering` does,
+as far as the device allows. Both return a `ManagedEventSubscription`.
+
+| | `managed_events` | `managed_events_recovering` |
+|---|---|---|
+| Replaces the subscription after | a timeout, HTTP 408, 429, 502, 503 or 504, or a `ResourceUnknown` fault | the same, and connection failures such as a camera reboot |
+| Marks the interruption with | `Gap` | `RecoveryGap { since }`, then `RecoveryResumed { through }` |
+| Events missed meanwhile | not recovered | `Recovered` events if the device keeps a notification history and accepts `Seek`; otherwise `Snapshot` events with the current state of each property |
+| When the queue is full | stops with `QueueFull` | stops pulling until the consumer catches up, and keeps renewing |
+| Filter | one exact topic, through `managed_events_with_policy` | an ONVIF ConcreteSet expression |
+
+```rust
+use oxvif::OnvifSession;
+use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
+
+async fn monitor(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+    let mut events = session
+        .managed_events_recovering(
+            ManagedEventOptions::default(),
+            Some("tns1:VideoSource/MotionAlarm"),
+        )
+        .await?;
+    while let Some(item) = events.next().await {
+        match item {
+            Ok(ManagedEvent::Notification(event) | ManagedEvent::Recovered(event)) => {
+                let message = event.to_legacy();
+                println!("{} {}", message.utc_time, message.topic);
+            }
+            Ok(ManagedEvent::Snapshot(event)) => {
+                // The present state of a property, such as whether motion is active.
+                let message = event.to_legacy();
+                println!("state of {}: {:?}", message.topic, message.data);
+            }
+            Ok(ManagedEvent::RecoveryGap { since }) => {
+                // Events after `since` may be missing or repeated. Treat state
+                // derived from earlier events as stale.
+                println!("gap since {since}");
+            }
+            Ok(_) => {}      // RecoveryResumed, and variants added later
+            Err(_) => break, // terminal; the report says why
+        }
+    }
+    let report = events.close().await;
+    if report.stop == ManagedEventStop::RecoveryExhausted {
+        // Start a new subscription after a back-off, and treat it as another gap.
+    }
+    if let Some(error) = &report.cleanup_error {
+        println!("unsubscribe failed, the lease expires on its own: {error}");
+    }
+    Ok(())
+}
+```
+
+**What a gap means.** A recovery always delivers `RecoveryGap` first, even when
+history is recovered afterwards. `since` is the device time of the last
+completed pull, or of the original subscription. `RecoveryResumed` follows once
+a replacement exists; `through` is its device time, or `None` when the device
+did not report a time later than `since`.
+
+- `Recovered` events come from the device's retained history after `since`.
+  Some may be missing or repeated; nothing guarantees the interval is complete.
+- If the device keeps no history, oxvif asks it for the current state instead,
+  delivered as `Snapshot` events. Property events, such as motion or a digital
+  input, then show their present value. Momentary events in the gap are lost.
+
+**Stopping.** `close().await` stops the worker, unsubscribes and returns a
+`ManagedEventReport`: `stop`, `cause`, `cleanup_error`, `recoveries` and
+`recovery_cleanup_failures`. Call it even after `next()` returned an error;
+repeated calls return the same report. `cancellation()` gives a handle that
+stops the subscription from another task while one task waits in `next()`.
+Dropping the subscription without `close` stops only the local work: the device
+keeps the subscription until its lease expires, 60 seconds by default, and many
+cameras allow only a few at once.
+
+**Long-running monitoring.** `max_recoveries` (default 2) counts every attempt
+to create a replacement over the subscription's lifetime, successful or not,
+and each recovery must succeed within `recovery_timeout` (default 12 seconds).
+A camera reboot usually takes longer. When the report's `stop` is
+`RecoveryExhausted`, start a new subscription after a back-off and treat the
+restart as another gap. Raising the two limits defers this but does not remove
+it.
+
+The example is also a compiled doctest on
+`OnvifSession::managed_events_recovering`.
+
 ## Recording Service methods
 
 Access and manage recordings stored on the device (NVR/DVR). Obtain `recording_url`
@@ -1754,6 +1884,46 @@ Legal Unicode, entity and CDATA contents and namespace-stripped typed parsing
 remain supported. `XmlNode::parse_complete` exposes the same bounded entry point;
 direct `XmlNode::parse` retains permissive legacy behavior without resource bounds,
 including recursive consumer/destruction risks on deeply nested input.
+
+## Logging and privacy
+
+oxvif logs through the `tracing` crate and records nothing unless your
+application installs a subscriber.
+
+**What 0.18 and later log.** One `trace`-level event per SOAP exchange, with
+target `oxvif::client` and the fields `action`, `request_bytes`,
+`response_bytes`, `elapsed_ms` and `error_class`. No message body, header, URL,
+credential or device answer is logged. Outside the mock, that is the only log
+or print statement in the library. `tests/soap_trace_privacy.rs` checks both:
+what the event carries, and that no other log or print statement exists. If
+you turned oxvif's logging off because of what earlier versions wrote, you can
+turn it back on.
+
+**What 0.9.4 to 0.17.1 logged.** At `trace` level, target `oxvif::client`,
+these versions wrote every SOAP request with its URL, and every response, in
+full. Only an application that enabled `trace` for oxvif recorded them; the
+`oxvif` CLI never did. Such logs can contain:
+
+- the WS-Security header of every request: user name, nonce, creation time and
+  password digest. A digest can be replayed for as long as the device accepts
+  its timestamp.
+- request bodies, including the plaintext password of every account created or
+  changed with `create_users` or `set_user`.
+- everything the device answered, such as stream URIs (some carry credentials),
+  user names and network settings.
+
+If you kept such logs, restrict or delete them. If others may have read them,
+change the passwords of the accounts they cover.
+
+**Looking at the wire.** For the content of messages, use an explicit capture
+and review it before sharing it. `CapturingTransport` (`mock` feature) writes
+each exchange to disk; `HealthCheck::with_capture` (`health` feature) keeps the
+exchanges of failed checks. Both blank the WS-Security password and nonce.
+Neither removes a password inside a request body, such as `create_users`, nor
+serial numbers, MAC addresses or host names.
+
+The mock (`mock` and `mock-server` features) prints its own state changes to
+stderr.
 
 ## Error handling
 

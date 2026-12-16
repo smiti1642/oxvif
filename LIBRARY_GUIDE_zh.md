@@ -11,16 +11,18 @@
 | [架構概覽](#架構概覽) | Discovery、session、client 與各 service family 的關係 |
 | [快速開始](#快速開始) | 最小 `OnvifSession`、direct client 與 mock 範例 |
 | [安裝](#安裝) | Library dependency 與 feature 指引 |
+| [從同步程式呼叫](#從同步程式呼叫) | 一個 runtime 搭配 `block_on`，以及不提供阻塞式 API 的原因 |
 | [命令列介面](#命令列介面) | CLI 概覽與完整手冊連結 |
 | [Serde 支援](#serde-支援serde-feature) | Response 與 discovery type 的 JSON serialization |
 | [`OnvifSession`](#onvifsession) / [`OnvifClient`](#onvifclient) | Service URL cache、builder、constructor 與 accessor |
 | [WS-Discovery](#ws-discovery) | Multicast 與 unicast discovery 及結果欄位 |
 | [Device 與 Media](#device-service-方法) | Device、Media1、Media2 與 audio 操作 |
 | [PTZ、Imaging 與 OSD](#ptz-方法) | 攝影機移動、影像與 overlay configuration API |
-| [Events 與 Recording](#events-service-方法) | Pull event、recording、search 與 replay |
+| [Events 與 Recording](#events-service-方法) | Pull event、中斷後仍持續的事件監看、recording、search 與 replay |
 | [健康檢查](#健康檢查health-feature) | 診斷行為、選項與報告解讀 |
 | [錯誤處理](#錯誤處理) | Typed failure 與處理方式 |
 | [HTTP 回應限制](#http-回應限制) | Deadline、有界 body 與 custom transport |
+| [日誌與隱私](#日誌與隱私) | oxvif 記錄的內容、0.9.4–0.17.1 曾記錄的內容，以及如何檢視實際傳輸內容 |
 | [無實機測試](#不使用實機進行測試) | Mock transport、mock server 與 fault injection |
 | [Metamorph](#metamorphmetamorph--metamorph-server-feature) | Clone、replay、compare 與 adapter |
 | [內建範例](#執行內建範例) | Repository 中可執行範例的命令 |
@@ -152,6 +154,44 @@ async fn talks_to_a_mock_camera() {
 oxvif = "0.18"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
+
+---
+
+## 從同步程式呼叫
+
+oxvif 只提供非同步 API。在同步程式中，請建立一個 Tokio runtime，並以 `block_on`
+執行每個呼叫：
+
+```rust
+use oxvif::OnvifSession;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // One runtime for the life of the session; every call runs on it.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let session = runtime.block_on(
+        OnvifSession::builder("http://192.168.1.100/onvif/device_service")
+            .with_credentials("admin", "password")
+            .build(),
+    )?;
+    let info = runtime.block_on(session.get_device_info())?;
+    println!("{} {}", info.manufacturer, info.model);
+    Ok(())
+}
+```
+
+- Runtime 的存續期間應與 session 相同，且該 session 的每個呼叫都在同一個 runtime
+  上執行。Session 的 HTTP 連線隸屬於開啟它們的 runtime；從其他 runtime 使用，或在
+  該 runtime 釋放後使用，可能失敗或停滯。
+- 若有工作必須在兩次呼叫之間持續進行，請使用 multi-thread runtime。在
+  current-thread runtime 上，背景工作（例如受管理事件訂閱的續租）只在 `block_on`
+  執行期間運作。
+- 不要在非同步程式碼中呼叫 `block_on`，Tokio 會 panic。
+
+本專案不提供阻塞式 API：阻塞式 API 內部仍需要 runtime，而且每個方法都得多維護、
+多測試一份。使用 `block_on` 可讓程式碼維持在同一套實作上。同一段範例也是 crate
+首頁上會被編譯的 doctest。
 
 ---
 
@@ -718,6 +758,87 @@ Worker 並行拉取與續租。建立時須有可用的裝置時間和到期時�
 `EndpointPolicy` 信任裝置 origin 與明確加入的 origins。內建 addressed
 HTTP 路徑直接送到驗證後的 URL。自訂 Transport 負責 HTTP 路由與認證。
 
+### 中斷後仍持續的事件監看
+
+`managed_events` 會續租並替換遺失的訂閱，但不會嘗試找回中斷期間發生的事件。
+`managed_events_recovering` 會在裝置允許的範圍內嘗試找回。兩者都回傳
+`ManagedEventSubscription`。
+
+| | `managed_events` | `managed_events_recovering` |
+|---|---|---|
+| 何時替換訂閱 | 逾時、HTTP 408、429、502、503 或 504，或 `ResourceUnknown` fault | 同左，另加連線失敗，例如攝影機重新開機 |
+| 中斷的標示 | `Gap` | `RecoveryGap { since }`，接著 `RecoveryResumed { through }` |
+| 中斷期間漏掉的事件 | 不找回 | 若裝置保留通知歷史並接受 `Seek`，以 `Recovered` 事件送出；否則以 `Snapshot` 事件送出各 property 的目前狀態 |
+| 佇列已滿時 | 以 `QueueFull` 停止 | 暫停拉取直到消費端跟上，期間持續續租 |
+| 篩選 | 透過 `managed_events_with_policy` 指定一個確切 topic | ONVIF ConcreteSet 表示式 |
+
+```rust
+use oxvif::OnvifSession;
+use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
+
+async fn monitor(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+    let mut events = session
+        .managed_events_recovering(
+            ManagedEventOptions::default(),
+            Some("tns1:VideoSource/MotionAlarm"),
+        )
+        .await?;
+    while let Some(item) = events.next().await {
+        match item {
+            Ok(ManagedEvent::Notification(event) | ManagedEvent::Recovered(event)) => {
+                let message = event.to_legacy();
+                println!("{} {}", message.utc_time, message.topic);
+            }
+            Ok(ManagedEvent::Snapshot(event)) => {
+                // The present state of a property, such as whether motion is active.
+                let message = event.to_legacy();
+                println!("state of {}: {:?}", message.topic, message.data);
+            }
+            Ok(ManagedEvent::RecoveryGap { since }) => {
+                // Events after `since` may be missing or repeated. Treat state
+                // derived from earlier events as stale.
+                println!("gap since {since}");
+            }
+            Ok(_) => {}      // RecoveryResumed, and variants added later
+            Err(_) => break, // terminal; the report says why
+        }
+    }
+    let report = events.close().await;
+    if report.stop == ManagedEventStop::RecoveryExhausted {
+        // Start a new subscription after a back-off, and treat it as another gap.
+    }
+    if let Some(error) = &report.cleanup_error {
+        println!("unsubscribe failed, the lease expires on its own: {error}");
+    }
+    Ok(())
+}
+```
+
+**Gap 的意義。** 每次恢復一定先送出 `RecoveryGap`，即使之後找回了歷史事件也一樣。
+`since` 是最後一次完成 pull 的裝置時間，或原始訂閱的時間。替換訂閱建立後會送出
+`RecoveryResumed`；`through` 是替換訂閱的裝置時間，若裝置回報的時間沒有晚於
+`since` 則為 `None`。
+
+- `Recovered` 事件來自裝置保留的歷史中 `since` 之後的部分，可能有缺漏或重複，
+  不保證涵蓋整段區間。
+- 若裝置不保留歷史，oxvif 改為要求目前狀態，以 `Snapshot` 事件送出。移動偵測或
+  數位輸入這類 property 事件會因此呈現目前的值；中斷期間的瞬時事件則會遺失。
+
+**停止。** `close().await` 停止 worker、取消訂閱，並回傳 `ManagedEventReport`：
+`stop`、`cause`、`cleanup_error`、`recoveries` 與 `recovery_cleanup_failures`。
+即使 `next()` 已回傳錯誤也應呼叫；重複呼叫會回傳同一份報告。`cancellation()` 提供
+一個 handle，可在某個 task 正於 `next()` 等待時，從另一個 task 停止訂閱。未呼叫
+`close` 就 drop 訂閱只會停止本機工作：裝置端的訂閱會保留到 lease 到期（預設
+60 秒），而許多攝影機只允許同時存在少數幾個訂閱。
+
+**長時間監看。** `max_recoveries`（預設 2）計算訂閱存續期間每一次建立替換訂閱的
+嘗試，無論成功與否；每次恢復都必須在 `recovery_timeout`（預設 12 秒）內完成。
+攝影機重新開機通常需要更久。當報告的 `stop` 為 `RecoveryExhausted` 時，請在
+退避等待後建立新的訂閱，並把這次重建也視為一個 gap。調高這兩個上限只能延後、
+無法消除這種情況。
+
+這段範例同時也是 `OnvifSession::managed_events_recovering` 上會被編譯的 doctest。
+
 ## Recording Service 方法
 
 Recording、Search 與 Replay URL 通常由 `get_services()` 取得。
@@ -903,6 +1024,37 @@ error match 必須加入此 variant。格式錯誤、未閉合、多 root、DTD�
 合法 Unicode、entity、CDATA 內容及 namespace-stripped typed parsing 仍受支援。
 `XmlNode::parse_complete` 提供同一有界入口；直接 `XmlNode::parse` 保留無資源上限
 的舊寬鬆行為，深層輸入的 recursive consumer／tree destruction 仍有風險。
+
+## 日誌與隱私
+
+oxvif 透過 `tracing` crate 記錄日誌；應用程式未安裝 subscriber 時不會記錄任何內容。
+
+**0.18 起記錄的內容。** 每次 SOAP 交換記錄一筆 `trace` 層級事件，target 為
+`oxvif::client`，欄位為 `action`、`request_bytes`、`response_bytes`、
+`elapsed_ms` 與 `error_class`。不記錄任何訊息本體、header、URL、憑證或裝置回應。
+除 mock 之外，這是函式庫中唯一的日誌或輸出敘述。`tests/soap_trace_privacy.rs`
+同時檢查這兩點：事件內容，以及沒有其他日誌或輸出敘述。若你因為舊版寫入的內容而
+關閉了 oxvif 的日誌，現在可以重新開啟。
+
+**0.9.4 至 0.17.1 記錄的內容。** 這些版本在 `trace` 層級、target
+`oxvif::client` 下，完整寫入每個 SOAP 請求及其 URL，以及每個回應。只有為 oxvif
+開啟 `trace` 的應用程式會記錄這些內容；`oxvif` CLI 從未開啟。這類日誌可能包含：
+
+- 每個請求的 WS-Security header：使用者名稱、nonce、建立時間與 password digest。
+  在裝置仍接受其時間戳記的期間內，digest 可被重放。
+- 請求本體，包括透過 `create_users` 或 `set_user` 建立或修改之帳號的明文密碼。
+- 裝置回應的所有內容，例如串流 URI（有些帶有憑證）、使用者名稱與網路設定。
+
+若保留了這類日誌，請限制存取或刪除。若可能已被他人讀取，請變更其中涉及之帳號的
+密碼。
+
+**檢視實際傳輸內容。** 需要訊息內容時，請使用明確的擷取機制，並在分享前檢查。
+`CapturingTransport`（`mock` feature）把每次交換寫入磁碟；
+`HealthCheck::with_capture`（`health` feature）保留失敗檢查的交換內容。兩者都會
+清除 WS-Security 的 password 與 nonce，但都不會移除請求本體中的密碼（例如
+`create_users`），也不會移除序號、MAC 位址或主機名稱。
+
+Mock（`mock` 與 `mock-server` feature）會把自身的狀態變化輸出到 stderr。
 
 ## 錯誤處理
 

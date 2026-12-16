@@ -16,6 +16,7 @@ library 與命令列工具，涵蓋裝置探索、裝置管理、Media1／Media2
 - 以 `tokio` 與 `reqwest` 為基礎，非同步優先。
 - 支援 WS-Security `UsernameToken` 與 HTTP Digest authentication。
 - 提供可回報錯誤、可指定網路介面的 WS-Discovery API。
+- 事件訂閱會自動續租，中斷後自動恢復，並回報可能漏掉的事件。
 - 可選擇自動快取 URL 的高階 `OnvifSession`，或自行控制路由的 `OnvifClient`。
 - 內建具狀態的 Mock 裝置與可綁定連接埠的 Mock server。
 - 提供 Metamorph 工具，可複製、重播及比較實體攝影機行為。
