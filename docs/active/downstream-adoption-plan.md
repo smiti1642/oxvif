@@ -219,7 +219,7 @@ Completion:
 4. **A4** and **A5** last: they describe the final API from A1–A3.
 
 A1 is breaking, so the version is **0.19.0**. Each work package is its own
-commit, following CLAUDE.md's commit discipline and five-line quality gate.
+commit, following CLAUDE.md's commit discipline and its Before every commit rules.
 
 ## Decisions
 
@@ -248,7 +248,12 @@ commit, following CLAUDE.md's commit discipline and five-line quality gate.
 
 ## Acceptance
 
-- Every commit passes CLAUDE.md's five-line gate (`fmt`, two `clippy`, two `test`).
+- Every code commit runs what CLAUDE.md's Before every commit requires: `fmt`,
+  both `clippy` lines and the tests covering the change. A1 is a public enum
+  change and A2 adds a public conversion, so both have no small test set and
+  run the full gate. The full gate runs again before the 0.19.0 release.
+  A4 and A5 add compiled examples, so they run the doc tests or examples they
+  add. A6 changes prose only and runs no cargo command.
 - A1 affects every feature combination: run the per-feature warning sweep
   before release; every feature must report 0.
 - When intra-doc links are added, `cargo doc --no-deps --all-features` and

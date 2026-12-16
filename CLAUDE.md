@@ -8,9 +8,9 @@ Library crate (no binary). Published on crates.io.
 ## Commit discipline
 
 **Commit at the end of every completed piece of work — do not batch several
-unrelated pieces into one commit.** A piece is complete when the quality gate
-below passes and the change stands on its own; that is the moment to commit,
-not "once everything is done".
+unrelated pieces into one commit.** A piece is complete when the checks
+[Before every commit](#before-every-commit) requires for it pass and the change
+stands on its own; that is the moment to commit, not "once everything is done".
 
 Message format:
 
@@ -22,8 +22,9 @@ Message format:
   compress several changes into one bullet, and do not write a prose paragraph
   where a list belongs. A reader must be able to reconstruct the change set from
   the bullets alone, without opening the diff.
-- Include what was *verified*, not just what was written: which gate ran, what
-  the perturbation proved, what was deliberately left out.
+- Include what was *verified*, not just what was written: which checks ran
+  (for a targeted run, which tests), what the perturbation proved, what was
+  deliberately left out.
 
 Confirm the git identity is `smiti1642 <smiti1642@gmail.com>` before running
 `git commit`.
@@ -108,6 +109,57 @@ broken link is a warning nothing fails on.
 
 ## Before every commit
 
+What to run depends on what the commit touches. **Only a code change runs the
+gate, and only a release runs all of it.**
+
+| The commit touches | Run before committing |
+| --- | --- |
+| Only prose that nothing compiled reads — Markdown guides, plans, `CHANGELOG.md`, this file | No cargo command. Check the links and anchors you touched. |
+| Code — any `.rs` file (its `//!` and `///` docs included), `Cargo.toml`, `Cargo.lock`, or any file that compiled code or a test reads | `cargo fmt`, both clippy lines, and [the tests that cover the change](#the-tests-that-cover-a-change) |
+| A release | [The full gate](#the-full-gate), then [Before every publish](#before-every-publish-additional-checks) |
+
+Before treating a doc as prose, check that nothing reads it: grep for
+`include_str!` and `read_to_string` naming it. At 2026-12-16 the only such docs
+are `docs/cli-maintenance.md` and `docs/cli-maintenance_zh.md`, read by
+`documented_maintenance_examples_parse` in `crates/oxvif-cli/src/main.rs`.
+
+### The tests that cover a change
+
+```
+cargo fmt
+cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo test --all-features --lib <module::path>   # unit tests of the touched module
+cargo test --all-features --test <file>          # each tests/<file>.rs that exercises it
+```
+
+- **Keep `--all-features` on the test lines.** Without it the mock, health and
+  metamorph tests are not compiled at all, and a targeted run over them can
+  pass having run nothing (see the full gate below).
+- Select integration files by what they exercise, not by name alone: grep
+  `tests/` for the type, method or handler you changed, and name each file with
+  its own `--test`.
+- A client method or mock handler: `--lib client::<service>`, `--lib
+  mock::dispatch` (it holds `mock_handles_every_action_the_client_can_send`),
+  and `mock_roundtrip`, `mock_token_discrimination` or `mock_workflow` when the
+  change adds or touches one of their rows.
+- `crates/oxvif-cli`, or a library API it calls: add `cargo test -p oxvif-cli`.
+- A doc example you touched: add `cargo test --all-features --doc <item>`.
+- **Some changes have no small set — run the full gate instead:** `src/soap/`,
+  `src/transport.rs`, `src/types/mod.rs`, `src/mock/state.rs`, a public
+  signature or enum change, and any feature or dependency change in
+  `Cargo.toml`.
+- The no-feature clippy line compiles every target without features, so a
+  no-feature build break (the `[[example]]` case below) is still caught on every
+  code commit.
+- A push to `master` or `develop`, and every PR, runs
+  `cargo test --workspace --all-features` in CI (`.github/workflows/ci.yml`).
+  That is the backstop for what a targeted run did not select, not a reason to
+  skip selecting. CI does not run the two no-feature lines.
+- Name the tests you selected in the commit body.
+
+### The full gate
+
 ```
 cargo fmt
 cargo clippy --all-targets --all-features -- -D warnings
@@ -116,7 +168,8 @@ cargo test --all-features
 cargo test
 ```
 
-All five must pass cleanly before committing.
+Run all five for a release, and for the changes listed above that have no small
+test set. All five must pass cleanly.
 
 **The second clippy line — no features — is not redundant.** A warning that
 exists *only* without features is invisible to every other line: the
@@ -660,18 +713,14 @@ they catch a class the missing/fault pair cannot:
 
 ### Quality gate (run before every commit)
 
-```
-cargo fmt
-cargo clippy --all-targets --all-features -- -D warnings
-cargo clippy --all-targets -- -D warnings
-cargo test --all-features
-cargo test
-```
-
-All five must pass cleanly. See [Before every commit](#before-every-commit) for
-why `--all-features` is load-bearing — without it the mock tests you just added
-in step 5a are not collected — and why the no-feature clippy line is not a
-duplicate of the first.
+A new service is a code change, so run what
+[Before every commit](#before-every-commit) requires: `cargo fmt`, both clippy
+lines, and the tests covering the new methods —
+`--lib client::<service>`, `--lib mock::dispatch`, and the `tests/` files whose
+rows steps 5a–5c added. Keep `--all-features` on every test line: without it
+the mock tests you just added in step 5a are not collected. Run
+[the full gate](#the-full-gate) instead when the service changed a shared
+foundation listed there.
 
 ### Documentation
 
@@ -721,7 +770,9 @@ duplicate of the first.
 
 8. Bump version in `Cargo.toml` (patch = bug fix, minor = new feature).
 9. Add entry to `CHANGELOG.md` at the top.
-10. Run `cargo publish --dry-run` — must succeed with no errors.
+10. Run [the full gate](#the-full-gate), then `cargo publish --dry-run` — both
+    must succeed with no errors. A release is the one place the whole test suite
+    is required.
 11. Run `cargo audit` — must return zero vulnerabilities.
 12. Consider running `cargo outdated --depth 1` — if direct dependencies are
     significantly behind, upgrade before publishing so the crate ships with a

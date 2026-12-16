@@ -199,7 +199,7 @@
 4. **A4**、**A5** 最後做：要描述的是 A1–A3 的最終 API。
 
 A1 屬於破壞性變更，版本號為 **0.19.0**。每個工作包單獨成一個提交，遵守
-CLAUDE.md 的提交紀律與五行品質關卡。
+CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 
 ## 決策點
 
@@ -224,7 +224,11 @@ CLAUDE.md 的提交紀律與五行品質關卡。
 
 ## 驗收
 
-- 每個提交都通過 CLAUDE.md 的五行關卡（`fmt`、兩行 `clippy`、兩行 `test`）。
+- 每個改到程式碼的提交，依 CLAUDE.md〈Before every commit〉執行 `fmt`、兩行
+  `clippy` 與涵蓋該變更的測試。A1 改的是公開 enum、A2 新增公開轉換，兩者都沒有
+  小範圍的對應測試，要跑完整關卡。發布 0.19.0 前再跑一次完整關卡。
+  A4、A5 會新增可編譯的範例，所以要跑它們新增的 doctest 或 example。
+  A6 只改文字，不跑任何 cargo 指令。
 - A1 影響所有 feature 組合，發布前要跑 per-feature warning sweep，每個 feature 都必須是 0。
 - 新增 intra-doc link 時，`cargo doc --no-deps --all-features` 與 `cargo doc --no-deps`
   都要在 `RUSTDOCFLAGS="-D warnings"` 下通過。
