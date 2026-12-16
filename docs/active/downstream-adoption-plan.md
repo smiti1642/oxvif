@@ -3,7 +3,8 @@
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
 Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
-(`ae59894`), A3 (`bc6fe4d`, with the fix `8a3c8d5`) and A6 (`713e64a`). A4 and A5 open.
+(`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`)
+and A6 (`713e64a`). A5 open.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -49,7 +50,7 @@ upgrade and reach what is already delivered**, not adding ONVIF services.
 | U2 | Hand-written "try Media2, fall back to Media1" (dmm, loren2018tw) | [media_workflow.rs:323](../../src/media_workflow.rs) `media_catalogue(MediaSelection::Auto)` already ships. But `select(None)` at `:153` accepts exactly one profile only, and `MediaCatalogueError` at `:184` is returned boxed with no `From` conversion to `OnvifError`, so `?` does not work | Ergonomics |
 | U3 | Hand-written event renewal and rebuild (nevi-me, irisd, jthope) | [events/managed.rs:328](../../src/events/managed.rs) `managed_events_recovering()` already ships, but is documented only in [releases/0.18.0.md:110](../releases/0.18.0.md); [LIBRARY_GUIDE.md:1221](../../LIBRARY_GUIDE.md) shows only `managed_events` | Documentation visibility |
 | U4 | Calling `probe_unicast` per IP to scan a subnet (dmm, ArgusCapture, jthope) | [discovery.rs:265](../../src/discovery.rs) accepts one IP; `:371` binds a new socket per call; any I/O error becomes an empty `Vec` | A real gap |
-| U5 | Turning off oxvif logs with `NoSubscriber` so camera traffic stays out of logs (dmm, 0.17.0) | The code that writes whole SOAP requests and responses to `trace` (`cd8c6f7`) first shipped in v0.10.0; 0.18.0's `bfe82a4` logs metadata only ([client/mod.rs:297](../../src/client/mod.rs)) | Fixed, but downstream does not know |
+| U5 | Turning off oxvif logs with `NoSubscriber` so camera traffic stays out of logs (dmm, 0.17.0) | The code that writes whole SOAP requests and responses to `trace` (`cd8c6f7`) first shipped in v0.9.4 (corrected from v0.10.0; see A4's evidence); 0.18.0's `bfe82a4` logs metadata only ([client/mod.rs:297](../../src/client/mod.rs)) | Fixed, but downstream does not know |
 | U6 | Mapping `OnvifError`'s 401, HTTP errors and SOAP Faults into its own error type (jthope) | `OnvifError` ([error.rs:39](../../src/error.rs)), `SoapError` ([soap/error.rs:32](../../src/soap/error.rs)) and `TransportError` ([transport.rs:63](../../src/transport.rs)) are not `#[non_exhaustive]`. Their variants did not change from 0.12 to 0.17; 0.18 added four at once: `RecordingSearchIncomplete`, `ResourceLimit`, `Deadline`, `ResponseTooLarge` | The next new variant is still a breaking change |
 | U7 | Pinned to `=0.12.0` because of a single maintainer, bus factor 1 (TOTHTOT); another project is still on 0.8 | [SECURITY.md](../../SECURITY.md) states 0.15 and older receive no security fixes; [docs/releases/](../releases/) starts at 0.15.0 | No migration guide spanning several releases |
 | U8 | The survey says PRs #16 and #17 were "closed without merging" | Both were integrated: #16 (dmm) as `f9448e5`, #17 (luca-seemann) as `563bbcf`, both released in 0.17.0. [CHANGELOG.md:255](../../CHANGELOG.md) says only "contributor attribution retained" without naming anyone | How it looks from outside |
@@ -155,7 +156,7 @@ Goal: U3, U5 and U9 need no new code, only visibility.
   covering recovery behaviour, how possible event gaps are reported, and cleanup.
 - `LIBRARY_GUIDE` (both languages): a "Logging and privacy" section:
   - Since 0.18 the client logs only operation, timing, byte counts and error class.
-  - 0.10–0.17 logged whole SOAP messages at `trace` level, including the
+  - 0.9.4–0.17.1 logged whole SOAP messages at `trace` level, including the
     WS-Security header and URLs the camera returned.
   - For wire content, use explicit captures and review them before sharing.
 - How this is disclosed follows [D4](#decisions).
@@ -165,8 +166,8 @@ Goal: U3, U5 and U9 need no new code, only visibility.
 
 Completion:
 
-- [ ] All three sections are synchronized in English and Chinese, and both quick-navigation tables are updated.
-- [ ] Every code block has a matching `no_run` doctest or example that compiles.
+- [x] All three sections are synchronized in English and Chinese, and both quick-navigation tables are updated.
+- [x] Every code block has a matching `no_run` doctest or example that compiles.
 
 ### A5 — Cumulative migration guide (documentation)
 
@@ -234,7 +235,7 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 | D1 | Besides the three core error enums, which get `#[non_exhaustive]`? | `HttpTransportBuildError` yes: new in 0.18 and likely to gain validations. `health::ErrorClass` yes: a classification that keeps growing. `InputError` no: its two states, `Full` and `Closed`, map one-to-one onto channel semantics. |
 | D2 | How far do `media_catalogue` ergonomics go? | Add only `From<Box<MediaCatalogueError>> for OnvifError`; document taking the first profile instead of adding a helper. |
 | D3 | Shape of the multi-target unicast API | Accept `IntoIterator<Item = IpAddr>` and an options struct (per-target timeout, total deadline, send rate). Return the responder address? `DiscoveredDevice` is not `non_exhaustive`, so adding a field breaks downstream struct literals; prefer a wrapper type. |
-| D4 | How to disclose what 0.10–0.17 wrote to `trace` | At minimum, state it in the migration guide and LIBRARY_GUIDE. Whether to publish a GitHub Security Advisory is the maintainer's call: the output appears only when a user enables `trace`, but includes WS-Security digests that can be replayed within their validity window. |
+| D4 | How to disclose what 0.9.4–0.17.1 wrote to `trace` | At minimum, state it in the migration guide and LIBRARY_GUIDE. Whether to publish a GitHub Security Advisory is the maintainer's call: the output appears only when a user enables `trace`, but includes WS-Security digests that can be replayed within their validity window. |
 | D5 | Notify downstream proactively, e.g. tell exopticon the trace is fixed, or TOTHTOT the current support window? | Outward-facing speech; each message needs the maintainer's explicit consent. This plan does not act on it. |
 
 ## Out of scope
@@ -377,3 +378,46 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 - `4365866` (pushed to `develop`): lockfile moves for RUSTSEC-2026-0592, -0649,
   -0650 and -0659, published after 0.18.0, which failed CI's `cargo audit`. CI
   passed at that commit.
+
+### A3 addendum — `26dfcec` (2026-12-16)
+
+- CI run 49733341576 at `7e60c10` failed two A3 tests on macos-15 and
+  macos-15-intel. A send to 255.255.255.255 from a socket without
+  `SO_BROADCAST` fails there with `HostUnreachable`; Windows and Linux report
+  `PermissionDenied`, which was all the tests expected. The library behaved
+  correctly on every OS: the send failed, was recorded and the scan went on.
+  The tests now take the kind per OS from a measured constant. macOS is
+  confirmed by the next CI run only.
+
+### A4 — `e5ba41e`, with `cc5f4cd` (2026-12-16)
+
+- Three sections in both `LIBRARY_GUIDE`s: event monitoring across
+  interruptions, logging and privacy, and calling from synchronous code. Both
+  quick-navigation tables gained two rows and an updated Events row. The README
+  feature list names event recovery.
+- Every code block is a compiled `no_run` doctest: the event example on
+  `OnvifSession::managed_events_recovering`, the synchronous example on the
+  crate front page. A script confirmed the guide blocks equal the doctest
+  bodies in both languages; breaking a name in each doctest failed it.
+- The event section's claims were read off `src/events/managed.rs`. One that
+  matters for long-running users: `max_recoveries` (default 2) counts every
+  replacement attempt over the subscription's lifetime, so a monitor must
+  restart on `RecoveryExhausted`.
+- Correction: the body trace shipped from **0.9.4** through 0.17.1, not from
+  0.10. `git show <tag>:src/client/mod.rs` shows no body trace at v0.9.3, the
+  request and response trace at every tag from v0.9.4 to v0.17.1, and none at
+  v0.18.0. Logged requests include the plaintext `tt:Password` that
+  `create_users` and `set_user` send. No tag's CLI or examples installs a
+  tracing subscriber. The guide, `SECURITY.md` and a CHANGELOG Security entry
+  state this. The U5 row, the A4 text and D4 above are corrected.
+- `cc5f4cd` makes the guide's "only log statement" claim checkable:
+  `tests/soap_trace_privacy.rs` lists every log or print site in library code
+  outside the mock and tests, today one. Adding an `eprintln!` or a
+  `tracing::debug!` to library code, or removing the trace call, each failed it.
+- Found and not fixed here: capture redaction (`CapturingTransport`,
+  `HealthCheck::with_capture`, metamorph recording) blanks the WS-Security
+  password and nonce but not the `tt:Password` in a `create_users` or
+  `set_user` body. The guide says so.
+- Checks: fmt, both clippy lines, the touched doctests with and without
+  features, the privacy tests, both `cargo doc` forms under
+  `RUSTDOCFLAGS="-D warnings"`. No version change.

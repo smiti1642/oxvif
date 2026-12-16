@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含修正 `8a3c8d5`）與 A6（`713e64a`）。A4、A5 未完成。程式走訪基準為 `master`
+狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）與 A6（`713e64a`）。A5 未完成。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -44,7 +44,7 @@
 | U2 | 自行實作「先試 Media2、失敗退回 Media1」（dmm、loren2018tw） | [media_workflow.rs:323](../../src/media_workflow.rs) `media_catalogue(MediaSelection::Auto)` 已提供。但 `:153` 的 `select(None)` 只接受「剛好一個 profile」；`:184` 的 `MediaCatalogueError` 回傳時包成 `Box`，且沒有 `From` 可轉成 `OnvifError`，無法直接用 `?` | 易用性 |
 | U3 | 自行實作事件續訂與重建（nevi-me、irisd、jthope） | [events/managed.rs:328](../../src/events/managed.rs) `managed_events_recovering()` 已提供，但只寫在 [releases/0.18.0.md:110](../releases/0.18.0.md)；[LIBRARY_GUIDE.md:1221](../../LIBRARY_GUIDE.md) 只示範 `managed_events` | 文件可見度 |
 | U4 | 逐一 IP 呼叫 `probe_unicast` 掃描網段（dmm、ArgusCapture、jthope） | [discovery.rs:265](../../src/discovery.rs) 一次只接受一個 IP；`:371` 每次呼叫綁一個新 socket；任何 I/O 錯誤都回傳空 `Vec` | 真正的缺口 |
-| U5 | 用 `NoSubscriber` 關掉 oxvif 日誌，怕攝影機流量進到 log（dmm，0.17.0） | 將整個 SOAP 請求與回應寫入 `trace` 的程式（`cd8c6f7`）最早出現在 v0.10.0；0.18.0 的 `bfe82a4` 改成只記 metadata（[client/mod.rs:297](../../src/client/mod.rs)） | 已修，但下游不知道 |
+| U5 | 用 `NoSubscriber` 關掉 oxvif 日誌，怕攝影機流量進到 log（dmm，0.17.0） | 將整個 SOAP 請求與回應寫入 `trace` 的程式（`cd8c6f7`）最早出現在 v0.9.4（原寫 v0.10.0，已更正，見 A4 交付證據）；0.18.0 的 `bfe82a4` 改成只記 metadata（[client/mod.rs:297](../../src/client/mod.rs)） | 已修，但下游不知道 |
 | U6 | 把 `OnvifError` 的 401、HTTP 錯誤、SOAP Fault 轉成自己的錯誤型別（jthope） | `OnvifError`（[error.rs:39](../../src/error.rs)）、`SoapError`（[soap/error.rs:32](../../src/soap/error.rs)）、`TransportError`（[transport.rs:63](../../src/transport.rs)）都沒標 `#[non_exhaustive]`。0.12–0.17 變體完全沒變，0.18 一次新增 4 個：`RecordingSearchIncomplete`、`ResourceLimit`、`Deadline`、`ResponseTooLarge` | 下次新增變體仍是破壞性變更 |
 | U7 | 鎖定 `=0.12.0`，理由是單人維護、bus factor = 1（TOTHTOT）；另有專案停在 0.8 | [SECURITY.md](../../SECURITY.md) 寫明 0.15 以前不再提供安全修補；[docs/releases/](../releases/) 只從 0.15.0 開始 | 沒有跨多版的遷移指南 |
 | U8 | 調查認為 PR #16、#17「未合併就關閉」 | 兩者都已整合：#16（dmm）為 `f9448e5`、#17（luca-seemann）為 `563bbcf`，皆於 0.17.0 發布；但 [CHANGELOG.md:255](../../CHANGELOG.md) 只寫「保留貢獻者署名」，沒有列出名字 | 外界看到的呈現 |
@@ -139,7 +139,7 @@
   可能遺漏事件的回報方式，以及清理方式。
 - `LIBRARY_GUIDE`（雙語）新增「日誌與隱私」小節：
   - 0.18 起 client 只記錄 operation、耗時、位元組數與錯誤類別。
-  - 0.10–0.17 在 `trace` 層級會記錄完整 SOAP，內容包括 WS-Security 標頭與攝影機
+  - 0.9.4–0.17.1 在 `trace` 層級會記錄完整 SOAP，內容包括 WS-Security 標頭與攝影機
     回傳的網址。
   - 需要查看線上內容時，改用明確的 capture，分享前要先人工審閱。
 - 揭露方式依 [D4](#決策點) 決定。
@@ -148,8 +148,8 @@
 
 完成條件：
 
-- [ ] 三個小節的中英文內容同步，雙語頁首的快速導覽表都已更新。
-- [ ] 每段程式碼都有對應的 `no_run` doctest 或 example，能夠被編譯。
+- [x] 三個小節的中英文內容同步，雙語頁首的快速導覽表都已更新。
+- [x] 每段程式碼都有對應的 `no_run` doctest 或 example，能夠被編譯。
 
 ### A5 — 累積遷移指南（文件）
 
@@ -212,7 +212,7 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 | D1 | 除了三個核心錯誤 enum，還有哪些加 `#[non_exhaustive]`？ | `HttpTransportBuildError` 要加：它是 0.18 新增的，日後很可能再增加驗證項目。`health::ErrorClass` 要加：它是會持續擴充的分類。`InputError` 不加：它只有 `Full`、`Closed` 兩個狀態，與 channel 語意一一對應。 |
 | D2 | `media_catalogue` 的易用性要改到什麼程度？ | 只加 `From<Box<MediaCatalogueError>> for OnvifError`；取第一個 profile 寫進文件，不新增 helper。 |
 | D3 | 多目標單播 API 的形狀 | 接受 `IntoIterator<Item = IpAddr>` 與一個選項結構（每個目標的時限、總時限、送出速率）。是否回傳回應者的位址？`DiscoveredDevice` 沒有標 non_exhaustive，加欄位會破壞以 struct literal 建構的下游，建議另用包裝型別回傳。 |
-| D4 | 0.10–0.17 的 trace 內容要如何揭露？ | 至少在遷移指南與 LIBRARY_GUIDE 寫明。是否發 GitHub Security Advisory 由維護者判斷：內容只在使用者主動開啟 `trace` 時才會輸出，但包含可重放期間內的 WS-Security digest。 |
+| D4 | 0.9.4–0.17.1 的 trace 內容要如何揭露？ | 至少在遷移指南與 LIBRARY_GUIDE 寫明。是否發 GitHub Security Advisory 由維護者判斷：內容只在使用者主動開啟 `trace` 時才會輸出，但包含可重放期間內的 WS-Security digest。 |
 | D5 | 是否主動通知下游，例如告訴 exopticon trace 已修、告訴 TOTHTOT 目前的支援範圍？ | 屬於對外發言，每一則都需要維護者明確同意。本計畫不代為執行。 |
 
 ## 範圍外
@@ -330,3 +330,38 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 - `4365866`（已推送到 `develop`）：因應 0.18.0 之後才公布的 RUSTSEC-2026-0592、
   -0649、-0650 與 -0659 更新 lockfile；這些公告曾讓 CI 的 `cargo audit` 失敗。CI 在
   該提交通過。
+
+### A3 補充 — `26dfcec`（2026-12-16）
+
+- `7e60c10` 的 CI run 49733341576 在 macos-15 與 macos-15-intel 上有兩個 A3 測試
+  失敗。在 macOS 上，從未設定 `SO_BROADCAST` 的 socket 送往 255.255.255.255 會以
+  `HostUnreachable` 失敗；Windows 與 Linux 回報 `PermissionDenied`，而測試只預期後者。
+  函式庫在各作業系統上的行為都正確：送出失敗、被記錄、掃描繼續。測試現在依作業系統
+  取用實測得到的常數。macOS 上的結果只能由下一次 CI 確認。
+
+### A4 — `e5ba41e`，另含 `cc5f4cd`（2026-12-16）
+
+- 兩份 `LIBRARY_GUIDE` 新增三個小節：中斷後仍持續的事件監看、日誌與隱私、從同步程式
+  呼叫。兩份快速導覽表各新增兩列並更新 Events 列。README 的功能列表加入事件恢復。
+- 每段程式碼都是會被編譯的 `no_run` doctest：事件範例位於
+  `OnvifSession::managed_events_recovering`，同步範例位於 crate 首頁。已用腳本確認
+  兩種語言指南中的程式碼與 doctest 本體一致；在各 doctest 中改壞一個名稱，該 doctest
+  即失敗。
+- 事件小節的內容皆讀自 `src/events/managed.rs`。其中對長時間使用者重要的一點：
+  `max_recoveries`（預設 2）計算訂閱存續期間每一次替換嘗試，因此監看程式必須在
+  `RecoveryExhausted` 時重建訂閱。
+- 更正：完整 SOAP 的 trace 從 **0.9.4** 起持續到 0.17.1，而不是從 0.10 起。
+  `git show <tag>:src/client/mod.rs` 顯示 v0.9.3 沒有本體 trace，v0.9.4 到 v0.17.1
+  的每個 tag 都有請求與回應 trace，v0.18.0 則沒有。被記錄的請求包含 `create_users`
+  與 `set_user` 送出的明文 `tt:Password`。所有 tag 的 CLI 與範例都沒有安裝 tracing
+  subscriber。指南、`SECURITY.md` 與 CHANGELOG 的 Security 條目都已寫明。上方 U5 列、
+  A4 內文與 D4 已一併更正。
+- `cc5f4cd` 讓指南中「唯一的日誌敘述」這項說法可被驗證：
+  `tests/soap_trace_privacy.rs` 列出 mock 與測試以外函式庫程式碼中所有日誌或輸出
+  位置，目前只有一處。在函式庫程式碼中加入 `eprintln!` 或 `tracing::debug!`，或移除
+  trace 呼叫，都會讓它失敗。
+- 已發現但未在此修正：擷取時的遮蔽（`CapturingTransport`、`HealthCheck::with_capture`、
+  metamorph 錄製）會清除 WS-Security 的 password 與 nonce，但不會清除 `create_users`
+  或 `set_user` 本體中的 `tt:Password`。指南已寫明此點。
+- 檢查：fmt、兩條 clippy、受影響 doctest（有無 feature）、隱私測試，以及在
+  `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。未變更版本號。
