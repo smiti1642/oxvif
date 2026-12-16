@@ -3,7 +3,8 @@
 //! Three recorders capture live traffic — [`crate::fixtures::CapturingTransport`],
 //! `health::capture` and `metamorph::FixtureStore` — and every one of them has
 //! the same problem: an authenticated ONVIF request carries a WS-Security
-//! `UsernameToken`, and a `GetStreamUri` response can carry
+//! `UsernameToken`, a `CreateUsers` or `SetUser` request carries an account
+//! password in plaintext in its body, and a `GetStreamUri` response can carry
 //! `rtsp://user:pass@host/…`. Whatever lands on disk tends to end up in a bug
 //! report or a git repository.
 //!
@@ -13,17 +14,22 @@
 //! Compiled only for the features that have a recorder (`mock` covers
 //! `metamorph`, which enables it).
 
-/// Blank the text of the WS-Security `Password` and `Nonce` elements in a
-/// request envelope oxvif emitted, so a captured request can't be used to
-/// recover the credential. Targets the exact tags oxvif writes
-/// (`wsse:Password` / `wsse:Nonce`, see [`crate::soap::WsSecurityToken`]); all
-/// other content — including `Username` and `Created` — is left intact so the
+/// Blank the text of every password-bearing element in a request envelope
+/// oxvif emitted, so a captured request can't be used to recover a credential:
+/// the WS-Security `Password` and `Nonce`, and the plaintext account password
+/// that `create_users` and `set_user` send in the body. Targets the exact tags
+/// oxvif writes (`wsse:Password` / `wsse:Nonce`, see
+/// [`crate::soap::WsSecurityToken`], and `tt:Password`); all other content —
+/// including both `Username` elements and `Created` — is left intact so the
 /// exchange stays useful for debugging.
 pub(crate) fn redact_credentials(xml: &str) -> String {
     let mut out = xml.to_string();
     for (open, close) in [
         ("<wsse:Password", "</wsse:Password>"),
         ("<wsse:Nonce", "</wsse:Nonce>"),
+        // `CreateUsers` / `SetUser` body. No other request oxvif builds sends a
+        // password: `SetStorageConfiguration` sends only `tds:UserName`.
+        ("<tt:Password", "</tt:Password>"),
     ] {
         out = blank_between(&out, open, close);
     }
@@ -136,6 +142,77 @@ mod tests {
         // Non-secret context is preserved.
         assert!(out.contains("<wsse:Username>admin</wsse:Username>"));
         assert!(out.contains("2026-07-14T00:00:00Z"));
+    }
+
+    /// `CreateUsers` carries each new account's password in plaintext; every
+    /// one is blanked, not only the first.
+    #[test]
+    fn redacts_every_create_users_account_password() {
+        let req = "<tds:CreateUsers>\
+             <tds:User><tt:Username>op-5120</tt:Username>\
+             <tt:Password>PLAIN-op-5120</tt:Password>\
+             <tt:UserLevel>Operator</tt:UserLevel></tds:User>\
+             <tds:User><tt:Username>view-5121</tt:Username>\
+             <tt:Password>PLAIN-view-5121</tt:Password>\
+             <tt:UserLevel>User</tt:UserLevel></tds:User>\
+           </tds:CreateUsers>";
+        assert_eq!(
+            redact_credentials(req),
+            "<tds:CreateUsers>\
+             <tds:User><tt:Username>op-5120</tt:Username>\
+             <tt:Password>[redacted]</tt:Password>\
+             <tt:UserLevel>Operator</tt:UserLevel></tds:User>\
+             <tds:User><tt:Username>view-5121</tt:Username>\
+             <tt:Password>[redacted]</tt:Password>\
+             <tt:UserLevel>User</tt:UserLevel></tds:User>\
+           </tds:CreateUsers>"
+        );
+    }
+
+    /// A whole `SetUser` envelope as oxvif sends it: the header's digest and
+    /// nonce and the body's plaintext password are each blanked, in place.
+    #[test]
+    fn redacts_set_user_password_alongside_the_ws_security_header() {
+        let req = "<s:Envelope><s:Header><wsse:Security><wsse:UsernameToken>\
+             <wsse:Username>admin</wsse:Username>\
+             <wsse:Password Type=\"#PasswordDigest\">DIGEST-set-5122</wsse:Password>\
+             <wsse:Nonce EncodingType=\"#Base64Binary\">NONCE-set-5122</wsse:Nonce>\
+             </wsse:UsernameToken></wsse:Security></s:Header><s:Body>\
+             <tds:SetUser><tds:User><tt:Username>op-5120</tt:Username>\
+             <tt:Password>PLAIN-set-5122</tt:Password>\
+             <tt:UserLevel>User</tt:UserLevel></tds:User></tds:SetUser>\
+             </s:Body></s:Envelope>";
+        assert_eq!(
+            redact_credentials(req),
+            "<s:Envelope><s:Header><wsse:Security><wsse:UsernameToken>\
+             <wsse:Username>admin</wsse:Username>\
+             <wsse:Password Type=\"#PasswordDigest\">[redacted]</wsse:Password>\
+             <wsse:Nonce EncodingType=\"#Base64Binary\">[redacted]</wsse:Nonce>\
+             </wsse:UsernameToken></wsse:Security></s:Header><s:Body>\
+             <tds:SetUser><tds:User><tt:Username>op-5120</tt:Username>\
+             <tt:Password>[redacted]</tt:Password>\
+             <tt:UserLevel>User</tt:UserLevel></tds:User></tds:SetUser>\
+             </s:Body></s:Envelope>"
+        );
+    }
+
+    /// The account a body password belongs to is not secret and must stay
+    /// readable, or a capture can no longer say which account was written.
+    #[test]
+    fn body_password_redaction_keeps_the_account_user_name() {
+        let out = redact_credentials(
+            "<tds:SetUser><tds:User><tt:Username>op-5123</tt:Username>\
+             <tt:Password>PLAIN-5123</tt:Password>\
+             <tt:UserLevel>Operator</tt:UserLevel></tds:User></tds:SetUser>",
+        );
+        assert!(
+            out.contains("<tt:Username>op-5123</tt:Username>"),
+            "user name must survive: {out}"
+        );
+        assert!(
+            out.contains("<tt:UserLevel>Operator</tt:UserLevel>"),
+            "user level must survive: {out}"
+        );
     }
 
     #[test]

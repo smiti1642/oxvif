@@ -9,13 +9,16 @@
 //!
 //! # Credentials are redacted before anything is written
 //!
-//! An authenticated SOAP request carries a WS-Security `UsernameToken`, and a
-//! `GetStreamUri` response can carry `rtsp://user:pass@host/…`. By default
-//! `CapturingTransport` blanks the `<wsse:Password>` and `<wsse:Nonce>` of every
-//! request and strips literal `user:pass@` pairs from response URLs. This is
-//! targeted redaction, not a general secret/PII sanitizer. Username/Created,
-//! serial/MAC/hostname/query/vendor fields and errors can remain sensitive;
-//! review captures before sharing. Raw captures belong outside the checkout.
+//! An authenticated SOAP request carries a WS-Security `UsernameToken`, a
+//! `CreateUsers` or `SetUser` request carries an account password in plaintext
+//! in its body, and a `GetStreamUri` response can carry
+//! `rtsp://user:pass@host/…`. By default `CapturingTransport` blanks the
+//! `<wsse:Password>` and `<wsse:Nonce>` of every request and the body's
+//! `<tt:Password>`, and strips literal `user:pass@` pairs from response URLs.
+//! This is targeted redaction, not a general secret/PII sanitizer.
+//! Username/Created, serial/MAC/hostname/query/vendor fields and errors can
+//! remain sensitive; review captures before sharing. Raw captures belong
+//! outside the checkout.
 //!
 //! Both transforms can be turned off — see
 //! [`with_raw_requests`](CapturingTransport::with_raw_requests) and
@@ -65,7 +68,8 @@ use crate::transport::{Transport, TransportError};
 pub struct CapturingTransport {
     inner: Arc<dyn Transport>,
     out_dir: PathBuf,
-    /// Write requests with the WS-Security `Password`/`Nonce` intact.
+    /// Write requests with the WS-Security `Password`/`Nonce` and any body
+    /// `tt:Password` intact.
     raw_requests: bool,
     /// Write responses with URL `user:pass@` userinfo intact.
     raw_responses: bool,
@@ -86,7 +90,8 @@ impl CapturingTransport {
     }
 
     /// Write `*.req.xml` **verbatim**, keeping the WS-Security `<wsse:Password>`
-    /// digest and `<wsse:Nonce>`.
+    /// digest and `<wsse:Nonce>`, and the plaintext `<tt:Password>` of any
+    /// `CreateUsers` / `SetUser` body.
     ///
     /// The one reason to want this is debugging WS-Security itself — a device
     /// rejecting the digest, where the digest is the evidence. The captured
@@ -386,6 +391,69 @@ mod tests {
         assert_eq!(c.body, SECRET_REQ, "the wire request must be untouched");
         assert_eq!(c.action, STREAM_URI_ACTION);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Drive `create_users` then `set_user` through the real client, so the
+    /// request bodies are the ones the client builds rather than a copy of
+    /// them, and return `(CreateUsers file, SetUser file)` as written.
+    async fn capture_account_writes(
+        label: &str,
+        build: impl FnOnce(CapturingTransport) -> CapturingTransport,
+    ) -> (String, String) {
+        let dir = tmp_dir(label);
+        let cap = build(CapturingTransport::new(
+            Arc::new(MockTransport::new()),
+            &dir,
+        ));
+        let client = OnvifClient::new("http://mock").with_transport(Arc::new(cap));
+        client
+            .create_users(&[("acct-6230", "PLAIN-create-6230", "Operator")])
+            .await
+            .expect("mock creates the account");
+        client
+            .set_user("acct-6230", Some("PLAIN-set-6231"), "User")
+            .await
+            .expect("mock updates the account");
+
+        let create = fs::read_to_string(dir.join("CreateUsers.req.xml")).unwrap();
+        let set = fs::read_to_string(dir.join("SetUser.req.xml")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        (create, set)
+    }
+
+    /// The plaintext account password in a `CreateUsers` / `SetUser` body is
+    /// blanked by default; the account it belongs to stays readable.
+    #[tokio::test]
+    async fn capture_redacts_account_passwords_in_request_bodies() {
+        let (create, set) = capture_account_writes("account-redacted", |c| c).await;
+
+        for (req, secret) in [(&create, "PLAIN-create-6230"), (&set, "PLAIN-set-6231")] {
+            assert!(!req.contains(secret), "account password leaked: {req}");
+            assert!(
+                req.contains("<tt:Password>[redacted]</tt:Password>"),
+                "password element must be kept, blanked: {req}"
+            );
+            assert!(
+                req.contains("<tt:Username>acct-6230</tt:Username>"),
+                "user name is not secret and must survive: {req}"
+            );
+        }
+    }
+
+    /// `with_raw_requests` writes the body password too: it is the one opt-out
+    /// that keeps every request byte.
+    #[tokio::test]
+    async fn with_raw_requests_keeps_account_passwords() {
+        let (create, set) = capture_account_writes("account-raw", |c| c.with_raw_requests()).await;
+
+        assert!(
+            create.contains("<tt:Password>PLAIN-create-6230</tt:Password>"),
+            "{create}"
+        );
+        assert!(
+            set.contains("<tt:Password>PLAIN-set-6231</tt:Password>"),
+            "{set}"
+        );
     }
 
     #[tokio::test]

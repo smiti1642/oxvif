@@ -443,15 +443,17 @@ pub struct ProfileAssessment {
 /// maintainer needs to see *why* a brand rejected a call. Populated only when
 /// capture was enabled via [`HealthCheck::with_capture`](super::HealthCheck::with_capture).
 ///
-/// The request has its WS-Security `Password` and `Nonce` blanked, so it never
-/// carries credential-derivation material. IP addresses / serials in either
-/// field are *not* scrubbed here — apply transport-agnostic redaction downstream
-/// if the capture will be shared.
+/// The request has its WS-Security `Password` and `Nonce` blanked, and the
+/// plaintext account password of a `CreateUsers` / `SetUser` body, so it never
+/// carries a password or credential-derivation material. IP addresses / serials
+/// in either field are *not* scrubbed here — apply transport-agnostic redaction
+/// downstream if the capture will be shared.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapturedExchange {
     /// SOAP action (last URL segment, e.g. `GetStreamUri`).
     pub action: String,
-    /// The request SOAP envelope, with WS-Security `Password`/`Nonce` redacted.
+    /// The request SOAP envelope, with WS-Security `Password`/`Nonce` and any
+    /// body `tt:Password` redacted.
     pub request: String,
     /// The response body — a SOAP Fault envelope, or the transport error text.
     pub response: String,

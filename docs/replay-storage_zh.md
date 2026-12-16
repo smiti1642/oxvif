@@ -40,8 +40,9 @@ mixed content 與未解析 `xsi:type` binding 不構成等價；刻意使用的 
 降版前應保留備份：舊讀取器雖能讀取此 JSON，卻可能合併碰撞群組，後續保存將
 遺失項目。本修正無法重建舊版已覆蓋的錄製。
 
-新增錄製沿用指定 WS-Security Password／Nonce 與 literal URL `user:pass@`
-去憑證轉換。載入不重新清理舊 raw envelope；兩者都不保證任意裝置資料無機密，
+新增錄製沿用指定 WS-Security Password／Nonce、請求本體 `tt:Password` 與
+literal URL `user:pass@` 去憑證轉換。載入不重新清理舊 raw envelope；
+兩者都不保證任意裝置資料無機密，
 分享前應檢查 capture 及舊副本。本修正不包含保存耐久性／原子替換或版本化 key
 格式重設計。
 
