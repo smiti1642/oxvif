@@ -525,6 +525,7 @@ fn dispatch_replay(op: &str, state: &SharedState, body: &str) -> Option<String> 
 mod tests {
     use super::*;
     use crate::mock::state::MockState;
+    use std::collections::BTreeSet;
 
     /// Every service's `GetServiceCapabilities` action URI. The `op` segment is
     /// identical across all nine — that is the whole reason routing has to key
@@ -591,6 +592,10 @@ mod tests {
     /// Include `src/session.rs` as well: its `get_osd_options` wrapper constructs
     /// a request directly. It currently repeats a client URI, but a future new
     /// Action at that seam must not be invisible to this sweep.
+    ///
+    /// The typed workflows outside `src/client/` that name full action URIs are
+    /// here too; `every_action_naming_source_is_swept` fails when a source that
+    /// names one is missing from this list.
     const CLIENT_SOURCES: &[(&str, &str)] = &[
         ("device", include_str!("../client/device.rs")),
         ("events", include_str!("../client/events.rs")),
@@ -600,7 +605,16 @@ mod tests {
         ("ptz", include_str!("../client/ptz.rs")),
         ("recording", include_str!("../client/recording.rs")),
         ("session", include_str!("../session.rs")),
+        ("event_references", include_str!("../events.rs")),
+        ("media_workflow", include_str!("../media_workflow.rs")),
+        ("ptz_motion", include_str!("../ptz_motion.rs")),
     ];
+
+    /// Actions a `CLIENT_SOURCES` file names that the mock does not route yet.
+    /// Both directions are asserted: routing one turns the test red until it
+    /// is removed from here.
+    const UNROUTED_CLIENT_ACTIONS: &[&str] =
+        &["http://www.onvif.org/ver10/media/wsdl/GetCompatibleVideoEncoderConfigurations"];
 
     /// Extract every quoted ONVIF / OASIS URI from a Rust source.
     ///
@@ -623,12 +637,192 @@ mod tests {
         out
     }
 
-    /// An action URI ends in an operation name; a bare namespace does not.
-    /// `…/wsdl` and `…/ConcreteSet\` are both rejected by this.
+    /// An action URI ends in an operation name under a WSDL or WS-BaseNotification
+    /// binding path; a bare namespace does not. `…/wsdl`, `…/ConcreteSet\`, and
+    /// value URIs such as `…/topicExpression/ConcreteSet` and
+    /// `…/colorspace/YCbCr` are all rejected by this.
     fn is_action(uri: &str) -> bool {
         let tail = uri.rsplit('/').next().unwrap_or("");
-        tail.starts_with(|c: char| c.is_ascii_uppercase())
+        (uri.contains("/wsdl/") || uri.contains("/wsn/bw-2/"))
+            && tail.starts_with(|c: char| c.is_ascii_uppercase())
             && tail.chars().all(|c| c.is_ascii_alphanumeric())
+    }
+
+    /// Clients that assemble the action at run time, so `action_uris` finds no
+    /// literal to check: `ScopedService::call` joins a namespace and an
+    /// operation name, and the referenced event commands build
+    /// `…/PullPointSubscription/{op}Request`. Their actions are listed by hand
+    /// in `DYNAMIC_ACTIONS`; `dynamic_actions_match_their_sources` keeps that
+    /// list in step with these files.
+    const DYNAMIC_SOURCES: &[(&str, &str)] = &[
+        ("analytics", include_str!("../analytics.rs")),
+        (
+            "audio_configuration",
+            include_str!("../audio_configuration.rs"),
+        ),
+        ("event_references", include_str!("../events.rs")),
+        ("overlays", include_str!("../overlays.rs")),
+        ("overlays::mask", include_str!("../overlays/mask.rs")),
+        ("overlays::osd", include_str!("../overlays/osd.rs")),
+        ("recording::export", include_str!("../recording/export.rs")),
+        (
+            "recording::timeline",
+            include_str!("../recording/timeline.rs"),
+        ),
+    ];
+
+    /// Whether the mock is expected to route a `DYNAMIC_ACTIONS` entry.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Routing {
+        Routed,
+        /// Sent by a client, not modelled by the mock yet. Asserted like
+        /// `Routed`: wiring a handler up turns the test red until the row says
+        /// `Routed`.
+        Unrouted,
+    }
+    use Routing::{Routed, Unrouted};
+
+    const NS_ANALYTICS: &str = "http://www.onvif.org/ver20/analytics/wsdl";
+    const NS_MEDIA1: &str = "http://www.onvif.org/ver10/media/wsdl";
+    const NS_MEDIA2: &str = "http://www.onvif.org/ver20/media/wsdl";
+    const NS_RECORDING: &str = "http://www.onvif.org/ver10/recording/wsdl";
+    const NS_SEARCH: &str = "http://www.onvif.org/ver10/search/wsdl";
+    const NS_PULL_POINT: &str = "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription";
+
+    /// Every action the `DYNAMIC_SOURCES` clients can send, as
+    /// `(namespace, action tail, routing)`.
+    ///
+    /// `dynamic_actions_match_their_sources` compares operation *names* only.
+    /// Which namespaces an operation is sent on (Media1, Media2 or both, per
+    /// `MediaService` binding) is read from the client code by hand.
+    const DYNAMIC_ACTIONS: &[(&str, &str, Routing)] = &[
+        // analytics: the mock has no Analytics service at all.
+        (NS_ANALYTICS, "GetServiceCapabilities", Unrouted),
+        (NS_ANALYTICS, "GetRules", Unrouted),
+        (NS_ANALYTICS, "GetAnalyticsModules", Unrouted),
+        (NS_ANALYTICS, "GetSupportedRules", Unrouted),
+        (NS_ANALYTICS, "GetSupportedAnalyticsModules", Unrouted),
+        // audio_configuration on Media1: get, list, compatible list, options
+        // and set for each family.
+        (NS_MEDIA1, "GetAudioSourceConfiguration", Unrouted),
+        (NS_MEDIA1, "GetAudioSourceConfigurations", Routed),
+        (
+            NS_MEDIA1,
+            "GetCompatibleAudioSourceConfigurations",
+            Unrouted,
+        ),
+        (NS_MEDIA1, "GetAudioSourceConfigurationOptions", Unrouted),
+        (NS_MEDIA1, "SetAudioSourceConfiguration", Unrouted),
+        (NS_MEDIA1, "GetAudioOutputConfiguration", Unrouted),
+        (NS_MEDIA1, "GetAudioOutputConfigurations", Unrouted),
+        (
+            NS_MEDIA1,
+            "GetCompatibleAudioOutputConfigurations",
+            Unrouted,
+        ),
+        (NS_MEDIA1, "GetAudioOutputConfigurationOptions", Unrouted),
+        (NS_MEDIA1, "SetAudioOutputConfiguration", Unrouted),
+        (NS_MEDIA1, "GetAudioDecoderConfiguration", Unrouted),
+        (NS_MEDIA1, "GetAudioDecoderConfigurations", Unrouted),
+        (
+            NS_MEDIA1,
+            "GetCompatibleAudioDecoderConfigurations",
+            Unrouted,
+        ),
+        (NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Unrouted),
+        (NS_MEDIA1, "SetAudioDecoderConfiguration", Unrouted),
+        // audio_configuration on Media2: get goes through the plural list,
+        // and there is no compatible list.
+        (NS_MEDIA2, "GetAudioSourceConfigurations", Routed),
+        (NS_MEDIA2, "GetAudioSourceConfigurationOptions", Unrouted),
+        (NS_MEDIA2, "SetAudioSourceConfiguration", Unrouted),
+        (NS_MEDIA2, "GetAudioOutputConfigurations", Routed),
+        (NS_MEDIA2, "GetAudioOutputConfigurationOptions", Unrouted),
+        (NS_MEDIA2, "SetAudioOutputConfiguration", Unrouted),
+        (NS_MEDIA2, "GetAudioDecoderConfigurations", Routed),
+        (NS_MEDIA2, "GetAudioDecoderConfigurationOptions", Unrouted),
+        (NS_MEDIA2, "SetAudioDecoderConfiguration", Unrouted),
+        // overlays: Media2 OSD and privacy masks.
+        (NS_MEDIA2, "GetServiceCapabilities", Routed),
+        (NS_MEDIA2, "GetOSDs", Routed),
+        (NS_MEDIA2, "GetOSDOptions", Routed),
+        (NS_MEDIA2, "CreateOSD", Routed),
+        (NS_MEDIA2, "SetOSD", Routed),
+        (NS_MEDIA2, "DeleteOSD", Routed),
+        (NS_MEDIA2, "GetMasks", Routed),
+        (NS_MEDIA2, "GetMaskOptions", Routed),
+        (NS_MEDIA2, "CreateMask", Routed),
+        (NS_MEDIA2, "SetMask", Routed),
+        (NS_MEDIA2, "DeleteMask", Routed),
+        // recording::export
+        (NS_RECORDING, "ExportRecordedData", Unrouted),
+        (NS_RECORDING, "StopExportRecordedData", Unrouted),
+        (NS_RECORDING, "GetExportRecordedDataState", Unrouted),
+        // recording::timeline
+        (NS_SEARCH, "GetRecordingSummary", Unrouted),
+        (NS_SEARCH, "GetRecordingInformation", Unrouted),
+        (NS_SEARCH, "GetMediaAttributes", Unrouted),
+        (NS_SEARCH, "FindEvents", Unrouted),
+        (NS_SEARCH, "GetEventSearchResults", Unrouted),
+        (NS_SEARCH, "EndSearch", Routed),
+        // events: commands addressed to a referenced pull point.
+        (NS_PULL_POINT, "SeekRequest", Unrouted),
+        (NS_PULL_POINT, "SetSynchronizationPointRequest", Routed),
+    ];
+
+    /// `src` without its test module and comment lines, so a scan sees only
+    /// what the shipped code sends.
+    fn shipped_code(src: &str) -> String {
+        src.split("\n#[cfg(test)]")
+            .next()
+            .unwrap_or(src)
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Operation names a source sends at run time: every `"Op", "OpResponse"`
+    /// pair, plus each `audio_operations!` family expanded through the macro's
+    /// `concat!("Prefix", $family, "Suffix")` templates.
+    fn dynamic_operations(src: &str) -> BTreeSet<String> {
+        let src = shipped_code(src);
+        let is_name = |name: &str| {
+            name.starts_with(|c: char| c.is_ascii_uppercase())
+                && name.chars().all(|c| c.is_ascii_alphanumeric())
+        };
+        let mut out = BTreeSet::new();
+        for (end, _) in src.match_indices("Response\"") {
+            let head = &src[..end];
+            let Some(open) = head.rfind('"') else {
+                continue;
+            };
+            let name = &head[open + 1..];
+            let Some(before) = head[..open].trim_end().strip_suffix(',') else {
+                continue;
+            };
+            if is_name(name) && before.trim_end().ends_with(&format!("\"{name}\"")) {
+                out.insert(name.to_owned());
+            }
+        }
+        let families: Vec<&str> = src
+            .match_indices("audio_operations!(\"")
+            .filter_map(|(i, m)| src[i + m.len()..].split_once('"').map(|(f, _)| f))
+            .collect();
+        for (i, m) in src.match_indices("concat!(\"") {
+            let Some((prefix, rest)) = src[i + m.len()..].split_once("\", $family, \"") else {
+                continue;
+            };
+            let Some((suffix, _)) = rest.split_once('"') else {
+                continue;
+            };
+            if is_name(prefix) && is_name(suffix) && !suffix.ends_with("Response") {
+                for family in &families {
+                    out.insert(format!("{prefix}{family}{suffix}"));
+                }
+            }
+        }
+        out
     }
 
     /// The mock must answer **every** action `OnvifClient` is capable of
@@ -640,12 +834,14 @@ mod tests {
     /// operations fault (the per-channel `Get…Options` now *require* a
     /// `ConfigurationToken`), and a fault means the action was routed and the
     /// handler had an opinion. The one thing that must never happen is falling
-    /// through to `Not implemented`.
+    /// through to `Not implemented` — except for the actions declared in
+    /// `UNROUTED_CLIENT_ACTIONS`, which must.
     #[test]
     fn mock_handles_every_action_the_client_can_send() {
         let state = MockState::new();
         let mut checked = 0usize;
         let mut unhandled = Vec::new();
+        let mut declared_seen = BTreeSet::new();
 
         for (service, src) in CLIENT_SOURCES {
             for uri in action_uris(src) {
@@ -653,13 +849,26 @@ mod tests {
                     continue;
                 }
                 checked += 1;
-                if dispatch(uri, "http://mock", &state, &empty_operation(uri))
-                    .contains("Not implemented")
-                {
+                let falls_through = dispatch(uri, "http://mock", &state, &empty_operation(uri))
+                    .contains("Not implemented");
+                if UNROUTED_CLIENT_ACTIONS.contains(&uri) {
+                    declared_seen.insert(uri);
+                    if !falls_through {
+                        unhandled.push(format!(
+                            "{service}: {uri} is routed now; remove it from \
+                             UNROUTED_CLIENT_ACTIONS"
+                        ));
+                    }
+                } else if falls_through {
                     unhandled.push(format!("{service}: {uri}"));
                 }
             }
         }
+        assert_eq!(
+            declared_seen.len(),
+            UNROUTED_CLIENT_ACTIONS.len(),
+            "UNROUTED_CLIENT_ACTIONS names an action no client source sends"
+        );
 
         // Guard on the guard: an extractor that finds nothing makes the
         // assertion below vacuously true. 157 actions at 0.15.0.
@@ -675,6 +884,108 @@ mod tests {
             unhandled.len(),
             unhandled.join("\n  "),
         );
+    }
+
+    /// The run-time clients get the same routing check, against a declared
+    /// expectation. 0.18.0 shipped 34 of their actions with no mock handler and
+    /// no test noticed, because nothing scanned these files.
+    #[test]
+    fn dynamic_actions_are_routed_as_declared() {
+        let state = MockState::new();
+        let mut wrong = Vec::new();
+        for &(namespace, tail, routing) in DYNAMIC_ACTIONS {
+            let action = format!("{namespace}/{tail}");
+            let body = Route::resolve(&action)
+                .map(|_| empty_operation(&action))
+                .unwrap_or_default();
+            let falls_through =
+                dispatch(&action, "http://mock", &state, &body).contains("Not implemented");
+            match (routing, falls_through) {
+                (Routed, true) => wrong.push(format!("{action} is not routed")),
+                (Unrouted, false) => wrong.push(format!(
+                    "{action} is routed now; mark its DYNAMIC_ACTIONS row Routed"
+                )),
+                _ => {}
+            }
+        }
+        assert!(wrong.is_empty(), "\n  {}", wrong.join("\n  "));
+    }
+
+    /// `DYNAMIC_ACTIONS` names exactly the operations its sources send, so a new
+    /// run-time operation cannot skip the routing check above.
+    #[test]
+    fn dynamic_actions_match_their_sources() {
+        let sent: BTreeSet<String> = DYNAMIC_SOURCES
+            .iter()
+            .flat_map(|(_, src)| dynamic_operations(src))
+            .collect();
+        let listed: BTreeSet<String> = DYNAMIC_ACTIONS
+            .iter()
+            .map(|(_, tail, _)| tail.strip_suffix("Request").unwrap_or(tail).to_owned())
+            .collect();
+        assert_eq!(
+            sent.difference(&listed).collect::<Vec<_>>(),
+            Vec::<&String>::new(),
+            "sent by a DYNAMIC_SOURCES file but missing from DYNAMIC_ACTIONS"
+        );
+        assert_eq!(
+            listed.difference(&sent).collect::<Vec<_>>(),
+            Vec::<&String>::new(),
+            "listed in DYNAMIC_ACTIONS but sent by no DYNAMIC_SOURCES file"
+        );
+    }
+
+    /// Every source outside the mock that names an action URI or a run-time
+    /// operation must be in `CLIENT_SOURCES` or `DYNAMIC_SOURCES`, or the tests
+    /// above cannot see it. `health`, `metamorph` and `fixtures.rs` are skipped:
+    /// they wrap a transport and relay the caller's action rather than
+    /// originating one.
+    #[test]
+    fn every_action_naming_source_is_swept() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut dirs = vec![root.clone()];
+        let mut read = Vec::new();
+        let mut missing = Vec::new();
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                let rel = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if path.is_dir() {
+                    if !matches!(rel.as_str(), "mock" | "tests" | "health" | "metamorph") {
+                        dirs.push(path);
+                    }
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "rs") || rel == "fixtures.rs" {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = shipped_code(&text);
+                let listed = |sources: &[(&str, &str)]| sources.iter().any(|(_, s)| *s == text);
+                if action_uris(&code).into_iter().any(is_action) && !listed(CLIENT_SOURCES) {
+                    missing.push(format!("{rel} names action URIs; add it to CLIENT_SOURCES"));
+                }
+                if !dynamic_operations(&text).is_empty() && !listed(DYNAMIC_SOURCES) {
+                    missing.push(format!(
+                        "{rel} sends run-time operations; add it to DYNAMIC_SOURCES and \
+                         its actions to DYNAMIC_ACTIONS"
+                    ));
+                }
+                read.push(text);
+            }
+        }
+        for (name, src) in CLIENT_SOURCES.iter().chain(DYNAMIC_SOURCES) {
+            assert!(
+                read.iter().any(|text| text == src),
+                "the walk never reached the {name} source; the sweep is not \
+                 looking where the sources are"
+            );
+        }
+        assert!(missing.is_empty(), "\n  {}", missing.join("\n  "));
     }
 
     #[test]

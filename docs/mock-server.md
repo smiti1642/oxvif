@@ -1638,7 +1638,13 @@ not legitimate is no row. Nothing else in the codebase distinguishes
 that class reached users before the tables existed.
 
 Routing is enforced automatically: a client method whose action has no dispatch
-arm fails `mock_handles_every_action_the_client_can_send`. **Payload is not** —
+arm fails `mock_handles_every_action_the_client_can_send`, or, for the clients
+that assemble their action at run time, `dynamic_actions_are_routed_as_declared`.
+The exception is 35 actions that 0.18.0 shipped without a mock route: the
+Analytics service, most audio configuration operations, recording export,
+timeline search, the Media1 compatible encoder list and event `Seek`. They are
+declared `Unrouted` in `src/mock/dispatch.rs` and answer `Not implemented`
+until each is wired up and removed from that list. **Payload is not** checked —
 give the handler a plausible response, because nothing checks that for you.
 
 The candidate scopes `GetOSD`, PTZ `GetNode`/`GetConfiguration`, and Recording `GetRecordingJobState` selectors to their direct qualified operation fields. Duplicate or nested scalar selectors refuse; Header/extension decoys cannot supply identity. Existing missing/unknown operation faults remain. OSD and PTZ renderers escape stored strings; OSD text ordering/image nesting and recording-token escaping are corrected. This does not complete OSD writes, PTZ motion or recording lifetimes.

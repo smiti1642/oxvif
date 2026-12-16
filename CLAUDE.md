@@ -595,15 +595,27 @@ they catch a class the missing/fault pair cannot:
 
     **This step is now enforced.**
     `mock_handles_every_action_the_client_can_send` in `src/mock/dispatch.rs`
-    reads every action URI out of the files in its `CLIENT_SOURCES` list
-    (`src/client/*.rs` and `src/session.rs`) with `include_str!` and asserts
-    none falls through to the `Not implemented` fault. So a new method in one
-    of those files with no dispatch arm fails the gate. **A client in any other
-    file is not scanned:** the Analytics client added in 0.18
-    (`src/analytics.rs`) has no mock route, and nothing failed. Add such a file
-    to `CLIENT_SOURCES`, or do this step by hand. It asserts *routing*, not
-    payload: give the handler a plausible response as well, because nothing
-    checks that for you.
+    reads every action URI out of the files in its `CLIENT_SOURCES` list with
+    `include_str!` and asserts none falls through to the `Not implemented`
+    fault. Clients that assemble the action at run time (`ScopedService::call`,
+    the referenced event commands) have no literal to read. Their actions are
+    listed in `DYNAMIC_ACTIONS`, and `dynamic_actions_are_routed_as_declared`
+    checks those. `dynamic_actions_match_their_sources` keeps that list equal to
+    the operation names the `DYNAMIC_SOURCES` files send, and
+    `every_action_naming_source_is_swept` fails when a file outside `src/mock/`,
+    `src/tests/`, `src/health/` and `src/metamorph/` names an action but is in
+    neither list.
+
+    **The gate did not cover this until after 0.18.0.** Only `src/client/*.rs`
+    and `src/session.rs` were scanned. Analytics, audio configuration, recording
+    export, timeline search, the Media1 compatible encoder list in
+    `media_workflow` and event `Seek` shipped with **35 actions and no mock
+    route**. They are now declared `Unrouted` (`UNROUTED_CLIENT_ACTIONS`, and
+    `DYNAMIC_ACTIONS` rows). Both arms are asserted, like `Expect::Broken`
+    in 5c: routing one turns the test red until its entry is removed or marked
+    `Routed`. An `Unrouted` entry is a known gap, not a permitted state for a
+    new operation. It asserts *routing*, not payload: give the handler a
+    plausible response as well, because nothing checks that for you.
 
 5b. **If the operation exists on both Media1 and Media2, they share one state.**
     Media1 and Media2 are two views of one device, so an operation present in
