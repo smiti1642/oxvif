@@ -399,9 +399,14 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   `tests/soap_trace_privacy.rs` 列出 mock 與測試以外函式庫程式碼中所有日誌或輸出
   位置，目前只有一處。在函式庫程式碼中加入 `eprintln!` 或 `tracing::debug!`，或移除
   trace 呼叫，都會讓它失敗。
-- 已發現但未在此修正：擷取時的遮蔽（`CapturingTransport`、`HealthCheck::with_capture`、
-  metamorph 錄製）會清除 WS-Security 的 password 與 nonce，但不會清除 `create_users`
-  或 `set_user` 本體中的 `tt:Password`。指南已寫明此點。
+- 在此發現、之後已修正：擷取時的遮蔽（`CapturingTransport`、`HealthCheck::with_capture`、
+  metamorph 錄製）原本會清除 WS-Security 的 password 與 nonce，但不會清除
+  `create_users` 或 `set_user` 本體中的 `tt:Password`。已於 `7892e24` 修正，並以
+  `8d852e8` 合併進 `develop`，指南段落也一併更新。合併後在 `develop` 重跑：fmt、兩條
+  clippy、`--lib` 的 `redact`（10）、`fixtures`（10）、`health::capture`（2）與
+  `metamorph`（70），18 個使用擷取或錄製的整合測試檔加上 `mock_roundtrip`、crate
+  首頁的 doctest，以及 `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`，全部 exit 0。
+  移除 `tt:Password` 這一項後，兩個新的 `redact` 測試與 `fixtures` 的擷取測試轉紅。
 - 檢查：fmt、兩條 clippy、受影響 doctest（有無 feature）、隱私測試，以及在
   `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。未變更版本號。
 

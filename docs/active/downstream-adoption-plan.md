@@ -463,10 +463,17 @@ Publishing still needs its own authorization, as stated at the top of this plan.
   `tests/soap_trace_privacy.rs` lists every log or print site in library code
   outside the mock and tests, today one. Adding an `eprintln!` or a
   `tracing::debug!` to library code, or removing the trace call, each failed it.
-- Found and not fixed here: capture redaction (`CapturingTransport`,
-  `HealthCheck::with_capture`, metamorph recording) blanks the WS-Security
+- Found here and fixed afterwards: capture redaction (`CapturingTransport`,
+  `HealthCheck::with_capture`, metamorph recording) blanked the WS-Security
   password and nonce but not the `tt:Password` in a `create_users` or
-  `set_user` body. The guide says so.
+  `set_user` body. Fixed in `7892e24`, merged into `develop` as `8d852e8`,
+  which also updated the guide paragraph. Rerun on `develop` after the merge:
+  fmt, both clippy lines, `--lib` `redact` (10), `fixtures` (10),
+  `health::capture` (2) and `metamorph` (70), the 18 integration files that
+  use capture or recording plus `mock_roundtrip`, the crate front page's
+  doctests, and both `cargo doc` forms under `RUSTDOCFLAGS="-D warnings"`; all
+  exit 0. Removing the `tt:Password` entry turned the two new `redact` tests
+  and the `fixtures` capture test red.
 - Checks: fmt, both clippy lines, the touched doctests with and without
   features, the privacy tests, both `cargo doc` forms under
   `RUSTDOCFLAGS="-D warnings"`. No version change.
