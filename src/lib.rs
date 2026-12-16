@@ -91,7 +91,8 @@
 //! - **Search** — find recordings by scope, collect results, end search; recording
 //!   summary, information, media attributes and event search (`recording_timeline`)
 //! - **Replay** — get RTSP playback URI for a stored recording
-//! - **WS-Discovery** — UDP multicast probe to find cameras on the local network
+//! - **WS-Discovery** — UDP multicast probe to find cameras on the local network,
+//!   and unicast probes to addresses you list
 //!
 //! Ten of those services also answer their own `GetServiceCapabilities` — see
 //! [Per-service capabilities](#per-service-capabilities). DeviceIO is not one
@@ -482,8 +483,9 @@ mod tests;
 
 pub use client::{OnvifClient, notification_listener, notification_listener_with_peer};
 pub use discovery::{
-    DiscoveredDevice, DiscoveryEvent, DiscoveryInterface, discovery_interfaces, probe_result,
-    probe_result_on, probe_unicast,
+    DiscoveredDevice, DiscoveryEvent, DiscoveryInterface, UnicastProbeMatch, UnicastProbeOptions,
+    UnicastProbeReport, discovery_interfaces, probe_result, probe_result_on, probe_unicast,
+    probe_unicast_result, probe_unicast_targets,
 };
 pub use error::OnvifError;
 #[cfg(feature = "mock")]

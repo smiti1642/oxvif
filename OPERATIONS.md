@@ -233,4 +233,6 @@ for limits, cancellation and migration.
 | Operation | Status |
 |-----------|--------|
 | UDP multicast `Probe` | ✓ |
+| Unicast `Probe` to one address (`probe_unicast`, `probe_unicast_result`) | ✓ |
+| Unicast `Probe` to a caller-listed set of addresses (`probe_unicast_targets`) | ✓ |
 | `Hello` / `Bye` passive listening (`listen`) | ✓ |

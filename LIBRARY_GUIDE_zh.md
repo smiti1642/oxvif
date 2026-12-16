@@ -14,7 +14,7 @@
 | [命令列介面](#命令列介面) | CLI 概覽與完整手冊連結 |
 | [Serde 支援](#serde-支援serde-feature) | Response 與 discovery type 的 JSON serialization |
 | [`OnvifSession`](#onvifsession) / [`OnvifClient`](#onvifclient) | Service URL cache、builder、constructor 與 accessor |
-| [WS-Discovery](#ws-discovery) | Multicast discovery 與結果欄位 |
+| [WS-Discovery](#ws-discovery) | Multicast 與 unicast discovery 及結果欄位 |
 | [Device 與 Media](#device-service-方法) | Device、Media1、Media2 與 audio 操作 |
 | [PTZ、Imaging 與 OSD](#ptz-方法) | 攝影機移動、影像與 overlay configuration API |
 | [Events 與 Recording](#events-service-方法) | Pull event、recording、search 與 replay |
@@ -54,7 +54,7 @@ SOAP/HTTP ──────►  OnvifClient ──► Device    (capabilities, 
 
 - 以 `tokio` 與 `reqwest` 為基礎的 async-first API。
 - WS-Security `UsernameToken` / `PasswordDigest` 與 HTTP Digest Authentication（RFC 7616）。
-- 透過 UDP multicast `239.255.255.250:3702` 執行 WS-Discovery。
+- 透過 UDP multicast `239.255.255.250:3702` 執行 WS-Discovery，或對呼叫端列出的位址送出 unicast probe。
 - 可替換 transport，並提供 `mock` / `mock-server` feature 供無實機測試。
 - `metamorph` / `metamorph-server` 可錄製並離線重播實機行為、比較 response shape，或將非 ONVIF 裝置包裝成 ONVIF。
 - 不使用 unsafe code；XML 由 pure Rust `quick-xml` 解析。
@@ -313,6 +313,32 @@ for d in &devices {
 | `xaddrs` | `Vec<String>` | Device service URL，可傳入 `OnvifClient::new` |
 
 `probe` 發生 I/O error 時回傳空 `Vec`，不會 panic。
+
+### Unicast probe
+
+Multicast 無法跨越路由器。若已知裝置位址，可直接對其送出 probe：
+
+```rust
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+use oxvif::discovery::{self, UnicastProbeOptions};
+
+// 單一位址。`probe_unicast` 發生 I/O error 時回傳空 Vec；
+// `probe_unicast_result` 則回傳該 error。
+let ip: IpAddr = "192.168.1.100".parse()?;
+let devices = discovery::probe_unicast_result(ip, Duration::from_secs(2)).await?;
+
+// 一組位址，以受限的送出速率及總期限進行。
+// 預設：每 20 ms 一個位址，最後一批回覆等待 2 s，總計 30 s。
+let targets = (1..=254).map(|host| IpAddr::V4(Ipv4Addr::new(192, 168, 1, host)));
+let options = UnicastProbeOptions::default().with_deadline(Duration::from_secs(15));
+let report = discovery::probe_unicast_targets(targets, &options).await?;
+for found in &report.devices {
+    println!("{} answered from {:?}", found.device.endpoint, found.responders);
+}
+```
+
+`probe_unicast_targets` 僅對呼叫端列出的位址送出 probe，不會依本機網路介面推導子網路。每個位址族各綁定一個 socket，回覆依 endpoint 合併（規則與 `probe` 相同），並於 `responders` 記錄每則回覆的來源位址。期限內未及送出的位址列於 `report.not_probed`。系統拒絕送出的位址（例如廣播位址）列於 `report.send_failures`，掃描會繼續進行。socket 無法綁定或接收失敗時回傳 `Err`。
 
 ---
 
@@ -1181,7 +1207,7 @@ cargo run --example metamorph_adapter --features metamorph
 | `src/client/` | Device、Media1/2、PTZ、Imaging、Events、Recording client method |
 | `src/session.rs` | 快取 service URL 的 `OnvifSession` |
 | `src/recording/` | 有界 recording 流程：search、timeline、export、download 與 replay |
-| `src/discovery.rs` | WS-Discovery UDP multicast probe |
+| `src/discovery.rs` | WS-Discovery UDP multicast 與 unicast probe |
 | `src/transport.rs` | `Transport` trait 與 `HttpTransport` |
 | `src/soap/` | SOAP envelope、security、XML parser 與 error |
 | `src/types/` | 各 service 的 public request / response type |

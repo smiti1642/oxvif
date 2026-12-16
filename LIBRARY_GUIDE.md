@@ -17,7 +17,7 @@ and the shortest path to a working client, start with the
 | [Command-line interface](#command-line-interface) | CLI overview and links to the complete CLI manuals. |
 | [Serde support](#serde-support-serde-feature) | JSON serialization for response and discovery types. |
 | [`OnvifSession`](#onvifsession) / [`OnvifClient`](#onvifclient) | Session caching, builders, constructors, and accessors. |
-| [WS-Discovery](#ws-discovery) | Multicast discovery and interface-aware APIs. |
+| [WS-Discovery](#ws-discovery) | Multicast and unicast discovery and interface-aware APIs. |
 | [Device and media](#device-service-methods) | Device, Media1, Media2, and audio operations. |
 | [PTZ, imaging, and OSD](#ptz-methods) | Camera movement and image/overlay configuration APIs. |
 | [Events and recording](#events-service-methods) | Pull events, recording, search, and replay. |
@@ -58,7 +58,7 @@ SOAP/HTTP ──────►  OnvifClient ──► Device    (capabilities, 
 - Async-first (`tokio` + `reqwest`)
 - WS-Security `UsernameToken` with `PasswordDigest` (ONVIF Profile S §5.12)
 - HTTP Digest Authentication (RFC 7616, ONVIF Profile T §7.1)
-- WS-Discovery via UDP multicast (`239.255.255.250:3702`)
+- WS-Discovery via UDP multicast (`239.255.255.250:3702`), or unicast to addresses you list
 - Mockable transport, plus a built-in mock ONVIF device (`mock` / `mock-server` features) — unit-test client code without a real camera
 - Metamorph (`metamorph` / `metamorph-server` features) — clone a real camera and replay it verbatim offline, serve the clone from a bound port, diff its response shapes, or skin a non-ONVIF device as ONVIF
 - No unsafe code; pure Rust XML parsing via `quick-xml`
@@ -404,6 +404,39 @@ for d in &devices {
 | `xaddrs` | `Vec<String>` | Device service URLs — pass the first to `OnvifClient::new` |
 
 `probe` returns an empty `Vec` on I/O errors; it never panics.
+
+### Unicast probes
+
+Multicast does not cross routers. When you already know the addresses, probe
+them directly:
+
+```rust
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+use oxvif::discovery::{self, UnicastProbeOptions};
+
+// One address. `probe_unicast` returns an empty Vec on I/O errors;
+// `probe_unicast_result` returns them.
+let ip: IpAddr = "192.168.1.100".parse()?;
+let devices = discovery::probe_unicast_result(ip, Duration::from_secs(2)).await?;
+
+// A list of addresses, at a bounded rate and with a total deadline.
+// Defaults: one address per 20 ms, 2 s for the last replies, 30 s in total.
+let targets = (1..=254).map(|host| IpAddr::V4(Ipv4Addr::new(192, 168, 1, host)));
+let options = UnicastProbeOptions::default().with_deadline(Duration::from_secs(15));
+let report = discovery::probe_unicast_targets(targets, &options).await?;
+for found in &report.devices {
+    println!("{} answered from {:?}", found.device.endpoint, found.responders);
+}
+```
+
+`probe_unicast_targets` probes only the addresses you list; it never derives a
+subnet from the local interfaces. It binds one socket per address family,
+merges replies by endpoint as `probe` does, and records where each reply came
+from in `responders`. Addresses the deadline cut off are in
+`report.not_probed`. An address the system refuses to send to, such as a
+broadcast address, is in `report.send_failures`, and the scan carries on. A
+socket that cannot be bound, or a receive failure, returns `Err`.
 
 ---
 
@@ -2677,7 +2710,7 @@ src/
 │   ├── ptz.rs           PTZ service methods
 │   └── recording.rs     Recording / Search / Replay service methods
 ├── session.rs           OnvifSession — convenience wrapper with cached service URLs
-├── discovery.rs         WS-Discovery UDP multicast probe
+├── discovery.rs         WS-Discovery UDP multicast and unicast probes
 ├── error.rs             OnvifError unified error type
 ├── transport.rs         Transport trait + HttpTransport (reqwest + rustls)
 ├── fixtures.rs          CapturingTransport / FixtureTransport — record-and-replay test seam

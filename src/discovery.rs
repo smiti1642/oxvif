@@ -19,8 +19,8 @@
 //! }
 //! ```
 
-use std::collections::HashSet;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use tokio::net::UdpSocket;
@@ -33,6 +33,13 @@ use crate::soap::XmlNode;
 const WSD_MULTICAST: &str = "239.255.255.250:3702";
 /// WS-Discovery UDP port, the destination of every unicast probe.
 const WSD_PORT: u16 = 3702;
+/// Local addresses the unicast probe sockets bind: any interface, any port.
+const ANY_V4: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
+const ANY_V6: SocketAddr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
+/// [`UnicastProbeOptions`] defaults: a /24 of 254 addresses takes about 7 s.
+const UNICAST_REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+const UNICAST_SEND_INTERVAL: Duration = Duration::from_millis(20);
+const UNICAST_DEADLINE: Duration = Duration::from_secs(30);
 const WSD_MULTICAST_ADDR: std::net::Ipv4Addr = std::net::Ipv4Addr::new(239, 255, 255, 250);
 /// Maximum UDP datagram size (IPv4 theoretical maximum).
 const UDP_MAX_SIZE: usize = 65_535;
@@ -112,6 +119,76 @@ pub enum DiscoveryEvent {
         /// Unique endpoint address (typically `uuid:…` URN) of the departing device.
         endpoint: String,
     },
+}
+
+/// Timing limits for [`probe_unicast_targets`].
+///
+/// The defaults probe one address every 20 ms, give the last one 2 s to
+/// answer, and stop after 30 s in total. At that rate a /24 of 254 addresses
+/// takes about 7 s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnicastProbeOptions {
+    reply_timeout: Duration,
+    send_interval: Duration,
+    deadline: Duration,
+}
+
+impl Default for UnicastProbeOptions {
+    fn default() -> Self {
+        Self {
+            reply_timeout: UNICAST_REPLY_TIMEOUT,
+            send_interval: UNICAST_SEND_INTERVAL,
+            deadline: UNICAST_DEADLINE,
+        }
+    }
+}
+
+impl UnicastProbeOptions {
+    /// How long to keep receiving after the last address is probed. Earlier
+    /// addresses have had longer.
+    pub fn with_reply_timeout(mut self, value: Duration) -> Self {
+        self.reply_timeout = value;
+        self
+    }
+    /// Time between probing one address and the next. Each address gets two
+    /// datagrams, sent together. Zero sends as fast as the socket accepts.
+    pub fn with_send_interval(mut self, value: Duration) -> Self {
+        self.send_interval = value;
+        self
+    }
+    /// Upper bound on the whole call, measured from its start. Addresses not
+    /// probed by then are reported in [`UnicastProbeReport::not_probed`].
+    pub fn with_deadline(mut self, value: Duration) -> Self {
+        self.deadline = value;
+        self
+    }
+}
+
+/// One device found by [`probe_unicast_targets`].
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct UnicastProbeMatch {
+    /// The device, with every reply naming its endpoint merged in, as
+    /// [`probe_unicast`] merges them.
+    pub device: DiscoveredDevice,
+    /// Source address of each reply that named this endpoint, sorted and
+    /// without duplicates. Normally an address you listed, but a device with
+    /// several addresses may answer from another one.
+    pub responders: Vec<IpAddr>,
+}
+
+/// Result of [`probe_unicast_targets`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct UnicastProbeReport {
+    /// Devices that answered, in the order their first reply arrived.
+    pub devices: Vec<UnicastProbeMatch>,
+    /// Addresses the deadline stopped before they were probed, in the order
+    /// given.
+    pub not_probed: Vec<IpAddr>,
+    /// Addresses whose probe could not be sent, with the error. The scan
+    /// carries on with the next address.
+    pub send_failures: Vec<(IpAddr, std::io::Error)>,
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -270,6 +347,73 @@ pub async fn probe_unicast(ip: IpAddr, timeout_dur: Duration) -> Vec<DiscoveredD
         .unwrap_or_default()
 }
 
+/// [`probe_unicast`] that returns I/O errors instead of an empty list.
+///
+/// A device that does not answer is not an error: the result is `Ok` and
+/// empty once `timeout_dur` has passed.
+///
+/// # Errors
+///
+/// Returns `Err` when the socket cannot be bound, a probe cannot be sent, or
+/// receiving fails. An ICMP "port unreachable" report, which some systems
+/// deliver to a UDP socket as a receive error, is not one of them.
+pub async fn probe_unicast_result(
+    ip: IpAddr,
+    timeout_dur: Duration,
+) -> std::io::Result<Vec<DiscoveredDevice>> {
+    probe_unicast_result_to(SocketAddr::new(ip, WSD_PORT), timeout_dur).await
+}
+
+/// Probe each listed address with unicast WS-Discovery, at a bounded rate.
+///
+/// Sends the two probes [`probe_unicast`] sends to UDP 3702 on each address
+/// in `targets`, in order, one address per
+/// [`send_interval`](UnicastProbeOptions::with_send_interval), and receives
+/// replies from all of them meanwhile. An address listed twice is probed
+/// once. Nothing is derived from the local interfaces: only the listed
+/// addresses are probed, so the caller decides how far a scan reaches.
+///
+/// One socket is bound per address family present in `targets`. Receiving
+/// stops [`reply_timeout`](UnicastProbeOptions::with_reply_timeout) after the
+/// last address is probed, or at the
+/// [`deadline`](UnicastProbeOptions::with_deadline), whichever comes first.
+/// Replies are merged by endpoint as in [`probe_unicast`], and each match
+/// records the addresses that answered for it.
+///
+/// # Errors
+///
+/// Returns `Err` when a socket cannot be bound or receiving fails. An ICMP
+/// "port unreachable" report, which some systems deliver to a UDP socket as a
+/// receive error, is not one of them. A probe that cannot be sent to one
+/// address goes to [`send_failures`](UnicastProbeReport::send_failures)
+/// instead, and the scan continues.
+///
+/// # Example
+///
+/// ```no_run
+/// use std::net::{IpAddr, Ipv4Addr};
+/// use std::time::Duration;
+/// use oxvif::discovery::{self, UnicastProbeOptions};
+///
+/// # async fn run() -> std::io::Result<()> {
+/// let targets = (1..=254).map(|host| IpAddr::V4(Ipv4Addr::new(192, 168, 1, host)));
+/// let options = UnicastProbeOptions::default().with_deadline(Duration::from_secs(15));
+/// let report = discovery::probe_unicast_targets(targets, &options).await?;
+/// for found in &report.devices {
+///     println!("{} answered from {:?}", found.device.endpoint, found.responders);
+/// }
+/// println!("{} addresses not probed before the deadline", report.not_probed.len());
+/// # Ok(())
+/// # }
+/// ```
+pub async fn probe_unicast_targets(
+    targets: impl IntoIterator<Item = IpAddr>,
+    options: &UnicastProbeOptions,
+) -> std::io::Result<UnicastProbeReport> {
+    let targets = targets.into_iter().map(|ip| SocketAddr::new(ip, WSD_PORT));
+    probe_targets_on(ANY_V4, ANY_V6, targets, options).await
+}
+
 /// Listen passively for WS-Discovery `Hello` and `Bye` multicast announcements.
 ///
 /// Binds to UDP port 3702 (the WS-Discovery multicast port), joins the ONVIF
@@ -320,6 +464,26 @@ async fn probe_inner(
 }
 
 /// Parse raw ProbeMatch datagrams and append unseen devices to `out`.
+fn merge_probe_responses(
+    raw: Vec<Vec<u8>>,
+    out: &mut Vec<DiscoveredDevice>,
+    seen: &mut HashSet<String>,
+) {
+    for data in raw {
+        for d in parse_probe_datagram(&data) {
+            if seen.insert(d.endpoint.clone()) {
+                out.push(d);
+            } else if let Some(existing) = out
+                .iter_mut()
+                .find(|existing| existing.endpoint == d.endpoint)
+            {
+                merge_device(existing, d);
+            }
+        }
+    }
+}
+
+/// Parse the ProbeMatches in one datagram.
 ///
 /// Fast path: strict DOM parse via [`XmlNode::parse`]. Most compliant cameras
 /// land here.
@@ -329,32 +493,21 @@ async fn probe_inner(
 /// parse fails and we fall back to a tolerant string scanner. Matches how
 /// the reference Java/C# WS-Discovery clients (and ODM) handle wire-level
 /// noise.
-fn merge_probe_responses(
-    raw: Vec<Vec<u8>>,
-    out: &mut Vec<DiscoveredDevice>,
-    seen: &mut HashSet<String>,
-) {
-    for data in raw {
-        let Ok(text) = std::str::from_utf8(&data) else {
-            continue;
-        };
-        let matches = match XmlNode::parse(text) {
-            Ok(root) => collect_probe_matches(&root),
-            Err(_) => collect_probe_matches_lenient(text),
-        };
-        for d in matches {
-            if seen.insert(d.endpoint.clone()) {
-                out.push(d);
-            } else if let Some(existing) = out
-                .iter_mut()
-                .find(|existing| existing.endpoint == d.endpoint)
-            {
-                merge_unique(&mut existing.types, d.types);
-                merge_unique(&mut existing.scopes, d.scopes);
-                merge_unique(&mut existing.xaddrs, d.xaddrs);
-            }
-        }
+fn parse_probe_datagram(data: &[u8]) -> Vec<DiscoveredDevice> {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return Vec::new();
+    };
+    match XmlNode::parse(text) {
+        Ok(root) => collect_probe_matches(&root),
+        Err(_) => collect_probe_matches_lenient(text),
     }
+}
+
+/// Merge another reply for the same endpoint into `existing`.
+fn merge_device(existing: &mut DiscoveredDevice, incoming: DiscoveredDevice) {
+    merge_unique(&mut existing.types, incoming.types);
+    merge_unique(&mut existing.scopes, incoming.scopes);
+    merge_unique(&mut existing.xaddrs, incoming.xaddrs);
 }
 
 fn merge_unique(target: &mut Vec<String>, incoming: Vec<String>) {
@@ -405,6 +558,176 @@ async fn probe_unicast_inner(
     let mut seen: HashSet<String> = HashSet::new();
     merge_probe_responses(raw, &mut devices, &mut seen);
     Ok(devices)
+}
+
+/// [`probe_unicast_result`] with the destination port open, so tests can use
+/// a loopback responder.
+async fn probe_unicast_result_to(
+    target: SocketAddr,
+    timeout_dur: Duration,
+) -> std::io::Result<Vec<DiscoveredDevice>> {
+    let options = UnicastProbeOptions::default()
+        .with_reply_timeout(timeout_dur)
+        .with_deadline(timeout_dur);
+    let report = probe_targets_on(ANY_V4, ANY_V6, [target], &options).await?;
+    if let Some((_, error)) = report.send_failures.into_iter().next() {
+        return Err(error);
+    }
+    Ok(report
+        .devices
+        .into_iter()
+        .map(|found| found.device)
+        .collect())
+}
+
+/// [`probe_unicast_targets`] with the local bind addresses and the
+/// destination ports open, so tests can use loopback responders and force a
+/// bind failure.
+async fn probe_targets_on(
+    bind_v4: SocketAddr,
+    bind_v6: SocketAddr,
+    targets: impl IntoIterator<Item = SocketAddr>,
+    options: &UnicastProbeOptions,
+) -> std::io::Result<UnicastProbeReport> {
+    let deadline = Instant::now() + options.deadline;
+    let mut unique = HashSet::new();
+    let mut pending: VecDeque<SocketAddr> = targets
+        .into_iter()
+        .filter(|target| unique.insert(*target))
+        .collect();
+    let mut report = UnicastProbeReport {
+        devices: Vec::new(),
+        not_probed: Vec::new(),
+        send_failures: Vec::new(),
+    };
+    if pending.is_empty() {
+        return Ok(report);
+    }
+    let v4 = bind_if_needed(pending.iter().any(SocketAddr::is_ipv4), bind_v4).await?;
+    let v6 = bind_if_needed(pending.iter().any(SocketAddr::is_ipv6), bind_v6).await?;
+    let mut buf_v4 = receive_buffer(v4.is_some());
+    let mut buf_v6 = receive_buffer(v6.is_some());
+    let mut by_endpoint: HashMap<String, usize> = HashMap::new();
+    let mut next_send = Instant::now();
+    let mut stop_at = deadline;
+
+    loop {
+        let sending = !pending.is_empty();
+        // `biased`: the deadline wins a tie with a send, so nothing is sent
+        // after it; sends are due at most once per interval, so replies are
+        // not starved by them.
+        tokio::select! {
+            biased;
+            () = tokio::time::sleep_until(stop_at) => {
+                report.not_probed.extend(pending.drain(..).map(|target| target.ip()));
+                break;
+            }
+            () = tokio::time::sleep_until(next_send), if sending => {
+                let Some(target) = pending.pop_front() else {
+                    continue;
+                };
+                let socket = if target.is_ipv4() { v4.as_ref() } else { v6.as_ref() };
+                if let Some(socket) = socket
+                    && let Err(error) = send_probes(socket, target).await
+                {
+                    report.send_failures.push((target.ip(), error));
+                }
+                let now = Instant::now();
+                next_send = now + options.send_interval;
+                if pending.is_empty() {
+                    stop_at = stop_at.min(now + options.reply_timeout);
+                }
+            }
+            received = receive_reply(v4.as_ref(), &mut buf_v4) => {
+                if let Some((data, from)) = received? {
+                    record_reply(&mut report, &mut by_endpoint, &data, from);
+                }
+            }
+            received = receive_reply(v6.as_ref(), &mut buf_v6) => {
+                if let Some((data, from)) = received? {
+                    record_reply(&mut report, &mut by_endpoint, &data, from);
+                }
+            }
+        }
+    }
+    Ok(report)
+}
+
+async fn bind_if_needed(needed: bool, local: SocketAddr) -> std::io::Result<Option<UdpSocket>> {
+    if needed {
+        UdpSocket::bind(local).await.map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+fn receive_buffer(bound: bool) -> Vec<u8> {
+    if bound {
+        vec![0u8; UDP_MAX_SIZE]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Send the NetworkVideoTransmitter and Device probes to one address.
+async fn send_probes(socket: &UdpSocket, target: SocketAddr) -> std::io::Result<()> {
+    for kind in [ProbeTarget::NetworkVideoTransmitter, ProbeTarget::Device] {
+        let probe = build_probe(&new_uuid(), kind);
+        socket.send_to(probe.as_bytes(), target).await?;
+    }
+    Ok(())
+}
+
+/// Receive one datagram on `socket`, or wait forever when the family is not
+/// in use. `Ok(None)` is an ICMP "port unreachable" report from one target:
+/// Windows delivers it as a connection reset on the next receive, and it says
+/// nothing about any other target, so the scan goes on.
+async fn receive_reply(
+    socket: Option<&UdpSocket>,
+    buf: &mut [u8],
+) -> std::io::Result<Option<(Vec<u8>, IpAddr)>> {
+    let Some(socket) = socket else {
+        return std::future::pending().await;
+    };
+    match socket.recv_from(buf).await {
+        Ok((len, from)) => Ok(Some((buf[..len].to_vec(), from.ip()))),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Merge one reply into the report, keyed by endpoint, recording its source.
+fn record_reply(
+    report: &mut UnicastProbeReport,
+    by_endpoint: &mut HashMap<String, usize>,
+    data: &[u8],
+    from: IpAddr,
+) {
+    for device in parse_probe_datagram(data) {
+        if let Some(found) = by_endpoint
+            .get(&device.endpoint)
+            .and_then(|&index| report.devices.get_mut(index))
+        {
+            merge_device(&mut found.device, device);
+            if !found.responders.contains(&from) {
+                found.responders.push(from);
+                found.responders.sort();
+            }
+        } else {
+            by_endpoint.insert(device.endpoint.clone(), report.devices.len());
+            report.devices.push(UnicastProbeMatch {
+                device,
+                responders: vec![from],
+            });
+        }
+    }
 }
 
 /// Send one round of Probes across every non-loopback IPv4 interface and
@@ -1724,5 +2047,243 @@ mod tests {
             started.elapsed() < Duration::from_millis(500),
             "should return shortly after the configured timeout"
         );
+    }
+
+    // ── Multi-target unicast probe ────────────────────────────────────────────
+
+    /// A loopback responder. It answers the first `answers` datagrams with a
+    /// ProbeMatch for `endpoint` (none when `endpoint` is `None`) and returns
+    /// how many datagrams it received once it has been idle for 400 ms.
+    async fn loopback_responder(
+        bind: &str,
+        endpoint: Option<&'static str>,
+        answers: usize,
+    ) -> Option<(SocketAddr, tokio::task::JoinHandle<usize>)> {
+        let socket = UdpSocket::bind(bind).await.ok()?;
+        let addr = socket.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let mut buf = vec![0u8; UDP_MAX_SIZE];
+            let mut received = 0;
+            while let Ok(Ok((_, src))) =
+                timeout(Duration::from_millis(400), socket.recv_from(&mut buf)).await
+            {
+                received += 1;
+                if let Some(endpoint) = endpoint
+                    && received <= answers
+                {
+                    let xml = probe_match_xml(endpoint, "http://127.0.0.1/onvif/device_service");
+                    let _ = socket.send_to(xml.as_bytes(), src).await;
+                }
+            }
+            received
+        });
+        Some((addr, handle))
+    }
+
+    fn quick_options() -> UnicastProbeOptions {
+        UnicastProbeOptions::default()
+            .with_reply_timeout(Duration::from_millis(300))
+            .with_deadline(Duration::from_secs(5))
+    }
+
+    #[tokio::test]
+    async fn unicast_targets_find_every_responder_and_merge_repeats() {
+        let (a, a_count) = loopback_responder("127.0.0.1:0", Some("uuid:targets-A-0017"), 2)
+            .await
+            .unwrap();
+        let (b, b_count) = loopback_responder("127.0.0.1:0", Some("uuid:targets-B-0017"), 1)
+            .await
+            .unwrap();
+
+        // `a` is listed twice and answers both of its probes.
+        let report = probe_targets_on(ANY_V4, ANY_V6, [a, b, a], &quick_options())
+            .await
+            .unwrap();
+
+        let mut endpoints: Vec<&str> = report
+            .devices
+            .iter()
+            .map(|found| found.device.endpoint.as_str())
+            .collect();
+        endpoints.sort();
+        assert_eq!(endpoints, ["uuid:targets-A-0017", "uuid:targets-B-0017"]);
+        for found in &report.devices {
+            assert_eq!(found.responders, [IpAddr::V4(Ipv4Addr::LOCALHOST)]);
+        }
+        assert!(report.not_probed.is_empty());
+        assert!(report.send_failures.is_empty());
+        // Two probes per address, and the repeated address probed once.
+        assert_eq!(a_count.await.unwrap(), 2);
+        assert_eq!(b_count.await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn unicast_targets_silent_target_returns_empty_after_the_reply_timeout() {
+        let (silent, silent_count) = loopback_responder("127.0.0.1:0", None, 0).await.unwrap();
+        let options = UnicastProbeOptions::default()
+            .with_reply_timeout(Duration::from_millis(200))
+            .with_deadline(Duration::from_secs(10));
+
+        let started = Instant::now();
+        let report = probe_targets_on(ANY_V4, ANY_V6, [silent], &options)
+            .await
+            .unwrap();
+        let elapsed = started.elapsed();
+
+        assert!(report.devices.is_empty());
+        assert!(report.not_probed.is_empty());
+        assert!(report.send_failures.is_empty());
+        assert!(elapsed >= Duration::from_millis(200), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+        assert_eq!(silent_count.await.unwrap(), 2);
+    }
+
+    /// The send rate bound, by counts rather than timings: at one address per
+    /// 100 ms, a 250 ms deadline can reach at most three of ten addresses
+    /// (sends at 0, 100 and 200 ms; a timer never fires early). Every other
+    /// address is reported as not probed and receives nothing.
+    #[tokio::test]
+    async fn unicast_targets_send_rate_and_deadline_leave_the_rest_unprobed() {
+        let mut targets = Vec::new();
+        let mut counts = Vec::new();
+        for _ in 0..10 {
+            let (addr, count) = loopback_responder("127.0.0.1:0", None, 0).await.unwrap();
+            targets.push(addr);
+            counts.push(count);
+        }
+        let options = UnicastProbeOptions::default()
+            .with_send_interval(Duration::from_millis(100))
+            .with_reply_timeout(Duration::from_secs(2))
+            .with_deadline(Duration::from_millis(250));
+
+        let started = Instant::now();
+        let report = probe_targets_on(ANY_V4, ANY_V6, targets, &options)
+            .await
+            .unwrap();
+        let elapsed = started.elapsed();
+
+        let probed = 10 - report.not_probed.len();
+        assert!((1..=3).contains(&probed), "probed {probed} of 10");
+        assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
+        let mut received = Vec::new();
+        for count in counts {
+            received.push(count.await.unwrap());
+        }
+        let mut expected = vec![2; probed];
+        expected.resize(10, 0);
+        assert_eq!(received, expected);
+    }
+
+    /// An address with nothing on the port makes the host answer with ICMP
+    /// "port unreachable", which Windows delivers as a connection reset on
+    /// the next receive. It must not end the scan for the other addresses.
+    #[tokio::test]
+    async fn unicast_targets_closed_port_does_not_end_the_scan() {
+        let closed = {
+            let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            socket.local_addr().unwrap()
+        };
+        let (live, _) = loopback_responder("127.0.0.1:0", Some("uuid:targets-F-0017"), 1)
+            .await
+            .unwrap();
+        let options = quick_options().with_send_interval(Duration::from_millis(50));
+
+        let report = probe_targets_on(ANY_V4, ANY_V6, [closed, live], &options)
+            .await
+            .unwrap();
+
+        assert_eq!(report.devices.len(), 1);
+        assert_eq!(report.devices[0].device.endpoint, "uuid:targets-F-0017");
+        assert!(report.send_failures.is_empty());
+    }
+
+    #[tokio::test]
+    async fn unicast_targets_bind_failure_is_an_error() {
+        // 192.0.2.1 (TEST-NET-1) is not a local address, so binding it fails.
+        let not_local = SocketAddr::from(([192, 0, 2, 1], 0));
+        let target = SocketAddr::from(([127, 0, 0, 1], 9));
+
+        let error = probe_targets_on(not_local, ANY_V6, [target], &quick_options())
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrNotAvailable);
+    }
+
+    /// A probe the system refuses to send is recorded against its address and
+    /// the scan carries on. A broadcast destination is refused on a socket
+    /// without `SO_BROADCAST`, so nothing leaves the host.
+    #[tokio::test]
+    async fn unicast_targets_record_a_send_failure_and_continue() {
+        let refused = SocketAddr::from(([255, 255, 255, 255], 9));
+        let (live, _) = loopback_responder("127.0.0.1:0", Some("uuid:targets-C-0017"), 1)
+            .await
+            .unwrap();
+
+        let report = probe_targets_on(ANY_V4, ANY_V6, [refused, live], &quick_options())
+            .await
+            .unwrap();
+
+        assert_eq!(report.send_failures.len(), 1);
+        let (address, error) = &report.send_failures[0];
+        assert_eq!(*address, IpAddr::V4(Ipv4Addr::BROADCAST));
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(report.devices.len(), 1);
+        assert_eq!(report.devices[0].device.endpoint, "uuid:targets-C-0017");
+    }
+
+    /// One endpoint answering over IPv4 and IPv6 is one match with both
+    /// sources, which also shows one socket per family. Skipped where the host
+    /// has no IPv6 loopback.
+    #[tokio::test]
+    async fn unicast_targets_merge_one_endpoint_across_families() {
+        let Some((v6, _)) = loopback_responder("[::1]:0", Some("uuid:targets-D-0017"), 1).await
+        else {
+            eprintln!("skipped: no IPv6 loopback");
+            return;
+        };
+        let (v4, _) = loopback_responder("127.0.0.1:0", Some("uuid:targets-D-0017"), 1)
+            .await
+            .unwrap();
+
+        let report = probe_targets_on(ANY_V4, ANY_V6, [v4, v6], &quick_options())
+            .await
+            .unwrap();
+
+        assert_eq!(report.devices.len(), 1);
+        assert_eq!(report.devices[0].device.endpoint, "uuid:targets-D-0017");
+        assert_eq!(
+            report.devices[0].responders,
+            [
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                IpAddr::V6(Ipv6Addr::LOCALHOST)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn unicast_result_returns_the_device() {
+        let (target, _) = loopback_responder("127.0.0.1:0", Some("uuid:result-E-0017"), 2)
+            .await
+            .unwrap();
+
+        let devices = probe_unicast_result_to(target, Duration::from_millis(300))
+            .await
+            .unwrap();
+
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].endpoint, "uuid:result-E-0017");
+        assert_eq!(devices[0].xaddrs, ["http://127.0.0.1/onvif/device_service"]);
+    }
+
+    #[tokio::test]
+    async fn unicast_result_returns_a_send_failure_as_an_error() {
+        let refused = SocketAddr::from(([255, 255, 255, 255], 9));
+
+        let error = probe_unicast_result_to(refused, Duration::from_millis(300))
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
 }

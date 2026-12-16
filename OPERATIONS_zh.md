@@ -216,4 +216,6 @@ owner、明確完成判定、部分結果與獨立清理證據。Vec helper 現�
 | 操作 | 狀態 |
 |-----------|--------|
 | UDP multicast `Probe` | ✓ |
+| 對單一位址送出 unicast `Probe`（`probe_unicast`、`probe_unicast_result`） | ✓ |
+| 對呼叫端列出的一組位址送出 unicast `Probe`（`probe_unicast_targets`） | ✓ |
 | `Hello` / `Bye` 被動監聽（`listen`） | ✓ |

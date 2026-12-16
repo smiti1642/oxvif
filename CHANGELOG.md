@@ -47,6 +47,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `OnvifSession::media_catalogue` in a function that returns `OnvifError`. The
   conversion keeps the original error (`cause`) and drops `attempts`; match the
   error before `?` when you need the record of which services were tried.
+- `discovery::probe_unicast_targets` probes a list of IPv4 and IPv6 addresses
+  the caller gives, with unicast WS-Discovery. It binds one socket per address
+  family, sends at a bounded rate, stops at a total deadline, and merges
+  replies by endpoint while recording the address each came from. Nothing is
+  derived from the local interfaces. `UnicastProbeOptions` sets the send
+  interval, reply timeout and deadline. `UnicastProbeReport` lists the devices
+  found, the addresses the deadline cut off, and each address a probe could
+  not be sent to.
+- `discovery::probe_unicast_result`: `probe_unicast` that returns I/O errors
+  instead of an empty list.
 - Mock routes for all 35 client operations that 0.18.0 shipped without one. A
   test that drove them against the mock got `Not implemented`; they now answer:
   - Media1 `GetCompatibleVideoEncoderConfigurations` (reached through
