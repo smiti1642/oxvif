@@ -43,8 +43,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Mock routes for client operations that 0.18.0 shipped without one. A test that
-  drove them against the mock got `Not implemented`; they now answer:
+- Mock routes for all 35 client operations that 0.18.0 shipped without one. A
+  test that drove them against the mock got `Not implemented`; they now answer:
   - Media1 `GetCompatibleVideoEncoderConfigurations` (reached through
     `OnvifSession::media_compatible_video_encoders`) validates the profile and
     returns the same encoder list Media2 returns for that profile.

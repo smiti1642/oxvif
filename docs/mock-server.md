@@ -1690,13 +1690,16 @@ that class reached users before the tables existed.
 Routing is enforced automatically: a client method whose action has no dispatch
 arm fails `mock_handles_every_action_the_client_can_send`, or, for the clients
 that assemble their action at run time, `dynamic_actions_are_routed_as_declared`.
-The exception is the 35 actions that 0.18.0 shipped without a mock route: the
-Analytics service, most audio configuration operations, recording export,
-timeline search, the Media1 compatible encoder list and event `Seek`. Each stays
-declared `Unrouted` in `src/mock/dispatch.rs`, answering `Not implemented`, until
-it is wired up and its entry is removed or marked `Routed`; that table is the
-current list. **Payload is not** checked —
+0.18.0 shipped 35 actions without a mock route: the Analytics service, most
+audio configuration operations, recording export, timeline search, the Media1
+compatible encoder list and event `Seek`. All are routed now, and no entry in
+`src/mock/dispatch.rs` is declared `Unrouted`. A gap found later is declared
+there, answers `Not implemented`, and turns the test red once it is wired until
+the entry is removed or marked `Routed`. **Payload is not** checked —
 give the handler a plausible response, because nothing checks that for you.
+Each of the 35 has a public-client test asserting the parsed payload:
+`tests/mock_scoped_clients.rs`, and `tests/mock_roundtrip.rs` for the six audio
+writes.
 
 The candidate scopes `GetOSD`, PTZ `GetNode`/`GetConfiguration`, and Recording `GetRecordingJobState` selectors to their direct qualified operation fields. Duplicate or nested scalar selectors refuse; Header/extension decoys cannot supply identity. Existing missing/unknown operation faults remain. OSD and PTZ renderers escape stored strings; OSD text ordering/image nesting and recording-token escaping are corrected. This does not complete OSD writes, PTZ motion or recording lifetimes.
 

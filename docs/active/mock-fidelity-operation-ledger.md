@@ -92,7 +92,10 @@ release or by matching inventory counts.
 R35: routes added after 0.18.0 for the client Actions that shipped without one,
 which `src/mock/dispatch.rs` declared `Unrouted` until each was wired. Every R35
 row has a test in `tests/mock_scoped_clients.rs` that drives the public client
-through `MockServer` and asserts the parsed value or the exact fault. That proves
+through `MockServer` and asserts the parsed value or the exact fault. The six
+audio writes are the exception: the client checks a write against fresh options
+before sending, so their refusals there are raw requests, and the public client
+writes and reads them back in `tests/mock_roundtrip.rs`. That proves
 the route and the shape the client reads, not the operation contract, so C stays
 TODO.
 

@@ -610,13 +610,17 @@ they catch a class the missing/fault pair cannot:
     and `src/session.rs` were scanned. Analytics, audio configuration, recording
     export, timeline search, the Media1 compatible encoder list in
     `media_workflow` and event `Seek` shipped with **35 actions and no mock
-    route**. Each stays declared `Unrouted` (`UNROUTED_CLIENT_ACTIONS`, and
-    `DYNAMIC_ACTIONS` rows) until it is wired, so that table is the current
-    list. Both arms are asserted, like `Expect::Broken`
-    in 5c: routing one turns the test red until its entry is removed or marked
+    route**. All 35 were routed after 0.18.0, one batch per service, and no
+    `Unrouted` entry is left. The declaration stays available
+    (`UNROUTED_CLIENT_ACTIONS`, and `DYNAMIC_ACTIONS` rows) for a gap found
+    later, and both arms are asserted, like `Expect::Broken` in 5c: routing a
+    declared action turns the test red until its entry is removed or marked
     `Routed`. An `Unrouted` entry is a known gap, not a permitted state for a
     new operation. It asserts *routing*, not payload: give the handler a
-    plausible response as well, because nothing checks that for you.
+    plausible response as well, because nothing checks that for you. Each of
+    the 35 has a test that drives the public client and asserts what it
+    parsed — in `tests/mock_scoped_clients.rs`, or for the six audio writes in
+    `tests/mock_roundtrip.rs` — which is the evidence the ledgers cite as R35.
 
 5b. **If the operation exists on both Media1 and Media2, they share one state.**
     Media1 and Media2 are two views of one device, so an operation present in

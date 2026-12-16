@@ -82,7 +82,9 @@ AM1 指 [15 操作 audio／metadata 子群](../done/mock-fidelity-audio-metadata
 
 R35：0.18.0 之後替出貨時沒有路由的用戶端 Action 補上的路由；在各自接上之前，
 `src/mock/dispatch.rs` 將其宣告為 `Unrouted`。每個 R35 列在 `tests/mock_scoped_clients.rs`
-都有測試，經 `MockServer` 驅動公開 client 並斷言解析出的值或確切的 Fault。這證明了路由
+都有測試，經 `MockServer` 驅動公開 client 並斷言解析出的值或確切的 Fault。六個音訊寫入
+操作是例外：client 送出前會以最新 options 檢查寫入值，因此該檔中的拒絕測試以原始 request
+送出，公開 client 的寫入與讀回則位於 `tests/mock_roundtrip.rs`。這證明了路由
 與 client 讀取的結構，而非操作契約，因此 C 維持 TODO。
 
 ## device
