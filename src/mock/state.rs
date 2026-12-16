@@ -1901,6 +1901,7 @@ pub struct MockState {
     pub(crate) auth_replay: std::sync::Mutex<super::auth::ReplayCache>,
     pub(crate) masks: std::sync::Mutex<super::services::masks::MaskState>,
     pub(crate) searches: std::sync::Mutex<super::services::recording::search::SearchRuntime>,
+    pub(crate) exports: std::sync::Mutex<super::services::recording::export::ExportRuntime>,
 }
 
 /// Internal alias so service handlers keep reading `&SharedState` unchanged.
@@ -1916,6 +1917,7 @@ impl MockState {
             auth_replay: Default::default(),
             masks: Default::default(),
             searches: Default::default(),
+            exports: Default::default(),
         }
     }
 
@@ -1928,6 +1930,7 @@ impl MockState {
             auth_replay: Default::default(),
             masks: Default::default(),
             searches: Default::default(),
+            exports: Default::default(),
         }
     }
 

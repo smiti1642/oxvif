@@ -498,6 +498,9 @@ fn dispatch_recording(
         "SetRecordingJobMode" => recording::handle_set_recording_job_mode(state, body),
         "DeleteRecordingJob" => recording::handle_delete_recording_job(state, body),
         "GetRecordingJobState" => recording::resp_recording_job_state(state, operation),
+        "ExportRecordedData" | "GetExportRecordedDataState" | "StopExportRecordedData" => {
+            recording::export::handle(op, state, operation)
+        }
         _ => return None,
     })
 }
@@ -758,9 +761,9 @@ mod tests {
         ("overlays/mask.rs", NS_MEDIA2, "SetMask", Routed),
         ("overlays/mask.rs", NS_MEDIA2, "DeleteMask", Routed),
         // recording::export
-        ("recording/export.rs", NS_RECORDING, "ExportRecordedData", Unrouted),
-        ("recording/export.rs", NS_RECORDING, "StopExportRecordedData", Unrouted),
-        ("recording/export.rs", NS_RECORDING, "GetExportRecordedDataState", Unrouted),
+        ("recording/export.rs", NS_RECORDING, "ExportRecordedData", Routed),
+        ("recording/export.rs", NS_RECORDING, "StopExportRecordedData", Routed),
+        ("recording/export.rs", NS_RECORDING, "GetExportRecordedDataState", Routed),
         // recording::timeline
         ("recording/timeline.rs", NS_SEARCH, "GetRecordingSummary", Routed),
         ("recording/timeline.rs", NS_SEARCH, "GetRecordingInformation", Routed),

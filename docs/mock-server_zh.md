@@ -161,11 +161,11 @@ synthetic 邊界檢查。
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | 完整 ONVIF Events／OASIS WSN port path | `dispatch_events` | 9 |
-| `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
+| `…/ver10/recording/wsdl/` | `dispatch_recording` | 14 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-分派器處理 **177 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **180 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -610,6 +610,7 @@ Configuration／preset／tour token、座標解析、完整 Fault policy、repla
 - `GetRecordingSummary` 回報所有錄影儲存範圍的最早與最晚時間及錄影數；沒有任何錄影具備範圍時會 fault。`GetRecordingInformation` 與 FindRecordings 結果使用同一渲染（含 track），未知 token 會 fault。`GetMediaAttributes` 回報在 `Time` 有資料的錄影，每個 track 只含 `TrackInformation`。
 - `FindEvents`／`GetEventSearchResults` 回報由各錄影儲存範圍推導的 `RecordingHistory/Recording/State` 變化（§13.3）；兩種搜尋只讀取各自的 token。
 - `EndSearch` 會釋放有效 token。明確啟用 receipt-only 時保留搜尋（§13.5）。
+- `ExportRecordedData` 預設拒絕，選擇 `RecordingExport` 後才接受（§13.5）：檢查 scope 中的錄影與 storage token，不寫入任何檔案，並登錄每個錄影各一個檔案的 job。`GetExportRecordedDataState`／`StopExportRecordedData` 回報該 job 的檔案皆已完成；Stop 之後即遺忘該 job，未知的 operation token 會 fault。
 - `GetReplayUri` 依 recording token 回答，未知 token 會 fault。
 
 ---
@@ -892,7 +893,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 49 組 round-trip 全數為 working，無 static 或 known-broken；38 組 token row 中 32 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 49 組 round-trip 全數為 working，無 static 或 known-broken；41 組 token row 中 35 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 
@@ -946,7 +947,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 Media synchronization 在 opt-in 後也驗證唯一且 scoped 的 profile selector，不產生
 串流、不淘汰已錄製讀取結果，也不重播已錄製的寫入回覆。`MediaSynchronizationPoint`
 與 `Media2SynchronizationPoint` 分別選擇 Media1／Media2，不受 Events 許可影響。
-目前分類共十四項（`EventsSeek` 於 0.18.0 之後隨 Events `Seek` 接上路由而加入）；參閱[Media synchronization 指南](media-synchronization_zh.md)。
+目前分類共十五項（`EventsSeek` 與 `RecordingExport` 於 0.18.0 之後，隨 Events `Seek` 與錄影匯出接上路由而加入）；參閱[Media synchronization 指南](media-synchronization_zh.md)。
 
 **0.17 起：**已分類操作預設回傳 `s:Receiver`，第一層 subcode 為
 `mock:UnmodeledEffect`。若測試流程僅需確認收件，可逐項啟用：
@@ -974,6 +975,7 @@ let mock = MockTransport::new()
 | `EventsRenew` | 已延長 subscription lifetime |
 | `SearchEnd` | 已終止搜尋或使其過期 |
 | `EventsSeek` | 已重新定位 pull point 或重播已儲存事件 |
+| `RecordingExport` | 已將任何檔案寫入儲存空間；job 回報完成是因為沒有任何傳輸 |
 
 `MockServer::builder()`、`MetamorphTransport` 與 `AdapterTransport` 亦提供相同
 方法。重複呼叫會累加選定操作；transport clone 個別複製政策，但保留既有共用
@@ -985,7 +987,10 @@ invalidation。共用 XML／Action／body 身分檢查仍執行，但不代表�
 subscription 已驗證。Fault／auth 與呼叫端 raw adapter 回應仍保有優先順序。
 選項不寫入裝置 snapshot。PTZ auxiliary 保留 legacy command allowlist，但不完整
 驗證 ProfileToken／欄位。Upload URI、subscription reference 與 timestamp 均為
-fixture 資料，不代表服務可用或效果已完成。Capability 回應仍為 static fixture，
+fixture 資料，不代表服務可用或效果已完成。選定的匯出不只是收件回覆：仍會拒絕未知的
+錄影或 storage token，且其 job 在 `StopExportRecordedData` 之前都能以
+`GetExportRecordedDataState` 讀取。Job 與搜尋 session 同屬 runtime state，不寫入裝置
+snapshot，同時最多 16 個。Capability 回應仍為 static fixture，
 可能高估已建模行為；完整核對另列 W17。其他操作契約及部分建模效果仍須審閱。
 詳見[政策檢查點](done/mock-fidelity-ack-policy-preflight_zh.md)
 及 `tests/mock_ack_policy.rs`；這不是 hardware-effect 或 conformance 測試。

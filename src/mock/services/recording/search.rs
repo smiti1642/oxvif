@@ -205,7 +205,7 @@ fn open(
     Ok(token)
 }
 
-fn recording_scope(scope: &Node) -> Result<BTreeSet<String>, String> {
+pub(super) fn recording_scope(scope: &Node) -> Result<BTreeSet<String>, String> {
     shape(scope, SCHEMA, &["IncludedRecordings"])?;
     let mut tokens = BTreeSet::new();
     for (index, (ns, name, node)) in scope.element_children().enumerate() {
@@ -321,7 +321,7 @@ fn positive(operation: &Node, name: &str) -> Result<Option<usize>, String> {
         .transpose()
 }
 
-fn shape(node: &Node, namespace: &str, fields: &[&str]) -> Result<(), String> {
+pub(super) fn shape(node: &Node, namespace: &str, fields: &[&str]) -> Result<(), String> {
     if node.expanded_attributes().next().is_some() {
         return Err(RequestError::InvalidAttribute.to_fault());
     }
@@ -445,7 +445,7 @@ fn range(record: &RecordingEntry) -> Option<(OffsetDateTime, OffsetDateTime)> {
     Some((instant(&record.earliest)?, instant(&record.latest)?))
 }
 
-fn instant(value: &str) -> Option<OffsetDateTime> {
+pub(super) fn instant(value: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(value.trim(), &Rfc3339).ok()
 }
 
@@ -454,7 +454,7 @@ fn requested_time(operation: &Node, name: &str) -> Result<OffsetDateTime, String
     instant(value).ok_or_else(|| invalid("invalid recording search time"))
 }
 
-fn no_recording(token: &str) -> String {
+pub(super) fn no_recording(token: &str) -> String {
     Fault::new(
         Code::Sender,
         &[INVALID_ARG_VAL, NO_RECORDING],
@@ -696,6 +696,6 @@ fn response(op: &str, fields: &str) -> String {
     )
 }
 
-fn invalid(reason: &str) -> String {
+pub(super) fn invalid(reason: &str) -> String {
     Fault::new(Code::Sender, &[MOCK_REQUEST_POLICY], reason).to_xml()
 }

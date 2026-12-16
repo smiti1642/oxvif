@@ -9,12 +9,14 @@
 
 use std::time::Duration;
 
+use oxvif::configuration_write::ConfigurationWriteError;
 use oxvif::events::{EndpointPolicy, EventItem, QualifiedContent, QualifiedElement};
 use oxvif::media_workflow::{MediaEncoders, MediaSelection};
 use oxvif::mock::{AckOnlyOperation, MockServer};
 use oxvif::recording::{
-    EventSearchReport, EventSearchRequest, RecordingScope, RecordingSearchOptions,
-    RecordingTimeline, RecordingTimestamp,
+    EventSearchReport, EventSearchRequest, ExportFileProgress, ExportPollOptions, ExportProgress,
+    ExportRequest, ExportService, RecordingScope, RecordingSearchOptions, RecordingTimeline,
+    RecordingTimestamp,
 };
 use oxvif::soap::SoapError;
 use oxvif::transport::{HttpTransport, Transport};
@@ -509,5 +511,156 @@ async fn event_results_refuse_a_recording_search_token() {
         "s:Sender",
         "ter:InvalidArgVal",
         "Search token belongs to a different kind of search",
+    );
+}
+
+// ── Recording export ────────────────────────────────────────────────────────
+//
+// The mock holds no storage, so an export writes nothing: it is refused unless
+// `RecordingExport` is selected, and a selected job reports itself complete.
+
+async fn exporting() -> MockServer {
+    MockServer::builder()
+        .with_acknowledgment_only(AckOnlyOperation::RecordingExport)
+        .start()
+        .await
+        .unwrap()
+}
+
+fn exports(server: &MockServer) -> ExportService {
+    OnvifClient::new(server.device_url())
+        .recording_exports(&format!("{}/onvif/recording", server.base_url()))
+        .expect("recording endpoint on the device origin")
+}
+
+fn export_request(recordings: &[&str], storage: &str, directory: Option<&str>) -> ExportRequest {
+    ExportRequest {
+        start: None,
+        end: None,
+        scope: RecordingScope {
+            recordings: recordings.iter().map(|t| (*t).to_owned()).collect(),
+            ..RecordingScope::default()
+        },
+        file_format: "MP4".into(),
+        storage_token: storage.into(),
+        relative_directory: directory.map(str::to_owned),
+    }
+}
+
+/// The fault inside a refused export. `ScopedService` reports the subcode as
+/// `{namespace}local`.
+#[track_caller]
+fn refused(error: ConfigurationWriteError) -> SoapError {
+    match error {
+        ConfigurationWriteError::Refused(OnvifError::Soap(fault)) => fault,
+        other => panic!("expected a refused write, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn export_is_refused_by_default() {
+    let server = MockServer::start().await.unwrap();
+    let error = exports(&server)
+        .start(&export_request(&[], "SD_01", None))
+        .await
+        .err()
+        .expect("refused");
+    assert_fault(
+        refused(error),
+        "s:Receiver",
+        "{urn:oxvif:mock:error}UnmodeledEffect",
+        REFUSAL,
+    );
+}
+
+#[tokio::test]
+async fn export_job_reports_its_files_complete_until_stopped() {
+    let server = exporting().await;
+    let service = exports(&server);
+    let mut job = service
+        .start(&export_request(
+            &["Rec_002"],
+            "NAS_01",
+            Some("exports/day1"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(job.token(), "Export_001");
+    let file = "exports/day1/Export_001_Rec_002.mp4".to_owned();
+    assert_eq!(job.initial_file_names().unwrap(), [file.as_str()]);
+    let complete = ExportProgress {
+        progress: 1.0,
+        files: vec![ExportFileProgress {
+            file_name: file,
+            progress: 1.0,
+        }],
+    };
+    assert_eq!(job.progress().await.unwrap(), complete);
+    let options = ExportPollOptions {
+        timeout: Duration::from_secs(5),
+        interval: Duration::from_millis(100),
+        max_polls: 1,
+    };
+    assert_eq!(
+        job.wait_until(options, std::future::pending())
+            .await
+            .unwrap(),
+        complete
+    );
+    assert_eq!(job.cancel().await.unwrap(), complete);
+    // Stopped: the operation token no longer names a job.
+    match job.progress().await.unwrap_err() {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Export operation not found: Export_001",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn export_without_a_scope_covers_every_recording() {
+    let server = exporting().await;
+    let job = exports(&server)
+        .start(&export_request(&[], "SD_01", None))
+        .await
+        .unwrap();
+    assert_eq!(
+        job.initial_file_names().unwrap(),
+        ["Export_001_Rec_001.mp4", "Export_001_Rec_002.mp4"]
+    );
+}
+
+#[tokio::test]
+async fn export_refuses_an_unknown_storage_configuration() {
+    let server = exporting().await;
+    let error = exports(&server)
+        .start(&export_request(&[], "NAS_404", None))
+        .await
+        .err()
+        .expect("refused");
+    assert_fault(
+        refused(error),
+        "s:Sender",
+        "{http://www.onvif.org/ver10/error}InvalidArgVal",
+        "Storage configuration not found: NAS_404",
+    );
+}
+
+#[tokio::test]
+async fn export_refuses_an_unknown_recording() {
+    let server = exporting().await;
+    let error = exports(&server)
+        .start(&export_request(&["Rec_001", "Rec_404"], "SD_01", None))
+        .await
+        .err()
+        .expect("refused");
+    assert_fault(
+        refused(error),
+        "s:Sender",
+        "{http://www.onvif.org/ver10/error}InvalidArgVal",
+        "Recording not found: Rec_404",
     );
 }

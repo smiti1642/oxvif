@@ -185,6 +185,11 @@ const ROWS: &[Row] = rows![
     // At 2026-05-15 only Rec_002 holds data. A handler that ignored the
     // requested token would answer Rec_002 for both.
     "search/media-attributes"     => Expect::Discriminates, ("Rec_001", "Rec_002"), search_media_attributes;
+    // The scope names the recordings, and each recording gets its own file.
+    "recording/export"            => Expect::Discriminates, ("Rec_001", "Rec_002"), rec_export;
+    // Two jobs on one device, one file each: the token picks the job.
+    "recording/export-state"      => Expect::Discriminates, ("Export_001", "Export_002"), rec_export_state;
+    "recording/export-stop"       => Expect::Discriminates, ("Export_001", "Export_002"), rec_export_stop;
 ];
 
 // ── Raw Media2 selector probe ─────────────────────────────────────────────────
@@ -528,6 +533,66 @@ async fn search_media_attributes(d: &Dev, t: &str) -> String {
     format!("{rows:?}")
 }
 
+// ── Recording export probes ──────────────────────────────────────────────────
+
+/// A device that accepts exports. `Dev` keeps the default policy, which refuses
+/// them, so these probes start their own.
+async fn export_service() -> (MockServer, oxvif::recording::ExportService) {
+    let server = MockServer::builder()
+        .with_acknowledgment_only(oxvif::mock::AckOnlyOperation::RecordingExport)
+        .start()
+        .await
+        .unwrap();
+    let service = OnvifClient::new(server.device_url())
+        .recording_exports(&format!("{}/onvif/recording", server.base_url()))
+        .unwrap();
+    (server, service)
+}
+
+fn export_of(recording: &str) -> oxvif::recording::ExportRequest {
+    oxvif::recording::ExportRequest {
+        start: None,
+        end: None,
+        scope: oxvif::recording::RecordingScope {
+            recordings: vec![recording.to_owned()],
+            ..Default::default()
+        },
+        file_format: "MP4".into(),
+        storage_token: "SD_01".into(),
+        relative_directory: None,
+    }
+}
+
+async fn rec_export(_: &Dev, t: &str) -> String {
+    let (_server, service) = export_service().await;
+    let job = service.start(&export_of(t)).await.unwrap();
+    format!("{:?}", job.initial_file_names())
+}
+
+/// `Export_001` exports Rec_001 and `Export_002` Rec_002. Each probe reads the
+/// job whose token is `t`, so a handler that ignored the token would report
+/// the same job for both.
+async fn export_jobs() -> (MockServer, Vec<oxvif::recording::ExportJob>) {
+    let (server, service) = export_service().await;
+    let mut jobs = Vec::new();
+    for recording in ["Rec_001", "Rec_002"] {
+        jobs.push(service.start(&export_of(recording)).await.unwrap());
+    }
+    (server, jobs)
+}
+
+async fn rec_export_state(_: &Dev, t: &str) -> String {
+    let (_server, jobs) = export_jobs().await;
+    let job = jobs.iter().find(|job| job.token() == t).unwrap();
+    fingerprint(job.progress().await)
+}
+
+async fn rec_export_stop(_: &Dev, t: &str) -> String {
+    let (_server, mut jobs) = export_jobs().await;
+    let job = jobs.iter_mut().find(|job| job.token() == t).unwrap();
+    format!("{:?}", job.cancel().await)
+}
+
 // ── The test ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -543,7 +608,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (38, 32),
+        (41, 35),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \

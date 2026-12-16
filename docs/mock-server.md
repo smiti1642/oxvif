@@ -191,11 +191,11 @@ now checked at the common synthetic boundary described below.
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | Exact ONVIF Events / OASIS WSN port paths | `dispatch_events` | 9 |
-| `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
+| `…/ver10/recording/wsdl/` | `dispatch_recording` | 14 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-The dispatcher handles **177 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **180 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -896,12 +896,14 @@ addresses no head at all — §6.4.
 | `RenewRequest`, `UnsubscribeRequest` | ● | Set expiry or remove only the addressed live pull point. Explicit receipt opt-ins disable these effects (§13.5). |
 | `SubscribeRequest`, `SetSynchronizationPointRequest`, `SeekRequest` | — | Refuse by default; explicit receipt-only opt-ins do not deliver push or synchronization events, or reposition a pull point (§13.5). |
 
-### 7.7 Recording / Search / Replay — 23 operations
+### 7.7 Recording / Search / Replay — 26 operations
 
 | Operation | | Notes |
 |---|---|---|
 | `GetRecordings`, `CreateRecording`, `DeleteRecording`, `CreateTrack`, `DeleteTrack` | ● | Deleting a recording deletes its jobs. |
 | `GetRecordingJobs`, `CreateRecordingJob`, `SetRecordingJobMode`, `DeleteRecordingJob`, `GetRecordingJobState` | ● **T** | |
+| `ExportRecordedData` | ● **T** | Refused unless `RecordingExport` is selected (§13.5). Checks the scope's recordings and the storage token, writes nothing, and registers a job with one file per recording. |
+| `GetExportRecordedDataState` / `StopExportRecordedData` | ● **T** | Report the job's files, all complete; Stop then forgets the job. Unknown operation token faults. |
 | `GetRecordingSearchResults` / `GetSearchState` | ● | Snapshot cursor and lease per token. |
 | `GetReplayUri` | ● **T** | Faults on a token naming no recording. |
 | `FindRecordings` | ● | Bounded snapshot and live token. |
@@ -1403,7 +1405,7 @@ check whether it is pinned or incidental.
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 49 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (38 rows) | `tests/mock_token_discrimination.rs` |
+| Every token-taking operation either discriminates or is declared blind (41 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1447,7 +1449,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 49 round-trip pairs (**49** working, **0** static, 0
-known-broken) and 38 token rows (32 discriminating, 6 blind).
+known-broken) and 41 token rows (35 discriminating, 6 blind).
 
 **All 49 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both
@@ -1583,9 +1585,9 @@ opt-in. It never emits media or invalidates recorded reads; recorded write
 receipts are not replayed. See the [Media synchronization guide](media-synchronization.md).
 
 **Since 0.17:** classified operations refuse by default with `s:Receiver` and
-first subcode `mock:UnmodeledEffect`. There are fourteen; `EventsSeek` joined
-after 0.18.0, when Events `Seek` gained a route. For a workflow that needs only a
-receipt:
+first subcode `mock:UnmodeledEffect`. There are fifteen; `EventsSeek` and
+`RecordingExport` joined after 0.18.0, when Events `Seek` and the recording
+export family gained routes. For a workflow that needs only a receipt:
 
 ```rust
 use oxvif::mock::{AckOnlyOperation, MockTransport};
@@ -1610,6 +1612,7 @@ let mock = MockTransport::new()
 | `EventsRenew` | Subscription lifetime extension |
 | `SearchEnd` | Search termination or expiration |
 | `EventsSeek` | Pull-point repositioning or replay of stored events |
+| `RecordingExport` | Any file written to storage; the job reports complete because nothing is transferred |
 
 The same method is available on `MockServer::builder()`, `MetamorphTransport`
 and `AdapterTransport`. Repeated calls accumulate selected operations; transport
@@ -1624,6 +1627,10 @@ and caller-owned raw adapter responses retain precedence. Selection is not store
 in device snapshots. PTZ auxiliary retains its legacy command allowlist, not full
 ProfileToken/field validation. Upload URIs, subscription references and timestamps
 are fixture data; they do not identify working services or completed effects.
+A selected export is more than a receipt: it still refuses an unknown recording
+or storage token, and its job stays readable through `GetExportRecordedDataState`
+until `StopExportRecordedData`. Jobs are runtime state, like search sessions,
+and are not in device snapshots. At most 16 are live at once.
 Capability responses remain static fixtures and may overstate modeled behavior;
 full reconciliation is tracked under W17. Remaining operation contracts and
 partially modeled effects still require review. See the

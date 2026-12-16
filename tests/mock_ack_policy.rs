@@ -11,7 +11,7 @@ use std::sync::{
 };
 
 const REFUSAL: &str = "This mock does not model the requested effect; explicitly opt in to acknowledgment-only behavior";
-const CASES: [(&str, &str, &str); 12] = [
+const CASES: [(&str, &str, &str); 13] = [
     (
         "http://www.onvif.org/ver10/device/wsdl/SetSystemFactoryDefault",
         "<tds:SetSystemFactoryDefault><tds:FactoryDefault>Soft</tds:FactoryDefault></tds:SetSystemFactoryDefault>",
@@ -72,8 +72,13 @@ const CASES: [(&str, &str, &str); 12] = [
         "<tev:Seek><tev:UtcTime>2026-12-16T08:00:00Z</tev:UtcTime></tev:Seek>",
         "SeekResponse",
     ),
+    (
+        "http://www.onvif.org/ver10/recording/wsdl/ExportRecordedData",
+        "<trc:ExportRecordedData xmlns:trc='http://www.onvif.org/ver10/recording/wsdl'><trc:SearchScope/><trc:FileFormat>MP4</trc:FileFormat><trc:StorageDestination><tt:StorageToken>SD_01</tt:StorageToken></trc:StorageDestination></trc:ExportRecordedData>",
+        "ExportRecordedDataResponse",
+    ),
 ];
-const OPERATIONS: [AckOnlyOperation; 12] = [
+const OPERATIONS: [AckOnlyOperation; 13] = [
     AckOnlyOperation::DeviceFactoryDefault,
     AckOnlyOperation::EventsUnsubscribe,
     AckOnlyOperation::EventsSynchronizationPoint,
@@ -86,8 +91,9 @@ const OPERATIONS: [AckOnlyOperation; 12] = [
     AckOnlyOperation::EventsRenew,
     AckOnlyOperation::SearchEnd,
     AckOnlyOperation::EventsSeek,
+    AckOnlyOperation::RecordingExport,
 ];
-const NAMESPACES: [&str; 12] = [
+const NAMESPACES: [&str; 13] = [
     "http://www.onvif.org/ver10/device/wsdl",
     "http://docs.oasis-open.org/wsn/b-2",
     "http://www.onvif.org/ver10/events/wsdl",
@@ -100,6 +106,7 @@ const NAMESPACES: [&str; 12] = [
     "http://docs.oasis-open.org/wsn/b-2",
     "http://www.onvif.org/ver10/search/wsdl",
     "http://www.onvif.org/ver10/events/wsdl",
+    "http://www.onvif.org/ver10/recording/wsdl",
 ];
 
 fn timestamp() -> String {
@@ -158,6 +165,22 @@ fn assert_ack(xml: &str, index: usize, base: &str, earliest: &str) {
         }
         10 => check_time(value("Endpoint")),
         11 => assert!(response.children.is_empty()),
+        12 => {
+            // A job is registered, so the token's number depends on how many
+            // ran before; the file names must follow from it.
+            let token = value("OperationToken");
+            assert!(token.starts_with("Export_"), "{token}");
+            assert_eq!(
+                response
+                    .children_named("FileNames")
+                    .map(|node| node.text().to_owned())
+                    .collect::<Vec<_>>(),
+                [
+                    format!("{token}_Rec_001.mp4"),
+                    format!("{token}_Rec_002.mp4")
+                ]
+            );
+        }
         _ => panic!("unreviewed receipt case"),
     }
     let mut reader = NsReader::from_str(xml);

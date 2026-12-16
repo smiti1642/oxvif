@@ -56,6 +56,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     also carry them) and `media_attributes`. `event_search` reports
     `RecordingHistory/Recording/State` changes derived from each recording's
     range, since the mock keeps no event history; it refuses a topic filter.
+  - `recording_exports` jobs are an unmodeled effect, refused unless selected
+    with the new `AckOnlyOperation::RecordingExport`. A selected export checks
+    its recordings and storage token, writes nothing, and reports a job whose
+    files are complete; `progress` reads it and `cancel` ends it.
 
 ### Changed
 

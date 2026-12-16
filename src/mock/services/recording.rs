@@ -20,6 +20,7 @@ use crate::mock::xml_parse::extract_tag;
 
 const TRC: &str = r#"xmlns:trc="http://www.onvif.org/ver10/recording/wsdl""#;
 const TSE: &str = r#"xmlns:tse="http://www.onvif.org/ver10/search/wsdl""#;
+pub(crate) mod export;
 pub(crate) mod search;
 const TRP: &str = r#"xmlns:trp="http://www.onvif.org/ver10/replay/wsdl""#;
 

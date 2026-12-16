@@ -264,7 +264,7 @@ requirement to notify them before installing/updating a release on their system.
 | Item | Status |
 | --- | --- |
 | D1 — default behavior and release boundary | Approved 2026-09-10; next minor release, corrected defaults, no global legacy mode |
-| D2 — unmodelled effects and opt-in stubs | Approved 2026-09-10; fourteen classified operations implemented (`EventsSeek` added after 0.18.0), broader effect/capability reconciliation remains partial |
+| D2 — unmodelled effects and opt-in stubs | Approved 2026-09-10; fifteen classified operations implemented (`EventsSeek` and `RecordingExport` added after 0.18.0), broader effect/capability reconciliation remains partial |
 | D3 — external-schema CI/release gate | Approved 2026-09-10; selected pinned corpus/tooling implemented, existing non-bundling policy unchanged; final-candidate CI remains a release gate |
 | Execution authorization | Approved 2026-09-10: implement and verify through the plan, commit own work directly without opening own PRs; push the hardening branch for CI. Investigate integration of PR #16's requested feature. No automatic contributor-PR merge, main-branch merge, tag, publication or installed-binary update. |
 | M0–M3 | In progress; first slice below does not complete these milestones |

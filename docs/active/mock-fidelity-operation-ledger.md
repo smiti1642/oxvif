@@ -8,13 +8,13 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 177 routes, 226 client Action sites (28 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
+| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 180 routes, 226 client Action sites (25 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
 | Remaining | Each row keeps its W owner and fidelity axes. W26 integration completion does not make actual synchronization effects modeled; broader Media work belongs to W10/W16/W17. Do not mark all PARTIAL rows DONE because the route exists. |
 | Next step / exit criteria | Before modifying a route, open its W card; after the batch update the row and both language inventories, run [the checker](check-mock-fidelity-inventory.ps1), and link exact semantic tests. Inventory equality is a maintenance gate, not conformance acceptance. |
 
 Initial source baseline: `b134f73`, 2026-09-10; rows include subsequent named batches.
 This is a project-source inventory,
-not an ONVIF schema catalogue or a claim of conformance. It lists **177**
+not an ONVIF schema catalogue or a claim of conformance. It lists **180**
 routed Actions across **10** production sub-dispatchers. Each literal Action
 has its own row even when the dispatcher groups several Actions in one match arm.
 
@@ -33,7 +33,7 @@ Do not change a route before opening its row and the corresponding work package.
 | [ptz](#ptz) | 27 route arms; W11 |
 | [imaging](#imaging) | 8 route arms; W12 |
 | [events](#events) | 9 route arms; W15 |
-| [recording](#recording) | 11 route arms; W14 |
+| [recording](#recording) | 14 route arms; W14 |
 | [search](#search) | 10 routed Actions; W14 |
 | [replay](#replay) | 2 route arms; W14 |
 | [Maintenance](#maintenance) | Source drift and change protocol |
@@ -323,6 +323,9 @@ not complete operation acceptance; all other fields and full Fault policy remain
 | `recording.SetRecordingJobMode` | `recording::handle_set_recording_job_mode` | `state, body` | W14 | TODO | TODO | TODO | TODO | TODO | - |
 | `recording.DeleteRecordingJob` | `recording::handle_delete_recording_job` | `state, body` | W14 | TODO | TODO | TODO | TODO | TODO | - |
 | `recording.GetRecordingJobState` | `recording::resp_recording_job_state` | `state, operation` | W14 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | RS1 |
+| `recording.ExportRecordedData` | `recording::export::handle` | `op, state, operation` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `recording.GetExportRecordedDataState` | `recording::export::handle` | `op, state, operation` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `recording.StopExportRecordedData` | `recording::export::handle` | `op, state, operation` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## search
 

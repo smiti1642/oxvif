@@ -1722,6 +1722,7 @@ async fn mock_output_matches_the_onvif_schema() {
                 AckOnlyOperation::EventsRenew,
                 AckOnlyOperation::SearchEnd,
                 AckOnlyOperation::EventsSeek,
+                AckOnlyOperation::RecordingExport,
             ]
             .into_iter()
             .find(|operation| operation.action() == uri)

@@ -238,7 +238,7 @@ M2、M3 按服務拆分遷移，不一次全面重寫。共用 helper 變更若�
 | 項目 | 狀態 |
 | --- | --- |
 | D1 — 預設行為與 release 邊界 | 2026-09-10 已核准；下一個 minor release、修正後預設、不新增全域 legacy mode |
-| D2 — 未模擬效果及 opt-in stub | 2026-09-10 已核准；十四項已分類操作完成（`EventsSeek` 於 0.18.0 之後加入），較廣的效果／capability 核對仍部分完成 |
+| D2 — 未模擬效果及 opt-in stub | 2026-09-10 已核准；十五項已分類操作完成（`EventsSeek` 與 `RecordingExport` 於 0.18.0 之後加入），較廣的效果／capability 核對仍部分完成 |
 | D3 — 外部 schema CI／release gate | 2026-09-10 已核准；選定 pinned corpus／工具已實作，不隨專案散布政策不變；最終候選 CI 仍為發布關卡 |
 | 執行授權 | 2026-09-10 已核准：依計畫實作與驗證至結束；自己的工作直接 commit，不另開自己的 PR；可推送 hardening 分支跑 CI。研究納入 PR #16 要求的功能。不自動合併貢獻者 PR／主分支、不打 tag／發布／更新已安裝 binary。 |
 | M0–M3 | 進行中；下列第一批實作不代表這些里程碑已全部完成 |

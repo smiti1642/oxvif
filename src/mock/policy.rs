@@ -53,6 +53,9 @@ pub enum AckOnlyOperation {
     SearchEnd,
     /// Events `Seek`; does not reposition a pull point or replay stored events.
     EventsSeek,
+    /// Recording `ExportRecordedData`; validates the request and registers a
+    /// job that reports itself complete, but writes no file to any storage.
+    RecordingExport,
 }
 
 impl AckOnlyOperation {
@@ -95,6 +98,7 @@ impl AckOnlyOperation {
             Self::EventsSeek => {
                 "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SeekRequest"
             }
+            Self::RecordingExport => "http://www.onvif.org/ver10/recording/wsdl/ExportRecordedData",
         }
     }
 
@@ -114,6 +118,7 @@ impl AckOnlyOperation {
             Self::EventsRenew,
             Self::SearchEnd,
             Self::EventsSeek,
+            Self::RecordingExport,
         ]
         .into_iter()
         .find(|operation| operation.action() == action)
