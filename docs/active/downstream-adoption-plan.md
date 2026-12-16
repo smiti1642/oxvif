@@ -3,9 +3,9 @@
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
 Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
-(`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`)
-and A6 (`713e64a`). A5 and A7 open; A7 was added on 2026-12-16, and its WSL2 and firewall cases are
-measured (Docker waits for a Linux host).
+(`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`),
+A5 (`b4344a6`) and A6 (`713e64a`). A7 open; it was added on 2026-12-16, and its WSL2 and firewall
+cases are measured (Docker waits for a Linux host).
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -192,11 +192,11 @@ their own workarounds they can delete (U7).
 
 Completion:
 
-- [ ] Every CHANGELOG item from 0.9.0 to 0.19 that says "source-breaking",
+- [x] Every CHANGELOG item from 0.9.0 to 0.19 that says "source-breaking",
       "exhaustive" or "migration" has a section in the guide, or is marked
       "does not affect ordinary users" with the reason. The inventory method
       and result are recorded in this plan's delivery evidence.
-- [ ] Every "after upgrade" code block in the guide compiles.
+- [x] Every "after upgrade" code block in the guide compiles.
 
 ### A6 — How external contributions look (documentation and process)
 
@@ -477,6 +477,60 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 - Checks: fmt, both clippy lines, the touched doctests with and without
   features, the privacy tests, both `cargo doc` forms under
   `RUSTDOCFLAGS="-D warnings"`. No version change.
+
+### A5 — `b4344a6` (2026-12-16)
+
+- `docs/migration.md` and `docs/migration_zh.md`, linked from both READMEs'
+  documentation tables and shipped in the package (`cargo package --list`).
+  Sections follow API areas; a table at the top gives every change's release.
+- Inventory: a script read `CHANGELOG.md` from `[Unreleased]` down to, not
+  including, `[0.8.6]`, and listed every line matching `source-breaking`,
+  `exhaustive` or `migration`, case-insensitive. 16 lines, 14 items. Line
+  numbers are at `0468d96`, before this package's own entry.
+
+  | Line | Release | Item | In the guide |
+  | --- | --- | --- | --- |
+  | 27 | 0.19 | Five error enums `#[non_exhaustive]` | Error handling |
+  | 41 | 0.19 | `talkback::InputError` stays exhaustive | Error handling |
+  | 157 | 0.18 | `RecordingSearchIncomplete` | Recording search; Error handling |
+  | 172 | 0.18 | `SoapError::ResourceLimit` | Error handling; HTTP transport and response limits |
+  | 178 | 0.18 | Transport and build error variants | Error handling |
+  | 229 | 0.18 | `TransportError::Deadline` | Error handling |
+  | 306 | 0.18 | keyring kept "pending a separate migration review" | Does not affect ordinary users: a dependency choice inside the CLI's credential store; no API changed |
+  | 346 | 0.17 | Link to the full changelog and migration | Every row of its migration table: Media2 frame rates, Media configuration, Mock, Metamorph, CLI library |
+  | 538 | 0.16 | "exhaustive" `CommandId`/`CommandSpec` catalogue | Does not affect ordinary users: "exhaustive" means the CLI lists every command; no Rust API changed |
+  | 1400 | 0.14 | `ParseStatus::Faulted` | Metamorph |
+  | 1770 | 0.12 | Health report JSON migration | Health checks |
+  | 1799 | 0.11 | `SoapError::Fault` gained fields | Error handling |
+  | 1876–1879 | 0.10 | `health::Category` | Health checks |
+  | 1993 | 0.9.8 | `set_network_interfaces` takes a struct | Network interface configuration |
+
+- The three words miss most breaks, so a second pass read every `### Breaking`,
+  `Changed (breaking)`, `Compatibility` and `**Breaking` bullet in the same
+  range (0.9.0, 0.9.8, 0.10, 0.11, 0.12, 0.14, the eighteen of 0.15, 0.17 and
+  Unreleased), 0.13's `HealthReport.captured`, and the migration notes the
+  entries link to: `docs/releases/0.17.0-changelog.md` "Breaking changes and
+  migration" and `docs/releases/0.18.0.md` "Rust upgrade notes". Each is in the
+  guide. Two 0.17 statements are limits, not source changes, and are left out:
+  configuration exports are not restorable backups, and mock receipts are not
+  evidence of physical effects.
+- Found: the 0.9.8 entry's migration snippet never compiled. It names `v4` and
+  `v6` and puts the token in the struct; the struct added in `6671f86` has
+  `ipv4`/`ipv6: Option<IpStackConfig>`, `manual: Vec<ManualAddress>` and the
+  token as an argument. The entry is left as written. The guide has a compiled
+  example and says the snippet does not compile.
+- Every Rust block in both guides is a doctest, through two `#[cfg(doctest)]`
+  items in `src/lib.rs`: 20 compile, and the before-snippet in each language is
+  `rust,ignore`. They pass with and without `--all-features`. Renaming a field
+  one block reads failed that block with E0609. `CLAUDE.md` now lists the two
+  guides among the docs compiled code reads.
+- Each API claim was read off the current source: signatures, field names, the
+  fixed XML limits in `src/soap/complete.rs`, the `MediaSelection::Auto`
+  fallback rule, and that a transport installed with `with_transport` handles
+  HTTP Digest itself.
+- Checks: fmt, both clippy lines, the guide doctests with and without features,
+  and a link and anchor check over both guides, both READMEs and `CHANGELOG.md`
+  that caught an anchor planted wrong to test it. No version change.
 
 ### A7 — WSL2 measurement (2026-12-16, partial)
 

@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）與 A6（`713e64a`）。A5、A7 未完成；A7 於 2026-12-16 加入，WSL2 與防火牆情境已實測（Docker 待 Linux 主機）。程式走訪基準為 `master`
+狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）、A5（`b4344a6`）與 A6（`713e64a`）。A7 未完成；A7 於 2026-12-16 加入，WSL2 與防火牆情境已實測（Docker 待 Linux 主機）。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -173,10 +173,10 @@
 
 完成條件：
 
-- [ ] 從 0.9.0 到 0.19 的 CHANGELOG，凡是寫有「source-breaking」「exhaustive」
+- [x] 從 0.9.0 到 0.19 的 CHANGELOG，凡是寫有「source-breaking」「exhaustive」
       「migration」的項目，在指南中各有一節，或明確標註「不影響一般使用者」並附理由。
       清點方法與結果記錄在本計畫的交付證據中。
-- [ ] 指南中所有「升級後」的程式碼都能編譯。
+- [x] 指南中所有「升級後」的程式碼都能編譯。
 
 ### A6 — 外部貢獻的呈現（文件與流程）
 
@@ -409,6 +409,53 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   移除 `tt:Password` 這一項後，兩個新的 `redact` 測試與 `fixtures` 的擷取測試轉紅。
 - 檢查：fmt、兩條 clippy、受影響 doctest（有無 feature）、隱私測試，以及在
   `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。未變更版本號。
+
+### A5 — `b4344a6`（2026-12-16）
+
+- `docs/migration.md` 與 `docs/migration_zh.md`，兩份 README 的文件表都已連結，且
+  隨套件發布（`cargo package --list` 確認）。各節依 API 範圍編排；開頭的表格列出每項
+  變更的所屬版本。
+- 清點：以腳本讀取 `CHANGELOG.md` 從 `[Unreleased]` 往下至 `[0.8.6]`（不含）的
+  範圍，列出所有符合 `source-breaking`、`exhaustive` 或 `migration`（不分大小寫）的
+  行，共 16 行、14 個項目。行號以 `0468d96` 為準，即加入本工作包條目之前。
+
+  | 行 | 版本 | 項目 | 指南中的位置 |
+  | --- | --- | --- | --- |
+  | 27 | 0.19 | 五個錯誤 enum 改為 `#[non_exhaustive]` | 錯誤處理 |
+  | 41 | 0.19 | `talkback::InputError` 維持 exhaustive | 錯誤處理 |
+  | 157 | 0.18 | `RecordingSearchIncomplete` | 錄影搜尋；錯誤處理 |
+  | 172 | 0.18 | `SoapError::ResourceLimit` | 錯誤處理；HTTP 傳輸與回應上限 |
+  | 178 | 0.18 | 傳輸與建構錯誤的新 variant | 錯誤處理 |
+  | 229 | 0.18 | `TransportError::Deadline` | 錯誤處理 |
+  | 306 | 0.18 | keyring 維持原版，「pending a separate migration review」 | 不影響一般使用者：屬於 CLI 憑證儲存的相依套件選擇，沒有 API 變更 |
+  | 346 | 0.17 | 指向完整 changelog 與遷移說明的連結 | 其遷移表的每一列：Media2 幀率、媒體組態、mock、metamorph、oxvif-cli 函式庫 |
+  | 538 | 0.16 | 「exhaustive」的 `CommandId`／`CommandSpec` 目錄 | 不影響一般使用者：此處的 exhaustive 指 CLI 列出所有命令，沒有 Rust API 變更 |
+  | 1400 | 0.14 | `ParseStatus::Faulted` | metamorph |
+  | 1770 | 0.12 | 健康檢查報告的 JSON 遷移 | health 健康檢查 |
+  | 1799 | 0.11 | `SoapError::Fault` 新增欄位 | 錯誤處理 |
+  | 1876–1879 | 0.10 | `health::Category` | health 健康檢查 |
+  | 1993 | 0.9.8 | `set_network_interfaces` 改收 struct | 網路介面組態 |
+
+- 這三個關鍵字會漏掉大部分的不相容變更，因此第二輪閱讀了同一範圍內所有
+  `### Breaking`、`Changed (breaking)`、`Compatibility` 與 `**Breaking` 條目（0.9.0、
+  0.9.8、0.10、0.11、0.12、0.14、0.15 的十八條、0.17 與 Unreleased）、0.13 的
+  `HealthReport.captured`，以及條目所連結的遷移說明：`docs/releases/0.17.0-changelog.md`
+  的「Breaking changes and migration」與 `docs/releases/0.18.0.md` 的「Rust upgrade
+  notes」。每一項都已寫入指南。0.17 有兩項是限制說明而非原始碼變更，未列入：組態匯出
+  不是可還原的備份，以及 mock 回執不能證明實體效果。
+- 發現：0.9.8 條目中的遷移程式碼片段從未能編譯。它使用 `v4`、`v6` 欄位並把 token 放在
+  struct 內；`6671f86` 加入的 struct 是 `ipv4`／`ipv6: Option<IpStackConfig>`、
+  `manual: Vec<ManualAddress>`，token 為獨立參數。該條目維持原文；指南提供可編譯的範例，
+  並註明該片段無法編譯。
+- 兩份指南中的每個 Rust 區塊都透過 `src/lib.rs` 中兩個 `#[cfg(doctest)]` 項目成為
+  doctest：20 個可編譯，各語言的升級前片段為 `rust,ignore`。有無 `--all-features` 皆
+  通過。將其中一個區塊讀取的欄位改名後，該區塊以 E0609 失敗。`CLAUDE.md` 已將兩份指南
+  列入會被編譯程式讀取的文件。
+- 每項 API 陳述都對照目前原始碼確認：簽章、欄位名稱、`src/soap/complete.rs` 中固定的
+  XML 上限、`MediaSelection::Auto` 的退回規則，以及以 `with_transport` 安裝的傳輸層
+  會自行處理 HTTP Digest。
+- 檢查：fmt、兩條 clippy、有無 feature 的指南 doctest，以及對兩份指南、兩份 README
+  與 `CHANGELOG.md` 的連結與錨點檢查（刻意放入的錯誤錨點有被抓到）。未變更版本號。
 
 ### A7 — WSL2 實測（2026-12-16，部分）
 
