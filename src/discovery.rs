@@ -2210,6 +2210,15 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::AddrNotAvailable);
     }
 
+    /// How the system refuses a send to a broadcast address from a socket
+    /// without `SO_BROADCAST`, as measured: Windows and Linux report
+    /// `PermissionDenied`, macOS reports `HostUnreachable`.
+    const BROADCAST_REFUSED: std::io::ErrorKind = if cfg!(target_os = "macos") {
+        std::io::ErrorKind::HostUnreachable
+    } else {
+        std::io::ErrorKind::PermissionDenied
+    };
+
     /// A probe the system refuses to send is recorded against its address and
     /// the scan carries on. A broadcast destination is refused on a socket
     /// without `SO_BROADCAST`, so nothing leaves the host.
@@ -2227,7 +2236,7 @@ mod tests {
         assert_eq!(report.send_failures.len(), 1);
         let (address, error) = &report.send_failures[0];
         assert_eq!(*address, IpAddr::V4(Ipv4Addr::BROADCAST));
-        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(error.kind(), BROADCAST_REFUSED);
         assert_eq!(report.devices.len(), 1);
         assert_eq!(report.devices[0].device.endpoint, "uuid:targets-C-0017");
     }
@@ -2284,6 +2293,6 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(error.kind(), BROADCAST_REFUSED);
     }
 }
