@@ -644,7 +644,10 @@ external review queue for the first public release:
 - [ ] Document upgrade, downgrade, registry backup, and schema rollback.
 - [x] Define supported OS/architecture and minimum terminal requirements.
 - [x] Establish a vulnerability response target and dependency update cadence.
-- [ ] Provide a support bundle/doctor output that is sanitized by construction.
+- [x] Provide a support bundle/doctor output that is sanitized by construction
+  (`diagnose --share` / `config validate --share`, `c7590b6`, released in 0.18.0,
+  built on the closed projection in
+  [share.rs](../../crates/oxvif-cli/src/share.rs)).
 
 ### 10.5a Sanitized downstream validation evidence
 

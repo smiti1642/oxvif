@@ -1,7 +1,7 @@
 # oxvif distribution staging
 
-This directory contains reviewable inputs for the first three-platform CLI
-release. It is not evidence that a public package channel exists.
+This directory contains reviewable inputs for three-platform CLI releases. It
+is not evidence that a public package channel exists.
 
 - `oxvif.1` is the packaged manual page.
 - `debian/control.in` is rendered with the CLI version and Debian architecture

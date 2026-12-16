@@ -205,7 +205,8 @@ cargo outdated --depth 1              # review; upgrade direct deps if significa
 ### The per-feature warning sweep
 
 ```sh
-for fs in "" health mock mock-server metamorph metamorph-server serde; do
+for fs in "" health mock mock-server metamorph metamorph-server serde \
+          stream-probe recording-download recording-replay talkback; do
   echo -n "$fs: "
   cargo clippy --all-targets ${fs:+--features $fs} --message-format short 2>&1 \
     | grep -cE '^(src|examples|tests).*warning'
@@ -213,8 +214,8 @@ done
 ```
 
 **All must print 0.** The two per-commit clippy lines cover exactly two of the
-sixty-four feature combinations this crate can be built with, and a warning that
-lives only in one of the other sixty-two is invisible to the whole gate. That is
+1,024 feature combinations this crate's ten features allow, and a warning that
+lives only in one of the other 1,022 is invisible to the whole gate. That is
 not hypothetical — **three instances so far, all the same shape**: an item used
 only under a *narrower* feature than the one gating its module.
 
@@ -225,7 +226,7 @@ only under a *narrower* feature than the one gating its module.
 | 0.15.0 | `use crate::metamorph::SurfaceOp` in `record.rs` tests, sole consumer `#[cfg(feature = "mock-server")]` | gate the import |
 
 The tell is a module gated on `any(feature = A, feature = B)`, or a test module
-whose only user of an import is itself gated. Too slow for every commit (~8
+whose only user of an import is itself gated. Too slow for every commit (~11
 clippy runs); right before publish is the place.
 
 ### The schema-shape check
@@ -346,7 +347,7 @@ format!("<tt:Name>{}</tt:Name>", xml_escape(name))
 ```
 
 This applies to:
-- `format!()` calls in `client.rs` that embed `&str` parameters
+- `format!()` calls in `src/client/*.rs` that embed `&str` parameters
 - `to_xml_body()` methods in `src/types/*.rs`
 
 ### No `unwrap()` in library code
@@ -484,9 +485,9 @@ let err = client.get_replay_uri(url, "r").await.unwrap_err();
 assert_missing_field(err, "Uri");
 ```
 
-Use the `#[track_caller]` helpers at the top of
-`src/tests/client/recording_tests.rs`; copy them into a second service's file
-only until a third needs them, then promote to `src/tests/common.rs`.
+Use the `#[track_caller]` helpers `assert_fault` and `assert_missing_field` in
+`src/tests/common.rs`. They started in `recording_tests.rs` and were promoted
+once a third service needed them (0.14.0); do the same with any new helper.
 
 Rules that make the assertion load-bearing:
 
@@ -556,7 +557,7 @@ they catch a class the missing/fault pair cannot:
    - Token attributes → `.ok_or_else(|| SoapError::missing("Elem/@token"))?`
    - `to_xml_body()` string fields → `xml_escape(&self.field)`
 2. Add `mod <service>;` and `pub use <service>::*;` to `src/types/mod.rs`.
-3. Add methods to `src/client.rs`:
+3. Add methods to `src/client/<service>.rs`:
    - Add new types to the `use crate::types::{ ... }` import list
    - All `&str` params interpolated into XML → `xml_escape(param)`
 4. Re-export all new public types from `src/lib.rs`.
@@ -594,11 +595,15 @@ they catch a class the missing/fault pair cannot:
 
     **This step is now enforced.**
     `mock_handles_every_action_the_client_can_send` in `src/mock/dispatch.rs`
-    reads every action URI out of `src/client/*.rs` with `include_str!` and
-    asserts none falls through to the `Not implemented` fault. So a new client
-    method with no dispatch arm fails the gate — you do not have to remember
-    this step, only satisfy it. It asserts *routing*, not payload: give the
-    handler a plausible response as well, because nothing checks that for you.
+    reads every action URI out of the files in its `CLIENT_SOURCES` list
+    (`src/client/*.rs` and `src/session.rs`) with `include_str!` and asserts
+    none falls through to the `Not implemented` fault. So a new method in one
+    of those files with no dispatch arm fails the gate. **A client in any other
+    file is not scanned:** the Analytics client added in 0.18
+    (`src/analytics.rs`) has no mock route, and nothing failed. Add such a file
+    to `CLIENT_SOURCES`, or do this step by hand. It asserts *routing*, not
+    payload: give the handler a plausible response as well, because nothing
+    checks that for you.
 
 5b. **If the operation exists on both Media1 and Media2, they share one state.**
     Media1 and Media2 are two views of one device, so an operation present in

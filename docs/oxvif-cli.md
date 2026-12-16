@@ -20,8 +20,9 @@ interactive operators and automated Agents.
 | [Credentials](#credentials) | Native stores, headless use, and secret-handling rules. |
 | [Read-only diagnostics](#read-only-diagnostics) | Device, media, PTZ, health, and ephemeral targets. |
 | [Maintenance workflows](#maintenance-workflows) | Snapshot downloads, layered diagnosis and configuration comparison. |
-| [Fleet diagnostics](#fleet-diagnostics) | Bounded concurrency and deterministic aggregation. |
+| [Shareable diagnostics](#shareable-diagnostics) | Single-file JSON reports for diagnosis and config validation, without credentials or addresses. |
 | [Event watch](#event-watch) | Watch one camera with a terminal summary or live JSONL. |
+| [Fleet diagnostics](#fleet-diagnostics) | Bounded concurrency and deterministic aggregation. |
 | [Agent contract](#agent-and-automation-contract) | Embedded guidance and command descriptors. |
 | [Output and exit codes](#output-formats) | JSON/JSONL schemas, completion, and process status. |
 | [Environment variables](#environment-variables) | Supported automation inputs and configuration paths. |
@@ -55,7 +56,7 @@ cargo install oxvif-cli --locked
 oxvif --version
 ```
 
-Install the current workspace to try 0.18.0 features before publication:
+Install the current workspace to try unreleased changes on `master`:
 
 ```sh
 cargo install --path crates/oxvif-cli --locked
@@ -324,8 +325,8 @@ While an interactive scan is running, oxvif updates one elapsed-time status
 line once per second. The browser uses synchronized terminal frames and
 line-level replacement to reduce flicker during navigation and filtering.
 
-The browser shows up to 12 devices per page, reducing that count only when the
-terminal is shorter. Its key bindings are:
+The browser starts at 12 devices per page, then sizes each page to the terminal
+height on every redraw rather than using a fixed 12-row cap. Its key bindings are:
 
 | Keys | Action |
 | --- | --- |
@@ -432,10 +433,11 @@ Discovery filters support `registration`, `endpoint`, `uuid`, `type`, `scope`,
 `xaddr`, `ip-cidr`, and advertised or enriched identity fields. The filter grammar is:
 
 ```text
-field[:operator]=value
+field=value
 ```
 
-Supported operators are `eq`, `neq`, `contains`, `prefix`, and `in`.
+Discovery filters, including `device import --filter`, accept no operator.
+Repeated filters must all match. Operators apply only to [View filters](#dynamic-views).
 
 ## Fingerprinted bulk import
 
@@ -507,7 +509,15 @@ oxvif view evaluate outdoor-geovision --explain --output json
 ```
 
 Device filters support `id`, `name`, `target`, `uuid`, `manufacturer`, `model`,
-`firmware`, `serial`, `tag`, and `ip-cidr`. Multiple clauses use `--match all`
+`firmware`, `serial`, `tag`, and `ip-cidr`. The filter grammar is:
+
+```text
+field[:operator]=value
+```
+
+Supported operators are `eq` (the default), `neq`, `contains`, `prefix`, and
+`in`. `in` takes a CIDR and applies only to `target` and `ip-cidr`; `ip-cidr`
+accepts only `eq`, `neq`, and `in`. Multiple clauses use `--match all`
 by default; use `--match any` for disjunction. `--explain` reports why each
 device did or did not match.
 
@@ -546,9 +556,10 @@ plaintext fallback.
 `OXVIF_USERNAME` and `OXVIF_PASSWORD` may be used for ephemeral automation and
 direct targets when a trusted execution environment injects them. This is the
 recommended non-persistent path for headless Linux/container sessions that do
-not provide an unlocked Secret Service. The Windows backend contract is locally
-verified; the first public release remains blocked until the same contract
-passes native macOS and Linux CI.
+not provide an unlocked Secret Service. The native credential lifecycle contract
+passes in CI on Windows x64, macOS Intel/Apple Silicon, and Linux x86_64/aarch64;
+Linux CI also verifies that a missing D-Bus session fails safely with
+`CREDENTIAL_UNAVAILABLE`.
 
 Owned password buffers created by the CLI and loaded from the credential store
 are zeroized when dropped. This reduces ordinary process-memory lifetime but is

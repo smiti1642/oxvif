@@ -52,8 +52,8 @@
 | F11 | 待證據：[Fleet](mock-fleet-basic-plan_zh.md)；廣泛 discovery 延後 | 記錄獲授權 OS／interface／VMS 的四台 identity、endpoint、隔離與關閉重啟。完整 scopes／Hello／Bye／Resolve、混合 persona 與持續負載另作實作／驗收。 |
 | F12 | 待證據：navigation | 補原生 terminal／人工 IME 組字、取消與復原紀錄；Windows resize 已有證據，一般 CI／注入按鍵不能取代缺少的平台／輸入法驗收。 |
 | F13 | 相依維護：[審查紀錄](../dependency-pitfalls.md#post-017--reviewed-maintenance-batch-2026-09-22) | 已審查相依更新及 rustls 安全公告修補已整合並驗證。Windows keyring 3.6.3 ↔ 4.2.0 原生相容性探針已完成；其他 OS 與鎖定／拒絕／不可用／復原案例仍待驗收。正式維持 3.6.3，發布另列。分組重用／不重複驗證已完成。 |
-| F14 | 待決策／實作：[Metamorph](metamorph.md)，[已結案 clone note](../done/metamorph-clone-in-oxdm.md) 記錄 G3 | G1／G3 已完成、G2 已被替代；G3 摘要與下一版 P6 六個 Action 的有界 reference API／測試已於本地交付，尚未發布。剩餘 M4 persona／control transition，以及更廣 M7 projection／整合／reference 驗收。 |
-| F15 | 待實作／證據：[CLI hardening](oxvif-cli-release-hardening-plan.md) | 型別重試、health details、六情境矩陣已交付，並完成下一版 HTTP／XML 上限、Session／clock metadata、共用 backoff 與 -vv detail。Authenticated-mock skew、durability、原生終端、descriptor reachability／可執行 example 仍待完成。P5 corpus 基礎已本地交付；R5 多廠牌／soak／簽章／支援／復原仍開放。 |
+| F14 | 待決策／實作：[Metamorph](metamorph.md)，[已結案 clone note](../done/metamorph-clone-in-oxdm.md) 記錄 G3 | G1／G3 已完成、G2 已被替代；G3 摘要與下一版 P6 六個 Action 的有界 reference API／測試已隨 0.18.0 發布（`24bf983`、`3d0d5d5`）；I10 於 `3ce1335` 擴充 projection。剩餘 M4 persona／control transition，以及更廣 M7 projection／整合／reference 驗收。 |
+| F15 | 待實作／證據：[CLI hardening](oxvif-cli-release-hardening-plan.md) | 型別重試、health details、六情境矩陣已交付，並完成下一版 HTTP／XML 上限、Session／clock metadata、共用 backoff 與 -vv detail。Authenticated-mock skew、durability、原生終端、descriptor reachability／可執行 example 仍待完成。P5 corpus 基礎已隨 0.18.0 發布（`5c9a5e9`）；R5 多廠牌／soak／簽章／支援／復原仍開放。 |
 
 Mock 主計畫管政策，execution checklist 管 W 狀態，operation ledger／source audit
 是持續維護的參考，profile／pipeline／schema preflight 管工作卡與相依證據。
@@ -94,7 +94,8 @@ runtime／descriptor、散布及 Metamorph M4／M7 仍有上表的實作、決�
 
 
 - **F14／G3：**離線 clone 摘要與回歸測試完成；[整合計畫](../done/metamorph-clone-in-oxdm.md)
-  已於 `24bf983` 歸檔。M4／M7 仍開放，新 API 尚未發布。
+  已於 `24bf983` 歸檔。G3 摘要 API 已隨 0.18.0 發布。M4 仍開放；M7 有界比較
+  亦已隨 0.18.0 發布（`3d0d5d5`）。
 - **F15／R4 §9.2：**[六種結果的 envelope 驗證](oxvif-cli-release-hardening-plan.md#envelope-acceptance-closed-2026-09-22)
   以 JSON／JSONL 實際執行 12 次 CLI，核對退出碼、model 值、Fleet 排序／計數、
   result／error 邊界與 stdout／stderr，並以負向控制確認 schema 會拒絕錯誤資料。

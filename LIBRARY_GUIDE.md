@@ -165,7 +165,7 @@ surface.
 Start with the **[complete CLI guide](docs/oxvif-cli.md)** for installation,
 commands, security behavior, automation contracts, and exit codes.
 
-Install the 0.1 CLI from crates.io:
+Install the CLI from crates.io:
 
 ```sh
 cargo install oxvif-cli --locked
@@ -406,11 +406,11 @@ let caps = client.get_capabilities().await?;
 
 caps.device.url        // Device management service
 caps.media.url         // Media service (profiles / stream URIs)
-caps.ptz_url           // PTZ service
+caps.ptz.url           // PTZ service
 caps.events.url        // Events service
-caps.imaging_url       // Imaging service
+caps.imaging.url       // Imaging service
 caps.analytics.url     // Analytics service
-caps.media2_url        // Media2 service (None on many cameras — use GetServices)
+caps.media2.url        // Media2 service (None on many cameras — use GetServices)
 
 caps.device.system.firmware_upgrade
 caps.device.security.tls_1_2
@@ -428,7 +428,7 @@ type, so read it from `device_get_service_capabilities().security`.
 
 `get_capabilities()` answers **which services exist and at what URL**. Each
 service has its own `GetServiceCapabilities` answering **what that service can
-do**, and all nine are implemented:
+do**, and all ten are implemented:
 
 | Method | Returns |
 |--------|---------|
@@ -441,6 +441,12 @@ do**, and all nine are implemented:
 | `recording_get_service_capabilities(recording_url)` | `RecordingServiceCapabilities` |
 | `search_get_service_capabilities(search_url)` | `SearchServiceCapabilities` |
 | `replay_get_service_capabilities(replay_url)` | `ReplayServiceCapabilities` |
+| `analytics(analytics_url)?.capabilities()` | `analytics::AnalyticsSupport` |
+
+Analytics is reached through the `analytics` module rather than an
+`OnvifClient` `*_get_service_capabilities` method: `OnvifClient::analytics(url)`
+or `OnvifSession::analytics().await` returns an `analytics::AnalyticsService`,
+whose `capabilities()` sends `GetServiceCapabilities`.
 
 ```rust
 let caps = client.device_get_service_capabilities().await?;
@@ -475,16 +481,19 @@ A few field types read wrong and are right:
 
 ### `get_services() -> Result<Vec<OnvifService>, OnvifError>`
 
-Use as a fallback when `caps.media2_url` is `None`:
+Use as a fallback when `caps.media2.url` is `None`:
 
 ```rust
 let caps = client.get_capabilities().await?;
-let media2_url = caps.media2_url.clone().or_else(|| {
-    client.get_services().await.ok()?
+let media2_url = match caps.media2.url.clone() {
+    Some(url) => Some(url),
+    None => client
+        .get_services()
+        .await?
         .into_iter()
         .find(|s| s.is_media2())
-        .map(|s| s.url)
-});
+        .map(|s| s.url),
+};
 ```
 
 > **`OnvifSession` does this for you for Profile G.** Some cameras advertise the
@@ -564,7 +573,7 @@ Sets the clock — manual or NTP, with timezone and DST. Takes a
 | Method | Description |
 |--------|-------------|
 | `get_network_interfaces()` | List interfaces with IP/MAC/MTU info → `Vec<NetworkInterface>` |
-| `set_network_interfaces(token, enabled, addr, prefix, from_dhcp)` | Update IPv4 config; returns `RebootNeeded: bool` |
+| `set_network_interfaces(token, config)` | Update IPv4 and/or IPv6 config from `&NetworkInterfaceConfig`; returns `bool` (reboot needed) |
 | `get_network_protocols()` | List enabled protocols (HTTP/HTTPS/RTSP, ports) → `Vec<NetworkProtocol>` |
 | `set_network_protocols(protocols)` | Enable/disable protocols — `protocols` is `&[(&str, bool, &[u32])]` |
 | `get_dns()` | DNS servers + DHCP flag → `DnsInformation` |
@@ -690,7 +699,7 @@ limits. Capacity selects a source configuration; see the
 
 | Feature | Media1 | Media2 |
 |---------|--------|--------|
-| H.265 | Via `Other(String)` | Native `VideoEncoding::H265` |
+| H.265 | Read as `VideoEncoding::H265`; `set_video_encoder_configuration` refuses it | Native `VideoEncoding::H265` |
 | Encoder config | Nested `H264`/`H265` sub-struct | Flat — `gov_length` and `profile` are top-level fields, and XML **attributes** on the wire |
 | `GetStreamUri` response | `<MediaUri>` wrapper | Just `<Uri>` string |
 | Write operations | Require `<ForcePersistence>true` | No `ForcePersistence` |
@@ -762,7 +771,7 @@ a device whose media service listens at another origin.
 
 ## PTZ methods
 
-All PTZ methods use `ptz_url` from `caps.ptz_url`. Coordinates use the ONVIF normalised range: pan/tilt `[-1.0, 1.0]`, zoom `[0.0, 1.0]`.
+All PTZ methods use `ptz_url` from `caps.ptz.url`. Coordinates use the ONVIF normalised range: pan/tilt `[-1.0, 1.0]`, zoom `[0.0, 1.0]`.
 
 | Method | Description |
 |--------|-------------|
@@ -990,7 +999,7 @@ enc.bitrate = 128;
 client.set_audio_encoder_configuration(&media_url, &enc).await?;
 ```
 
-**`AudioEncoderConfiguration` fields:** `token`, `name`, `use_count`, `encoding` (`AudioEncoding`), `bitrate` (kbps), `sample_rate` (kHz), `channels` (`Option<u32>`).
+**`AudioEncoderConfiguration` fields:** `token`, `name`, `use_count`, `encoding` (`AudioEncoding`), `bitrate` (kbps), `sample_rate` (kHz), `multicast` (`Option<MulticastConfiguration>`), `session_timeout` (`Option<String>`), `channels` (`Option<u32>`).
 
 **`AudioEncoding` variants:** `G711`, `G726`, `Aac`, `Other(String)`.
 
@@ -1003,7 +1012,7 @@ explicit migration. See [audio/metadata migration](docs/audio-metadata.md).
 
 ## Imaging Service methods
 
-All imaging methods use `imaging_url` from `caps.imaging_url` and require a `video_source_token`.
+All imaging methods use `imaging_url` from `caps.imaging.url` and require a `video_source_token`.
 
 | Method | Description |
 |--------|-------------|
@@ -1022,7 +1031,7 @@ s.ir_cut_filter = Some("AUTO".into());
 client.set_imaging_settings(&imaging_url, &source_token, &s).await?;
 ```
 
-**`ImagingSettings` fields:** `brightness`, `color_saturation`, `contrast`, `sharpness`, `focus_default_speed`, `wide_dynamic_range_level` (`Option<f32>`); `ir_cut_filter`, `white_balance_mode`, `exposure_mode`, `backlight_compensation`, `focus_mode`, `wide_dynamic_range_mode`, `image_stabilization_mode`, `tone_compensation_mode` (`Option<String>`).
+**`ImagingSettings` fields:** `brightness`, `color_saturation`, `contrast`, `sharpness`, `wb_cr_gain`, `wb_cb_gain`, `exposure_time`, `exposure_gain`, `exposure_iris`, `focus_default_speed`, `focus_near_limit`, `focus_far_limit`, `wide_dynamic_range_level` (`Option<f32>`); `ir_cut_filter`, `white_balance_mode`, `exposure_mode`, `exposure_priority`, `backlight_compensation`, `focus_mode`, `wide_dynamic_range_mode`, `image_stabilization_mode`, `tone_compensation_mode` (`Option<String>`).
 
 ```rust
 // Move focus to an absolute position
@@ -1091,7 +1100,7 @@ OSD serialization uses ordered text members and color/persistence attributes; cu
 
 **`OsdTextString` fields:** `type_`, `plain_text`, `date_format`, `time_format` (`Option<String>`), `font_size` (`Option<u32>`), `font_color`, `background_color` (`Option<OsdColor>`), `is_persistent_text` (`Option<bool>`). `OsdColor` carries `x`/`y`/`z` channel values, optional `colorspace` URI, and `transparent` level.
 
-**`OsdOptions` fields:** `max_osd` (`u32`), `types` (`Vec<String>`), `position_types` (`Vec<String>`), `text_types` (`Vec<String>`).
+**`OsdOptions` fields:** `max_osd` (`u32`), `max_per_text_type` (`HashMap<String, u32>`), `types` (`Vec<String>`), `position_types` (`Vec<String>`), `text_types` (`Vec<String>`), `date_formats` (`Vec<String>`), `time_formats` (`Vec<String>`), `font_size_range` (`Option<(u32, u32)>`).
 
 ---
 
@@ -1193,6 +1202,7 @@ while let Some(Ok(msg)) = stream.next().await {
 |-------|------|-------------|
 | `topic` | `String` | Event topic path (e.g. `tns1:VideoSource/MotionAlarm`) |
 | `utc_time` | `String` | Event timestamp from `Message/@UtcTime` |
+| `property_operation` | `String` | `Message/@PropertyOperation` (e.g. `Initialized`, `Changed`, `Deleted`); empty when omitted |
 | `source` | `HashMap<String, String>` | Source `SimpleItem` pairs (e.g. `VideoSourceToken = "VideoSource_1"`) |
 | `data` | `HashMap<String, String>` | Data `SimpleItem` pairs (e.g. `IsMotion = "true"`) |
 
@@ -1380,9 +1390,8 @@ Compatibility: `search_recordings` keeps its signature, preserves original
 Find/poll errors and still discards cleanup outcomes. It now rejects incomplete
 results using `OnvifError::RecordingSearchIncomplete { reason }`. Add that arm to
 downstream exhaustive matches and use the report API for partial results. The
-new error variant is source-breaking for exhaustive consumers: this candidate
-requires a next-minor release review, not a 0.17.x patch. No version/release has
-been changed. CLI structured envelope schema v3 is unchanged; maintenance error
+new error variant is source-breaking for exhaustive consumers and was released
+in 0.18.0. CLI structured envelope schema v3 is unchanged; maintenance error
 classification uses SEARCH_INCOMPLETE without retrying or inventing a SOAP fault.
 
 **`FindRecordingResults` fields:** `search_state` (`"Queued"`, `"Searching"`, `"Completed"`), `recording_information` (`Vec<RecordingInformation>`).
@@ -1417,7 +1426,9 @@ println!("Playback: {uri}");
 
 Point it at a camera, get a Pass/Warn/Fail/Skip report with a Profile S/T/G
 verdict. A readable alternative to the official ONVIF Device Test Tool — pure
-library code over `OnvifSession`, no extra dependencies.
+library code over `OnvifSession`. The feature adds the optional `serde`,
+`serde_json` and `digest_auth` dependencies and enables `stream-probe`, which
+brings its own RTSP, SDP and TLS dependencies.
 
 ### Try it now — no camera
 
@@ -1440,7 +1451,7 @@ ONVIF health check — http://127.0.0.1:27365/onvif/device
     PASS system_date_time                 3ms  skew 0s
 
   [Services]
-    PASS get_services                     5ms  8 service(s)
+    PASS get_services                     5ms  9 service(s)
     PASS service_caps_self_consistent     0ms  24 fact(s) cross-checked, no contradiction
     …
 ```
@@ -2203,8 +2214,12 @@ for op in report.skipped() {
 Replay it **in-process** by pointing an ordinary `OnvifClient` at a
 `MetamorphTransport` — the client-drivable counterpart of `MockTransport`. Reads
 reproduce the recorded device verbatim; writes fall through to synthetic
-`DeviceState` and invalidate that operation family (coarse copy-on-write), so
-`Set → Get` still round-trips:
+`DeviceState`, so `Set → Get` still round-trips. Profile creation and deletion,
+Media bindings, and video source, encoder, audio encoder, metadata, OSD and mask
+writes retire the recorded reads they affect only once the write commits, so a
+refused write leaves the recording in place. Any other write retires its whole
+operation family before it runs (coarse copy-on-write), and ack-only operations
+retire nothing:
 
 ```rust
 use std::sync::Arc;
@@ -2649,7 +2664,14 @@ src/
 ├── transport.rs         Transport trait + HttpTransport (reqwest + rustls)
 ├── fixtures.rs          CapturingTransport / FixtureTransport — record-and-replay test seam
 ├── redact.rs            Strip WS-Security digests and URL credentials before a recorder writes to disk
-├── recording/           Bounded search owner, options, cancellation and outcome reports
+├── recording/           Owned, bounded recording workflows: search, timeline, export, download and replay
+├── analytics.rs         Qualified Analytics and RuleEngine reads and metadata XML parsing
+├── audio_configuration.rs  Service-qualified audio source, output and decoder configuration
+├── events.rs            Qualified pull-point references and notification data
+├── media_workflow.rs    Service-qualified read workflows over the native media codecs
+├── overlays.rs          Media2 OSD and privacy masks on a selected video-source configuration
+├── ptz_motion.rs        Typed PTZ movement and validation against reported configuration options
+├── stream_probe.rs      Bounded RTSP 1.0 diagnostics for a stream URI returned by a camera (stream-probe feature)
 ├── soap/
 │   ├── mod.rs
 │   ├── envelope.rs      SOAP 1.2 envelope builder
@@ -2719,7 +2741,7 @@ examples/
 
 ## Implemented ONVIF operations
 
-**[OPERATIONS.md](OPERATIONS.md)** — per-service coverage tables for all nine
+**[OPERATIONS.md](OPERATIONS.md)** — per-service coverage tables for all eleven
 services plus WS-Discovery. Split out of this file to keep it navigable; the
 method signatures and usage examples for each operation are in the sections
 above.

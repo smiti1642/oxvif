@@ -14,6 +14,7 @@
 | Device I/O | [DeviceIO Service](#deviceio-service) |
 | Media1 | [Media Service](#media-servicemedia1) |
 | Media2 | [Media2 Service](#media2-service) |
+| Analytics | [Analytics Service](#analytics-service) |
 | PTZ | [PTZ Service](#ptz-service) |
 | Imaging | [Imaging Service](#imaging-service) |
 | Events | [Events Service](#events-service) |
@@ -82,6 +83,7 @@
 | `GetVideoEncoderConfigurationOptions` | ✓ |
 | `GetAudioSources` | ✓ |
 | `GetAudioSourceConfigurations` | ✓ |
+| `GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` | ✓ 透過 `audio_configurations` |
 | `GetAudio{Source,Output,Decoder}Configuration`／`GetCompatibleAudio{Source,Output,Decoder}Configurations`／`SetAudio{Source,Output,Decoder}Configuration`／`GetAudio{Source,Output,Decoder}ConfigurationOptions` | ✓ 透過 `audio_configurations` |
 | `GetAudioEncoderConfigurations` / `GetAudioEncoderConfiguration` | ✓ |
 | `SetAudioEncoderConfiguration` | ✓ |
@@ -166,6 +168,7 @@
 | `PullMessages` | ✓ |
 | `Renew` | ✓ |
 | `Unsubscribe` | ✓ |
+| `Seek` | ✓ 透過 `seek_referenced_pull_point` |
 | `event_stream`（持續輪詢 stream） | ✓ |
 | WS-BaseNotification push（`subscribe` + `notification_listener`） | ✓ |
 | `SetSynchronizationPoint` | ✓ |

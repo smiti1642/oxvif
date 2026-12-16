@@ -147,7 +147,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 Workspace 內另有可獨立發布的 `oxvif-cli` package，安裝後的 executable 名稱為 `oxvif`。它為 terminal user 與 Agent 提供唯讀 ONVIF 診斷及 fleet 管理能力，包括 named device、discovery snapshot、Group、View、原生 OS credential storage、deterministic JSON/JSONL、typed error 與穩定 exit code。
 
-安裝、命令、安全行為、自動化契約與 exit code 請參閱[完整 CLI 指南](docs/oxvif-cli_zh.md)。從 crates.io 安裝 0.1 CLI：
+安裝、命令、安全行為、自動化契約與 exit code 請參閱[完整 CLI 指南](docs/oxvif-cli_zh.md)。從 crates.io 安裝 CLI：
 
 ```sh
 cargo install oxvif-cli --locked
@@ -321,10 +321,13 @@ for d in &devices {
 | `recording_get_service_capabilities(recording_url)` | `RecordingServiceCapabilities` |
 | `search_get_service_capabilities(search_url)` | `SearchServiceCapabilities` |
 | `replay_get_service_capabilities(replay_url)` | `ReplayServiceCapabilities` |
+| `analytics(analytics_url)?.capabilities()` | `analytics::AnalyticsSupport` |
+
+Analytics 並非透過 `OnvifClient` 的 `*_get_service_capabilities` 方法取得，而是經由 `analytics` module：`OnvifClient::analytics(url)` 或 `OnvifSession::analytics().await` 回傳 `analytics::AnalyticsService`，再由其 `capabilities()` 送出 `GetServiceCapabilities`。
 
 Service capability 中的 flag 使用 `Option<bool>`：`None` 表示裝置未宣告，`Some(false)` 表示明確不支援，不應合併處理。List-valued attribute 使用 `Vec<_>`，缺少時為空 list。
 
-若 `caps.media2_url` 等欄位為 `None`，請以 `get_services()` 尋找對應的 `OnvifService`。`OnvifSession` 會自動以此方式補齊 Recording、Search、Replay 與 DeviceIO URL。
+若 `caps.media2.url` 等欄位為 `None`，請以 `get_services()` 尋找對應的 `OnvifService`。`OnvifSession` 會自動以此方式補齊 Recording、Search、Replay 與 DeviceIO URL。
 
 ### 裝置管理方法
 
@@ -338,7 +341,7 @@ Service capability 中的 flag 使用 `Option<bool>`：`None` 表示裝置未宣
 | `get_scopes()` / `set_scopes(scopes)` | 讀取或替換 configurable scope |
 | `get_users()` | 列出帳號與 access level |
 | `create_users(users)` / `delete_users(usernames)` / `set_user(...)` | 帳號管理 |
-| `get_network_interfaces()` / `set_network_interfaces(...)` | 網路介面與 IPv4 設定 |
+| `get_network_interfaces()` / `set_network_interfaces(token, config)` | 網路介面與 IPv4／IPv6 設定；寫入時傳入 `&NetworkInterfaceConfig`，回傳 `bool` 表示是否需要重新開機 |
 | `get_network_protocols()` / `set_network_protocols(...)` | HTTP、HTTPS、RTSP 與 port 設定 |
 | `get_dns()` / `set_dns(...)` | DNS 與 DHCP 設定 |
 | `get_network_default_gateway()` / `set_network_default_gateway(...)` | IPv4 default gateway |
@@ -413,7 +416,7 @@ source configuration token。詳見 [encoder 契約](docs/mock-server_zh.md#622-
 
 | 特性 | Media1 | Media2 |
 |---|---|---|
-| H.265 | `Other(String)` | `VideoEncoding::H265` |
+| H.265 | 讀取為 `VideoEncoding::H265`；`set_video_encoder_configuration` 拒絕寫入 | `VideoEncoding::H265` |
 | Encoder config | Nested `H264`/`H265` struct | `gov_length` 與 `profile` 是 top-level field，wire 上為 attribute |
 | `GetStreamUri` response | `<MediaUri>` wrapper | `<Uri>` string |
 | Write | 需要 `<ForcePersistence>true` | 無 `ForcePersistence` |
@@ -520,7 +523,7 @@ overlay，宣告 `SingleColorOnly` 的裝置也可能同步更新同一來源的
 Client 在送出前檢查有限數值及裝置回報的範圍。未回報的限制維持未知，由裝置
 驗證。實體移動由明確的 Stop 或裝置 timeout 控制。
 
-所有 PTZ 方法使用 `caps.ptz_url`。ONVIF normalized range 通常為 pan/tilt `[-1.0, 1.0]`、zoom `[0.0, 1.0]`。
+所有 PTZ 方法使用 `caps.ptz.url`。ONVIF normalized range 通常為 pan/tilt `[-1.0, 1.0]`、zoom `[0.0, 1.0]`。
 
 | 方法 | 說明 |
 |---|---|
@@ -565,7 +568,7 @@ session timeout；舊 Rust／JSON 欄位須明確遷移。詳見[音訊／metada
 
 ## Imaging Service 方法
 
-所有方法使用 `caps.imaging_url`，並要求 `video_source_token`。
+所有方法使用 `caps.imaging.url`，並要求 `video_source_token`。
 
 | 方法 | 說明 |
 |---|---|
@@ -640,7 +643,7 @@ client.unsubscribe(&sub.reference_url).await?;
 
 `set_synchronization_point(subscription_url)` 要求裝置重新傳送各 property topic 的目前狀態。`event_stream` 將 polling loop 包裝為無限 async `Stream`；請以 `StreamExt::take`、`select!` 或 cancellation 限制生命週期，結束時呼叫 `unsubscribe`。
 
-`NotificationMessage` 包含 `topic`、`utc_time`、`source: HashMap<String, String>` 與 `data: HashMap<String, String>`。
+`NotificationMessage` 包含 `topic`、`utc_time`、`property_operation: String`（`Message/@PropertyOperation`，裝置省略時為空字串）、`source: HashMap<String, String>` 與 `data: HashMap<String, String>`。
 
 ---
 
@@ -759,8 +762,7 @@ report 回傳。
 相容性：`search_recordings` 維持原簽章及原始 Find/poll 錯誤，仍丟棄清理結果；
 未完成搜尋現在回傳 `OnvifError::RecordingSearchIncomplete { reason }`。
 下游 exhaustive match 必須新增分支，需要部分結果時改用 report API。
-這是 exhaustive consumer 的 source-breaking 變更，候選實作需經下一個 minor
-版本檢視，不適合 0.17.x patch；本批沒有調整版本或發佈。CLI structured envelope
+這是 exhaustive consumer 的 source-breaking 變更，已於 0.18.0 發佈。CLI structured envelope
 schema v3 不變；maintenance 以 SEARCH_INCOMPLETE 分類，不重試或偽造 SOAP fault。
 
 ---
@@ -1161,7 +1163,7 @@ cargo run --example metamorph_adapter --features metamorph
 |---|---|
 | `src/client/` | Device、Media1/2、PTZ、Imaging、Events、Recording client method |
 | `src/session.rs` | 快取 service URL 的 `OnvifSession` |
-| `src/recording/` | 有界 search owner、options、取消與 outcome report |
+| `src/recording/` | 有界 recording 流程：search、timeline、export、download 與 replay |
 | `src/discovery.rs` | WS-Discovery UDP multicast probe |
 | `src/transport.rs` | `Transport` trait 與 `HttpTransport` |
 | `src/soap/` | SOAP envelope、security、XML parser 與 error |
@@ -1175,7 +1177,7 @@ cargo run --example metamorph_adapter --features metamorph
 
 ## 已實作的 ONVIF 操作
 
-請參閱 [OPERATIONS_zh.md](OPERATIONS_zh.md)，其中依九項 service 與 WS-Discovery 列出完整涵蓋範圍。本文件前述各節則提供方法簽章、語意與使用範例。
+請參閱 [OPERATIONS_zh.md](OPERATIONS_zh.md)，其中依十一項 service 與 WS-Discovery 列出完整涵蓋範圍。本文件前述各節則提供方法簽章、語意與使用範例。
 
 ---
 

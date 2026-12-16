@@ -60,8 +60,8 @@ those services have no existing handlers. A route count is not a bug count.
 | F11 | Evidence needed: [Fleet](mock-fleet-basic-plan.md); broader discovery features are deferred | Record authorized OS/interface/VMS four-device identity, endpoint, isolation, shutdown/restart checks. Full scopes/Hello/Bye/Resolve, mixed personas and sustained load require separate implementation/acceptance. |
 | F12 | Evidence needed: navigation plan | Record native terminal and human IME composition/cancellation/restoration; Windows resize evidence exists. CI and key injection do not replace the missing platform/input-method checks. |
 | F13 | Maintenance: [review record](../dependency-pitfalls.md#post-017--reviewed-maintenance-batch-2026-09-22) | Reviewed dependency updates and the rustls advisory fix are integrated and verified. Windows keyring 3.6.3 ↔ 4.2.0 native compatibility probe is DONE; other OS and locked/denied/unavailable/recovery cases remain. Production stays on 3.6.3; publication is separate. Group reuse/no-duplicate verification is DONE. |
-| F14 | Decision/implementation: [Metamorph](metamorph.md), [closed clone note](../done/metamorph-clone-in-oxdm.md) records G3 | G1/G3 are DONE and G2 is SUPERSEDED. G3 summary and next-version P6 bounded six-Action reference comparison/tests are delivered locally (unreleased). Remaining work is M4 persona/control transitions and broader M7 projections/integration/reference acceptance. |
-| F15 | Implementation/evidence: [CLI hardening](oxvif-cli-release-hardening-plan.md) | Typed retry, health details and six-outcome matrix are delivered, plus next-version bounded HTTP/XML, Session/clock metadata, shared backoff and -vv detail. Authenticated-mock skew, durability, native-terminal acceptance and descriptor reachability/executable examples remain. P5 corpus infrastructure is local; R5 multi-vendor/soak/signing/support and recovery remain open. |
+| F14 | Decision/implementation: [Metamorph](metamorph.md), [closed clone note](../done/metamorph-clone-in-oxdm.md) records G3 | G1/G3 are DONE and G2 is SUPERSEDED. G3 summary and next-version P6 bounded six-Action reference comparison/tests are released in 0.18.0 (`24bf983`, `3d0d5d5`); I10 widened the projections in `3ce1335`. Remaining work is M4 persona/control transitions and broader M7 projections/integration/reference acceptance. |
+| F15 | Implementation/evidence: [CLI hardening](oxvif-cli-release-hardening-plan.md) | Typed retry, health details and six-outcome matrix are delivered, plus next-version bounded HTTP/XML, Session/clock metadata, shared backoff and -vv detail. Authenticated-mock skew, durability, native-terminal acceptance and descriptor reachability/executable examples remain. P5 corpus infrastructure is released in 0.18.0 (`5c9a5e9`); R5 multi-vendor/soak/signing/support and recovery remain open. |
 
 The Mock main plan owns policy; the execution checklist owns W statuses; operation
 ledger/source audit are maintained references; profile/pipeline/schema preflights
@@ -112,7 +112,8 @@ Near-complete items closed on 2026-09-22:
 
 - **F14/G3:** offline clone summary and its standing tests are complete;
   [the integration note](../done/metamorph-clone-in-oxdm.md) is archived in `24bf983`.
-  M4/M7 remain open; the new API has not been released.
+  The G3 summary API shipped in 0.18.0. M4 remains open; the M7 bounded
+  comparison also shipped in 0.18.0 (`3d0d5d5`).
 - **F15/R4 §9.2:** the [six-outcome envelope matrix](oxvif-cli-release-hardening-plan.md#envelope-acceptance-closed-2026-09-22)
   verifies 12 real CLI invocations across JSON/JSONL with schema rejection controls.
   Descriptor exhaustiveness, runtime work and commercial acceptance remain open.

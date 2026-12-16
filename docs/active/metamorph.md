@@ -27,7 +27,9 @@ complete, but targeted slices have since landed (see
 the **bound-port replay "container"** (`MockServerBuilder::replay`, an M4 subset
 without the control plane) and the **structural quirk diff**
 (`FixtureStore::diff_against_synthetic`, the first half of M7), followed by the
-bounded six-Action reference comparison in [next-version P6](next-version-plan.md#p6-offline-reference-comparison).
+bounded six-Action reference comparison in [next-version P6](next-version-plan.md#p6-offline-reference-comparison),
+which I10 (`3ce1335`, released in 0.18.0) extended to reviewed projections for 16
+Actions plus event windows.
 The pre-work decisions in
 [§1](#1-locked-decisions) are settled; the milestone-scoped open questions in
 [§9](#9-still-open--decide-at-the-milestone-not-now) are deliberately deferred to
@@ -370,7 +372,10 @@ Each ends with: existing tests green + new tests added + CHANGELOG/feature docs 
 - **M7 (stretch) — quirk diff**. Masker-driven structural diff (baseline vs clone),
   surfaced in oxdm; serde support in [§5.5](#55-serde-on-public-types) is delivered.
   A bounded six-Action offline reference contract is delivered by next-version P6;
-  broader projections, oxdm integration and external-device evidence remain open.
+  I10 (`3ce1335`, released in 0.18.0) extended the reviewed projections to 16
+  Actions and added event windows ([projection.rs](../../src/metamorph/projection.rs),
+  [event_window.rs](../../src/metamorph/event_window.rs)). oxdm integration and
+  real-reference evidence remain open.
   *Partial:* the **structural** half is done —
   `FixtureStore::diff_against_synthetic` diffs each clone response's element-path
   set against the synthetic baseline and returns a serde-serialisable
@@ -387,7 +392,7 @@ Each ends with: existing tests green + new tests added + CHANGELOG/feature docs 
     Implemented via a single-response
     transport driving the client read methods, so no parser logic is duplicated;
     the `metamorph` feature now enables `serde` for the JSON.
-  - *2026-11-10 — bounded reference comparison (unreleased):* `compare_corpora`
+  - *2026-11-10 — bounded reference comparison (released in 0.18.0, `3d0d5d5`):* `compare_corpora`
     pairs exact full Actions plus proven bounded request identities, preserves
     duplicates as Ambiguous and compares six declared namespace-guarded projections.
     Tokens/firmware/destinations remain significant; explicit nonidentity masks and

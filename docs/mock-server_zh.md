@@ -7,8 +7,8 @@
 本文件所述行為均可對照具名的原始碼 symbol 驗證。若某項行為是刻意簡化，而非真實度聲明，文件會明確指出。未記錄的遺漏視為錯誤；已記錄的限制則屬設計決策。
 
 - **適用對象**：oxvif 測試、下游 Rust crate，或連線至實體連接埠的非 Rust ONVIF client，例如 Frigate、ODM、gSOAP 或 C++ conformance suite。
-- **版本**：0.17.0；選定契約與 0.16.0 不同。
-  詳見[版本變更](https://github.com/smiti1642/oxvif/blob/v0.17.0/docs/releases/0.17.0-changelog_zh.md)。
+- **版本**：0.18.0；選定契約與 0.17.x 不同。
+  詳見[版本變更](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)。
 - **Feature flag**：程序內 transport 使用 `mock`，HTTP server 使用 `mock-server`。本 crate 不啟用任何 default feature；若未選用其中一項，以下 API 不會編譯。
 
 ## 快速導覽
@@ -87,7 +87,7 @@ HTTP server 仍會啟動，但不可被探索。這些獨立 server 不共用 li
 ### 1.4 本機端點與探索限制
 
 `MockServer` 預設繫結 `127.0.0.1`，僅設定 `.port(...)` 或 `.discoverable(...)`
-不會改變位址。開發中原始碼新增明確的 `.bind_ip(...)` 與 `.advertise_ip(...)`
+不會改變位址。自 0.17.0 起，正式版本提供明確的 `.bind_ip(...)` 與 `.advertise_ip(...)`
 設定；LAN 存取須刻意啟用，其他電腦收到 loopback URL 不代表可以存取該端點。
 
 - `mock_server` 範例**未啟用 WS-Discovery**。請在同一台電腦，使用輸出的裝置 URL
@@ -118,15 +118,15 @@ HTTP server 仍會啟動，但不可被探索。這些獨立 server 不共用 li
 Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/ver10/device/wsdl/GetHostname"
 ```
 
-`helpers::extract_action` 負責擷取 action，因此：
+`http_binding::action`（`src/mock/http_binding.rs`）負責擷取 action，因此：
 
 - 將 Media action 傳至 `/onvif/device` 仍會成功。
-- 缺少或格式錯誤的 `action` 會產生 `Not implemented` fault，而非 404 或 path 提示。
+- 缺少 `action` 參數時，router 收到空白 action，並產生 `Not implemented` fault（`s:Receiver`，HTTP 500），而非 404 或 path 提示。若提供的 `action` 不是絕對 URI，則於分派前以 HTTP 400 及固定純文字內容拒絕（見 §9.1）。
 - mock 公告的 service URL 僅用於模擬真實裝置，讓遵循 `GetCapabilities` 的 client 正常運作。
 
 ### 2.2 公告的 service URL
 
-`GetCapabilities` 與 `GetServices` 會回傳以下相對於 server base URL 的位址（`src/mock/services/device.rs`）：
+`GetCapabilities` 與 `GetServices` 會回傳以下相對於 server base URL 的位址（`src/mock/services/device.rs`）。Events 僅由 `GetCapabilities` 公告（`GetServices` 未列出 Events），Media2 則僅由 `GetServices` 公告：
 
 | Service | XAddr |
 |---|---|
@@ -665,13 +665,14 @@ Media2 member 順序為 `VideoSource, AudioSource, VideoEncoder, AudioEncoder, A
 
 ### 8.4 Per-channel 回應與可選 element
 
-`VEC_1`（`VS_1`）的 H264 options 最高支援 2592×1520，`VEC_3`（`VS_2`）最高為 1280×720。Response 另含 nested `Extension`：
+`VEC_1`（`VS_1`）的 H264 options 最高支援 2592×1520，`VEC_3`（`VS_2`）最高為 1280×720。Response 另含 nested `Extension`；mock 的 Media1 response 僅有以下兩層（`src/mock/services/video_encoder.rs`）：
 
 ```text
-Options/H264                          no BitrateRange
-Options/Extension/H264                adds BitrateRange
-Options/Extension/Extension/H265      the only place H265 lives
+Options/JPEG, Options/H264                       no BitrateRange; drops the first of several resolutions
+Options/Extension/JPEG, Options/Extension/H264   full resolution list, adds BitrateRange
 ```
+
+在 ONVIF Media1 中，H265 僅存在於更深一層的 `Options/Extension/Extension/H265`；mock 不輸出該層，也不輸出 H265。
 
 Parser 應優先使用最深層節點，並逐層向外 fallback。不存在的可選值會省略 element，而不輸出空 element。
 
@@ -765,7 +766,7 @@ NoSuchRecording-DELREC-5701: Rec_999
 | `ter:NoProfile` | profile token 不存在 | `NoSuchProfile-ABSMOVE-5606` |
 | `ter:ProfileExists` | 建立時 profile token 重複 | |
 | `ter:DeletionOfFixedProfile` | 嘗試刪除 `fixed="true"` profile | |
-| `ter:NoConfig` | configuration token 不存在 | `NoSuchMetadataConfig-SETMETA-5811` |
+| `ter:NoConfig` | configuration token 不存在 | `NoPTZConfig-…-5619`；不存在的 audio／metadata configuration 回傳 `s:Sender`，subcode 為 `ter:InvalidArgVal` → `ter:NoConfig`，reason 為 `Configuration not found: {token}` |
 | `ter:ConfigurationConflict` | Media2 `AddConfiguration` type 未建模 | `UnmodelledConfigType-CFG2-5542` |
 | `ter:InvalidArgs` | Media operation argument 無效 | |
 | `ter:InvalidArgVal` | 值不在可接受範圍 | `NoSuchStorage-STOR-5802`、`BadJobMode-SETJOBMODE-5705` |
@@ -810,7 +811,7 @@ server.clear_faults();
 |---|---|---|
 | `/admin/inject_fault` | POST | 必要 `action`；`code` 預設 `s:Receiver`；`reason` 預設 `Injected fault` |
 | `/admin/clear_faults` | POST | 無 |
-| `/mock/snapshot.jpg` | GET | 產生 JPEG |
+| `/mock/snapshot.jpg` | GET | 產生 BMP（`Content-Type: image/bmp`），雖然 path 為 `.jpg` |
 | `/mock/digital-input/{token}/pulse` | POST | 觸發 event 後還原 |
 | `/mock/digital-input/{token}/set` | POST | 固定目前狀態 |
 
@@ -887,7 +888,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 | End-to-end flow | `tests/mock_workflow.rs` |
 | XML namespace、name、cardinality 與 sequence order 符合 ONVIF schema | `tests/mock_schema_shape.rs`；限制如下 |
 
-`tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 198 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／OSD-CRUD request／response instance。此有限 corpus 不涵蓋所有操作或認證；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
+`tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
 目前 49 組 round-trip 全數為 working，無 static 或 known-broken；35 組 token row 中 30 組可區分、5 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
@@ -916,7 +917,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
   成功讀取會推進 cursor 並續租，完成後在期限內可 EndSearch。錄影事件、metadata
   搜尋及實際錄影另有驗收範圍。搜尋 runtime 不觸發 DeviceState 持久化 hook。
 - Source crop 僅支援零原點；非零 `Bounds/@x`／`@y` 現在回 Fault，正值尺寸可 clamp 至所選 sensor 範圍，詳見 §6.2.1。
-- Media1 audio encoder request 缺少 required `Multicast` 或 `SessionTimeout` 時會回傳 `ter:ConfigModify` / `IncompleteAudioEncoder-SETAEC-5715`。
+- Media1 audio encoder request 缺少 required `Multicast` 或 `SessionTimeout` 時會回傳通用 request fault（`s:Sender` / `ter:InvalidArgs`，reason 為 `Invalid Args`）。
 - Media2 `SetAudioEncoderConfiguration` 無法表示 `SessionTimeout`，所以會保留原值；省略可選 `Multicast` 時保留共用設定，提供完整 block 時才更新。
 - `SetConfiguration` 忽略 `ForcePersistence`，一律持久儲存；`UseCount` 不由 caller 修改。
 - 新建 recording 不建立虛構 time bound，因此省略 `Earliest` / `Latest`；刪除 recording 會同時刪除其 job。

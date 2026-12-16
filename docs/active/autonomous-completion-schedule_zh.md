@@ -32,15 +32,15 @@
 | ID | 既有負責計劃 | 狀態 | 工作與完成邊界 |
 | --- | --- | --- | --- |
 | Q01 | F04／W15 | PARTIAL：EP2 已交付 | Events 訂閱 endpoint 身分、filter／queue 隔離、有界容量、renew／expiry／unsubscribe；保留 RequestCtx 建構契約；可控時鐘／生命週期測試與獨立 wire 驗證 |
-| Q02 | F05／W07–W09 | PARTIAL: AF1 delivered; HB1 local candidate | Auth freshness、有界原子 nonce 防重用／到期；HTTP binding／status／header；structured 與刻意 raw fault injection、roles、拒絕不改狀態 |
+| Q02 | F05／W07–W09 | PARTIAL：AF1 已交付；HB1 已隨 0.18.0 發布（`b0be9ec`） | Auth freshness、有界原子 nonce 防重用／到期；HTTP binding／status／header；structured 與刻意 raw fault injection、roles、拒絕不改狀態 |
 | Q03 | F01／W10 | TODO | Media URI／source mode／binding 契約、OS1 以外 OSD extension；明確建模／拒絕欄位與雙 view 一致性 |
 | Q04 | F02／W11–W12 | TODO | PTZ space／configuration／preset／home／tour，以及每來源 Imaging／focus 模擬效果、範圍與錯誤 |
-| Q05 | F03／W13–W14 | TODO | Device／DeviceIO user／network／scope／storage／relay，以及 Recording／Search／Replay 生命週期、終止與連鎖處理；僅 synthetic 效果 |
+| Q05 | F03／W13–W14 | PARTIAL：W14 Search snapshot／cursor／expiry 歸屬已隨 0.18.0 發布（`943e8f3`） | Device／DeviceIO user／network／scope／storage／relay，以及 Recording／Search／Replay 生命週期、終止與連鎖處理；僅 synthetic 效果 |
 | Q06 | F06／W16–W19 | TODO，隨 Q01–Q05 | 其餘 capability／effect／read 相依、原子性、instance 隔離、commit 後 replay 失效；standalone replay／key 設計另評估 |
 | Q07 | F07／W20–W23 | TODO，隨服務批次 | 其餘 QName／wildcard／negative、外部 corpus、有界 fuzz／property；保留獨立驗證與覆蓋限制 |
-| Q08 | F15／CLI 強化 | TODO | Observability、clock-skew、registry durability、命令 descriptor reachability 與可執行 example；復原測試與 Agent 契約保持 |
+| Q08 | F15／CLI 強化 | PARTIAL：observability 已隨 0.18.0 發布（Session report 與安全 trace `bfe82a4`、CLI `-vv` metadata `08ea4b4`） | Observability、clock-skew、registry durability、命令 descriptor reachability 與可執行 example；復原測試與 Agent 契約保持 |
 | Q09 | F11／Mock Fleet | TODO | 其餘 discovery 協定、有界 lifecycle／load；查核可用 native／LAN／VMS 證據，僅缺少的驗收列 blocked |
-| Q10 | F14／Metamorph M4／M7 | TODO | 依驗收清單的 local-owner transition／明確 reference 比較候選；驗證 identity、歧義、失敗保留及 teardown，記錄必要公開 API 決策 |
+| Q10 | F14／Metamorph M4／M7 | PARTIAL：明確 reference 比較已隨 0.18.0 發布（`3d0d5d5`、`3ce1335`）；M4 transition 仍待完成 | 依驗收清單的 local-owner transition／明確 reference 比較候選；驗證 identity、歧義、失敗保留及 teardown，記錄必要公開 API 決策 |
 | Q11 | F08／CLI 路線 | TODO | 評估並在既有產品／平台條件容許下交付有限批次匯出、受控寫入 preview／apply、RTSP／playback；不對實體攝影機執行寫入 |
 | Q12 | F08／F12／導覽 | TODO | Native terminal／IME、取消／resize／復原；獨立 crate 拆分先核對實際第二個 consumer |
 | Q13 | F09／散布 | TODO | 補本地 packaging／復原／簽章／安裝生命週期自動化；核對正式渠道資料與可用平台；外部收錄需 ownership／簽章證據 |

@@ -32,8 +32,8 @@ with the top-level [`README.md`](../README.md), the
 | [`support.md`](support.md) | Versioned support boundaries for the Rust library and CLI beta, including OS, credential, schema, TLS, camera-evidence, and commercial-claim limits. |
 | [`support_zh.md`](support_zh.md) | **支援與相容性政策（繁體中文）** — the Traditional Chinese counterpart to the support policy. |
 | [`releases/`](releases/) | Version-specific release notes and verification evidence. Entries marked unreleased describe staging, not public availability. |
-| [0.18.0 draft](releases/0.18.0.md) · [繁體中文](releases/0.18.0_zh.md) | CLI, Rust and Mock upgrade notes for the next release. |
-| [0.17.1 security patch](releases/0.17.1.md) · [繁體中文](releases/0.17.1_zh.md) | Security-only release based on 0.17.0; later master features remain unreleased. |
+| [0.18.0 release notes](releases/0.18.0.md) · [繁體中文](releases/0.18.0_zh.md) | CLI, Rust and Mock upgrade notes for 0.18.0, released 2026-11-19. |
+| [0.17.1 security patch](releases/0.17.1.md) · [繁體中文](releases/0.17.1_zh.md) | Security-only release based on 0.17.0; later master features shipped in 0.18.0. |
 | [0.17 summary](releases/0.17.0.md) · [繁體中文](releases/0.17.0_zh.md) | 0.17 user-facing release notes and publication status. |
 | [0.17 full changelog](releases/0.17.0-changelog.md) · [繁體中文](releases/0.17.0-changelog_zh.md) | CLI, Library, Mock, migration, evidence and limitations. |
 
@@ -54,19 +54,20 @@ conventions, and attribution/licensing.
 Reviewed 2026-09-22 against the recorded 0.17 publication and individual batch
 evidence. The [post-0.17 backlog](active/post-0.17-backlog.md)
 ([繁體中文](active/post-0.17-backlog_zh.md)) owns follow-up scope;
-The [autonomous execution queue](active/autonomous-completion-schedule.md) ([繁體中文](active/autonomous-completion-schedule_zh.md)) tracks the current continuous work.
+The [autonomous execution queue](active/autonomous-completion-schedule.md) ([繁體中文](active/autonomous-completion-schedule_zh.md)) is a historical queue whose last entry is 2026-11-10; later work is tracked by the plans below.
 The [0.17 cut](done/release-0.17-cut.md) is now a historical release record.
 
 The 2026-10-08 [next-version plan](active/next-version-plan.md)
-([繁體中文](active/next-version-plan_zh.md)) maps a bounded candidate 0.18 cut
+([繁體中文](active/next-version-plan_zh.md)) maps the bounded 0.18 cut
 to current source: SOAP limits, initialization diagnostics, CLI execution,
 real-device regression evidence and offline reference comparison. It is an
 implementation/evidence supplement; the dated inventory below remains historical, and this
 request does not resume the autonomous queue.
 
-2026-11-10: P0–P6 local implementation and verification are complete. The same
-plan retains missing real-device/vendor/firmware evidence explicitly; no version
-bump, publication, push or whole-family closeout is implied.
+2026-11-10: P0–P6 local implementation and verification are complete. P0–P6
+shipped in 0.18.0 (P1 `e4c9bd3`, P2 `67923db`, P3 `bfe82a4`, P4 `08ea4b4`,
+P5 `5c9a5e9`, P6 `3d0d5d5`). P5 real-device/vendor/firmware evidence remains
+outstanding; no whole-family closeout is implied.
 
 The [ONVIF interoperability plan](active/onvif-interoperability-plan.md)
 ([繁體中文](active/onvif-interoperability-plan_zh.md)) maps the 2026-11-11 source
@@ -87,6 +88,7 @@ authorized.
 以及一份原始審查 JSON 移至 `done/`。原 16 組 active 文件已逐份核對，
 相依套件分組計畫補齊 GitHub 證據、clone 計畫補齊 G3 後結案；下表保留 14 組：
 未執行的實機、原生終端與 VMS 驗證不會因發布或歸檔而視為通過。
+其後新增的 active 計畫列於表末。
 
 | Doc | Status / scope |
 | --- | --- |
@@ -95,7 +97,7 @@ authorized.
 | [`oxvif-cli-release-hardening-plan.md`](active/oxvif-cli-release-hardening-plan.md) | Broader reliability, security, support and commercial-pilot requirements; diagnostic-beta publication does not close the whole programme. |
 | [`oxvif-cli-three-platform-distribution-plan.md`](active/oxvif-cli-three-platform-distribution-plan.md) | Native artifacts shipped. Durable project APT/tap operations, recovery/signing ownership and official-channel graduation remain separate work. |
 | [`cli-vim-navigation-plan.md`](active/cli-vim-navigation-plan.md) · [繁體中文](active/cli-vim-navigation-plan_zh.md) | M1–M5 shipped in 0.17. M6 standalone navigation crate remains deferred; native terminal/IME evidence limits are retained. |
-| [`metamorph.md`](active/metamorph.md) | M0–M3 and M5–M6 delivered; full M4 control plane/Persona A and M7 reference-value comparison remain incomplete. Structural diff and own-parser verification already exist. |
+| [`metamorph.md`](active/metamorph.md) | M0–M3 and M5–M6 delivered; full M4 control plane/Persona A remains incomplete. Structural diff and own-parser verification already exist, and the M7 bounded reference-value comparison shipped in 0.18.0 (`compare_corpora`, `3d0d5d5`; widened by I10 in `3ce1335`); M7 oxdm integration and real-reference evidence remain. |
 | [`mock-fleet-basic-plan.md`](active/mock-fleet-basic-plan.md) · [繁體中文](active/mock-fleet-basic-plan_zh.md) | Basic runner shipped in 0.17; actual LAN multicast/VMS and remaining native lifecycle acceptance are not established by loopback capacity smoke. |
 | [`mock-fidelity-hardening-plan.md`](active/mock-fidelity-hardening-plan.md) · [繁體中文](active/mock-fidelity-hardening-plan_zh.md) | Active parent programme. Selected shipped slices do not complete service semantics, security, capability consistency or conformance. |
 | [`mock-fidelity-execution-checklist.md`](active/mock-fidelity-execution-checklist.md) · [繁體中文](active/mock-fidelity-execution-checklist_zh.md) | Current W00–W26 work packages, operation cards, dependencies and remaining acceptance; retains PARTIAL/TODO dispositions. |
@@ -104,6 +106,10 @@ authorized.
 | [`mock-fidelity-profile-preflight.md`](active/mock-fidelity-profile-preflight.md) · [繁體中文](active/mock-fidelity-profile-preflight_zh.md) | Profile/binding readiness and remaining broad handler-migration controls; shipped profile slices do not close the entire preflight. |
 | [`mock-fidelity-pipeline-preflight.md`](active/mock-fidelity-pipeline-preflight.md) · [繁體中文](active/mock-fidelity-pipeline-preflight_zh.md) | Unfinished request-chain/replay dependency work; historical K27 reproductions are retained with the later repair disposition. |
 | [`mock-fidelity-schema-preflight.md`](active/mock-fidelity-schema-preflight.md) · [繁體中文](active/mock-fidelity-schema-preflight_zh.md) | Remaining W20/W21 schema-verification scope and corpus expansion; selected passing instances are not whole-programme acceptance. |
+| [`mock-fidelity-http-binding.md`](active/mock-fidelity-http-binding.md) · [繁體中文](active/mock-fidelity-http-binding_zh.md) | HB1 bounded HTTP binding for Q02/W07: Content-Type, Action URI and SOAP Fault status checks shipped in 0.18.0 (`b0be9ec`). Broader endpoint/WS-Addressing policy, roles and structured/raw injection remain open. |
+| [`remaining-plan-acceptance.md`](active/remaining-plan-acceptance.md) · [繁體中文](active/remaining-plan-acceptance_zh.md) | ACTIVE supporting register: next acceptance boundary per F family, decision inputs and native-evidence commands. Scheduling and authoritative status stay in the backlog. |
+| [`cli-shareable-diagnostics-plan_zh.md`](active/cli-shareable-diagnostics-plan_zh.md) (Traditional Chinese only) | Shareable `diagnose --share` / `config validate --share` reports shipped in 0.18.0 (`c7590b6`). Linux/macOS binary-redirection checks and multi-vendor acceptance remain. |
+| [`recording-replay-seek-plan_zh.md`](active/recording-replay-seek-plan_zh.md) (Traditional Chinese only) | Absolute-time Replay and same-session seek: R1–R3 shipped in 0.18.0 (`0b7ae54`). R4 real-device acceptance awaits a camera or NVR with a playable H.264 recording. |
 
 ## `done/` — completed plans
 
@@ -118,7 +124,7 @@ input paths and hashes; it is historical evidence, not a current file inventory.
 | --- | --- |
 | [`audit-2026-05.md`](done/audit-2026-05.md) | 0.9.8: implemented-operation audit findings resolved. |
 | [`metamorph-container-and-quirk-diff.md`](done/metamorph-container-and-quirk-diff.md) | 0.13: network clone container and structural quirk diff; broader Metamorph remains active. |
-| [`metamorph-clone-in-oxdm.md`](done/metamorph-clone-in-oxdm.md) | Oxvif G1/G3 delivered, G2 superseded; G3 summary is unreleased. Broader M4/M7 and downstream UI remain separate. |
+| [`metamorph-clone-in-oxdm.md`](done/metamorph-clone-in-oxdm.md) | Oxvif G1/G3 delivered, G2 superseded; G3 summary (`FixtureStore::summary`, `24bf983`) shipped in 0.18.0. Broader M4/M7 and downstream UI remain separate. |
 | [`refactor-2026-07.md`](done/refactor-2026-07.md) | 0.14: staged bug fixes and all 64 scoped coverage repairs completed. |
 | [`stage4-ledger.md`](done/stage4-ledger.md) | Historical baseline supporting the completed 0.14 Stage 4 work; not a current coverage report. |
 | [`mock-audit-2026-07.md`](done/mock-audit-2026-07.md) | 0.15: all four original audit tiers closed; later fidelity work has its own active programme. |
@@ -145,7 +151,7 @@ input paths and hashes; it is historical evidence, not a current file inventory.
 | [`mock-fidelity-osd-crud.md`](done/mock-fidelity-osd-crud.md) · [繁體中文](done/mock-fidelity-osd-crud_zh.md) | OS1 completed 2026-09-23: bounded atomic OSD CRUD, client XML repair and independent wire validation; broader W10 remains active. |
 | [`mock-fidelity-auth-freshness.md`](done/mock-fidelity-auth-freshness.md) · [繁體中文](done/mock-fidelity-auth-freshness_zh.md) | AF1 completed: bounded freshness and nonce replay protection; broader W08/HTTP/authorization remains active. |
 | [`mock-fidelity-event-lifecycle.md`](done/mock-fidelity-event-lifecycle.md) · [繁體中文](done/mock-fidelity-event-lifecycle_zh.md) | EP2 completed 2026-09-23: bounded independent subscription lifecycle and external wire validation; broader W15 remains active. |
-| [`dependency-maintenance-plan.md`](done/dependency-maintenance-plan.md) · [繁體中文](done/dependency-maintenance-plan_zh.md) | Integration and subsequent grouped-update behavior verified on 2026-09-22. F13's six updates and rustls advisory fix are integrated locally; keyring migration remains separate. Current review evidence lives in [dependency pitfalls](dependency-pitfalls.md#post-017--reviewed-maintenance-batch-2026-09-22). |
+| [`dependency-maintenance-plan.md`](done/dependency-maintenance-plan.md) · [繁體中文](done/dependency-maintenance-plan_zh.md) | Integration and subsequent grouped-update behavior verified on 2026-09-22. F13's six updates and rustls advisory fix were released in 0.18.0 (`6450b4c`); keyring migration remains separate. Current review evidence lives in [dependency pitfalls](dependency-pitfalls.md#post-017--reviewed-maintenance-batch-2026-09-22). |
 | [`dependency-audit-2026-10-23.md`](done/dependency-audit-2026-10-23.md) | Remaining zbus-family warnings: selected CLI credential backends, inactive optional paths, reproducible checks and reassessment conditions. |
 | [`release-0.17-review.md`](done/release-0.17-review.md) · [繁體中文](done/release-0.17-review_zh.md) | Frozen candidate review and later repair evidence; companion JSON ledger is preserved byte-for-byte. |
 | [`release-0.17-approval.md`](done/release-0.17-approval.md) · [繁體中文](done/release-0.17-approval_zh.md) | Historical approval packet; publication stop satisfied and 0.17 released. |

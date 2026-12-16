@@ -2,7 +2,7 @@
 
 [English](cli-maintenance.md) | [繁體中文](cli-maintenance_zh.md)
 
-本指南說明 oxvif-cli 0.17 的維運工作流程；安裝前請確認[發布狀態](releases/0.17.0_zh.md)。
+本指南說明 oxvif-cli 0.18 的維運工作流程；安裝前請確認[發布狀態](releases/0.18.0_zh.md)。
 所有操作均不修改攝影機設定。
 
 | 章節 | 用途 |
@@ -263,8 +263,11 @@ oxvif diagnose --target 192.168.1.100 --profile Profile_1 --output json --non-in
 oxvif diagnose --group taipei-f1 --profile Profile_1 --jobs 8 --output jsonl --non-interactive
 ```
 
-已實作階段包括 session 建立、設備資訊、Media1 profiles、串流 URI、快照 URI 及
-實際圖片下載（不保存）。Session 建立包含網路／TLS 與 ONVIF 交握，不分別量測
+已實作階段包括 session 建立、設備資訊、media profiles（`media_profiles`：預設讀取
+Media1，或讀取 `--media-service` 選擇的服務，可為 Media2）、串流 URI、快照 URI 及
+實際圖片下載（不保存）。`--rtsp-probe` 對已取得的串流 URI 執行時，會加入下述
+`rtsp_*` 階段；否則以單一 `rtsp_transport` 階段回報 `not_tested`。`video_decode`
+階段一律回報 `not_tested`。Session 建立包含網路／TLS 與 ONVIF 交握，不分別量測
 DNS、TCP 與 TLS。各階段提供穩定名稱、狀態、毫秒耗時、錯誤分類與後續建議。
 不輸出原始 SOAP fault、下載 URL 或本文。
 
@@ -299,7 +302,8 @@ oxvif config diff front-door --against baseline.json --output json --non-interac
 
 兩個指令也接受 `--target` 或 `--device`，在網路操作前拒絕 Group／View 選擇器。
 既有 `config path`／`config validate` 仍處理本機 CLI 狀態；export／diff 則讀取
-攝影機的主機名稱、NTP、DNS、網路介面、協定、閘道、Media1 profiles 與影像編碼設定。
+攝影機的主機名稱、NTP、DNS、網路介面、協定、閘道、media profiles 與影像編碼設定。
+Profiles 與編碼設定預設取自 Media1，或取自 `--media-service` 選擇的服務，可為 Media2。
 
 獨立基準檔包含 `inventory_version: 1`、設備 `identity` 與具名 `sections`（狀態、
 耗時、建議及選用資料），不是 stdout envelope 或 discovery snapshot。檔案上限
@@ -392,5 +396,5 @@ PTZ 與 health 執行行為不變。由於 `snapshot` 現在可以選擇保存�
    操作、視窗縮放、一般 Unicode／IME 輸入、取消憑證輸入及選單位置保留，並確認
    Esc、`q` 與 Ctrl+C 後終端狀態正確恢復。
 
-本機 mock 測試不代表實機互通性或三平台驗收。現有證據與待驗項目請參閱
-[實作計畫](https://github.com/smiti1642/oxvif/blob/v0.17.0/docs/active/cli-maintenance-workflows-plan_zh.md)。
+本機 mock 測試不代表實機互通性或三平台驗收。0.17 交付證據請參閱
+[已歸檔的實作紀錄](done/cli-maintenance-workflows-plan_zh.md)；該紀錄並非目前發布狀態。

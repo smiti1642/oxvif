@@ -20,7 +20,7 @@
 
 | 家族 | 本地工作／下一個驗收邊界 |
 | --- | --- |
-| F01／F02／F03 | [RS1](../done/mock-fidelity-read-selectors_zh.md) 修正四個 Media／PTZ／Recording selector 及共用輸出。OS1 已建模 OSD CRUD 完成；URI／source mode、運動／Imaging、Device／DeviceIO、錄影／搜尋生命週期仍是可繼續實作的工作，不是都受硬體阻擋；下一批仍先做 W01 操作卡。 |
+| F01／F02／F03 | [RS1](../done/mock-fidelity-read-selectors_zh.md) 修正四個 Media／PTZ／Recording selector 及共用輸出。OS1 已建模 OSD CRUD 完成；W14 搜尋生命週期已隨 0.18.0 發布（`943e8f3`）；URI／source mode、運動／Imaging、Device／DeviceIO、錄影生命週期仍是可繼續實作的工作，不是都受硬體阻擋；下一批仍先做 W01 操作卡。 |
 | F04／F06 | [EP2](../done/mock-fidelity-event-lifecycle_zh.md) 以 private endpoint adapter 完成有限訂閱生命週期，保留公開 RequestCtx 建構。Push、property 同步、完整 topic grammar、規範 WSNT Fault detail 仍待實作；其餘 capability／replay 驗收保持開放。 |
 | F05 | AF1 freshness／replay protection 已交付；HTTP binding、roles、structured／raw injection 仍需各自驗收。 |
 | F07 | RS1／EP1 擴充選定操作 capture 與獨立驗證，保留 payload anchor；較廣 wildcard／QName／negative／fuzz 仍未完成，獨立資源留在 checkout 外。 |
@@ -30,8 +30,8 @@
 | F11 | Windows `cb25276` 的 loopback 64／256 member、同數併發讀取通過，身分與回應全數確認、零失敗；startup／total 分別 360／932 ms、1547／2378 ms。這是一次 smoke，非效能上限、記憶體量測、LAN／VMS 或長時間 soak。 |
 | F12 | 重跑 Windows ConPTY discover／manage／resize；runner 改為等待完整重繪並給 fixture 初始化獨立時限。人工 IME 與原生 Linux／macOS 仍未完成。 |
 | F13 | Windows 的隔離原生探針通過 3.6.3 ↔ 4.2.0；正式仍用 3.6.3。其他 OS、鎖定／拒絕／不可用 store 與重連未完成。 |
-| F14 | 下方已準備 M4／M7 transition／comparison 契約，不宣稱已實作 persona 切換或 reference-value 等價。 |
-| F15 | Health 人類輸出 `--details` 完成。R2 observability／durability、descriptor reachability／example 及商用驗收仍待程式／設計／證據；原生工具支援驗收，不等於 R5 結案。 |
+| F14 | 下方 M7 comparison 契約已實作為 `compare_corpora`（`3d0d5d5`，已隨 0.18.0 發布）；M4 transition 契約仍為待審查提案。不宣稱已實作 persona 切換或完整 reference-value 等價。 |
+| F15 | Health 人類輸出 `--details` 完成。R2 observability 已隨 0.18.0 發布（`bfe82a4`、`08ea4b4`）；durability、descriptor reachability／example 及商用驗收仍待程式／設計／證據；原生工具支援驗收，不等於 R5 結案。 |
 
 ## 決策輸入
 

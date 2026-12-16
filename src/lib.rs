@@ -60,7 +60,7 @@
 //! | Profile | Description | Coverage | Notes |
 //! |---------|-------------|----------|-------|
 //! | **Profile S** | Video streaming | ~95% | All core operations implemented |
-//! | **Profile T** | Advanced streaming (H.265, focus, OSD, audio) | ~95% | HTTP Digest Auth, Media2 audio/metadata/analytics config, PTZ compat + preset tours, per-service capabilities; Analytics rules not yet implemented, and DeviceIO only for `get_digital_inputs` |
+//! | **Profile T** | Advanced streaming (H.265, focus, OSD, audio) | ~95% | HTTP Digest Auth, Media2 audio/metadata/analytics config, PTZ compat + preset tours, per-service capabilities; Analytics rule reads implemented but rule writes not yet, and DeviceIO only for `get_digital_inputs` |
 //! | **Profile G** | Recording & playback | ~85% | Read/search/replay + full recording/job write management; live-source job binding not yet implemented |
 //!
 //! ## Supported services
@@ -78,18 +78,22 @@
 //! - **Media1 / Media2** — profiles, RTSP/snapshot URIs, video + audio config, OSD,
 //!   metadata config, audio decoder/output config, video source modes,
 //!   unified AddConfiguration/RemoveConfiguration
+//! - **Analytics** — service capabilities, configured and supported rules and
+//!   analytics modules (reads only), through the `analytics` module
 //! - **PTZ** — absolute/relative/continuous move, presets, home position, status,
 //!   configurations, nodes, compatible configurations, preset tours,
 //!   per-profile auxiliary commands
 //! - **Imaging** — brightness/contrast/exposure settings, focus move/stop/status
 //! - **Events** — pull-point subscriptions, event polling, renew, unsubscribe,
 //!   continuous `event_stream`, synchronization point
-//! - **Recording** — list stored recordings; create/delete recordings, tracks, and recording jobs
-//! - **Search** — find recordings by scope, collect results, end search
+//! - **Recording** — list stored recordings; create/delete recordings, tracks, and recording jobs;
+//!   export recorded data to device storage (`recording_exports`)
+//! - **Search** — find recordings by scope, collect results, end search; recording
+//!   summary, information, media attributes and event search (`recording_timeline`)
 //! - **Replay** — get RTSP playback URI for a stored recording
 //! - **WS-Discovery** — UDP multicast probe to find cameras on the local network
 //!
-//! Nine of those services also answer their own `GetServiceCapabilities` — see
+//! Ten of those services also answer their own `GetServiceCapabilities` — see
 //! [Per-service capabilities](#per-service-capabilities). DeviceIO is not one
 //! of them: only `GetDigitalInputs` is implemented there. WS-Discovery is a UDP
 //! protocol, not a SOAP service, and has none.
@@ -97,12 +101,14 @@
 //! ## Per-service capabilities
 //!
 //! [`OnvifClient::get_capabilities`] answers *which services exist and at what
-//! URL*. Each service separately answers *what it can do*, and all nine are
+//! URL*. Each service separately answers *what it can do*, and all ten are
 //! implemented: [`DeviceServiceCapabilities`], [`MediaServiceCapabilities`],
 //! [`Media2ServiceCapabilities`], [`PtzServiceCapabilities`],
 //! [`ImagingServiceCapabilities`], [`EventsServiceCapabilities`],
-//! [`RecordingServiceCapabilities`], [`SearchServiceCapabilities`] and
-//! [`ReplayServiceCapabilities`].
+//! [`RecordingServiceCapabilities`], [`SearchServiceCapabilities`],
+//! [`ReplayServiceCapabilities`] and [`analytics::AnalyticsSupport`]. The last
+//! comes from [`analytics::AnalyticsService::capabilities`], not an
+//! `OnvifClient` method.
 //!
 //! ```no_run
 //! # use oxvif::{OnvifClient, OnvifError};
@@ -372,7 +378,7 @@
 //! transport failures separate from stored SOAP Faults. Raw captures remain
 //! private evidence; these local checks do not establish device conformance.
 //! `compare_corpora` adds a separate bounded offline reference comparison for
-//! six exact Actions. It pairs proven requests, retains ambiguity and compares
+//! 16 exact Actions. It pairs proven requests, retains ambiguity and compares
 //! declared namespace-checked projections with explicit masks/unexamined fields.
 //! Equal is selected-value evidence, not complete response or device conformance.
 //!

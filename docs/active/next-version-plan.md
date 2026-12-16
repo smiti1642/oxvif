@@ -2,10 +2,11 @@
 
 [English](next-version-plan.md) | [繁體中文](next-version-plan_zh.md)
 
-Status: LOCAL IMPLEMENTATION COMPLETE (2026-11-10); hardware acceptance WAITING
-FOR EVIDENCE. Code walkthrough: 2026-10-08, committed baseline
+Status: P0–P6 DONE, released in 0.18.0 (2026-11-19): P1 `e4c9bd3`, P2 `67923db`,
+P3 `bfe82a4`, P4 `08ea4b4`, P5 `5c9a5e9`, P6 `3d0d5d5`; P5 hardware acceptance
+WAITING FOR EVIDENCE. Code walkthrough: 2026-10-08, committed baseline
 `afe37316ac60aa8c4470f8608a6eab7fa1450692` (workspace version 0.17.0).
-Candidate release: 0.18. The user authorized implementation on 2026-10-08 after
+Release: 0.18.0. The user authorized implementation on 2026-10-08 after
 planning commit `2bad316`. On 2026-11-10 the user additionally authorized
 `cargo audit`, `cargo outdated` and pushing the seven completed commits while
 leaving HB1 uncommitted. Integration preserves their original hashes and the
@@ -83,13 +84,13 @@ compatibility fixtures. Source inspection is not a fresh execution result.
 | Package | Prerequisites | Deliverable | Status |
 | --- | --- | --- | --- |
 | P0 | None | Freeze implementation input and compatibility cases | DONE |
-| P1 | P0 | Configurable HTTP deadline and bounded SOAP bodies | DONE (local); cap validation awaits P5 |
-| P2 | P0; P1 for combined network checks | Complete bounded production XML parsing | DONE (local) |
-| P3 | P1/P2 | Report-bearing Session initialization and safe trace | DONE (local) |
-| P4 | P1/P3 | Shared delay policy and CLI diagnostic integration | DONE (local) |
-| P5 | P0; acceptance after P1–P4 | Param-aware regression harness and device evidence | DONE (local harness); hardware WAITING FOR EVIDENCE |
-| P6a | P2; P5 synthetic corpus | Offline pairing and explicit comparison outcomes | DONE (local) |
-| P6b | P6a | Selected typed projections and usable comparison example | DONE (local) |
+| P1 | P0 | Configurable HTTP deadline and bounded SOAP bodies | DONE (0.18.0); cap validation awaits P5 |
+| P2 | P0; P1 for combined network checks | Complete bounded production XML parsing | DONE (0.18.0) |
+| P3 | P1/P2 | Report-bearing Session initialization and safe trace | DONE (0.18.0) |
+| P4 | P1/P3 | Shared delay policy and CLI diagnostic integration | DONE (0.18.0) |
+| P5 | P0; acceptance after P1–P4 | Param-aware regression harness and device evidence | DONE (harness, 0.18.0); hardware WAITING FOR EVIDENCE |
+| P6a | P2; P5 synthetic corpus | Offline pairing and explicit comparison outcomes | DONE (0.18.0) |
+| P6b | P6a | Selected typed projections and usable comparison example | DONE (0.18.0) |
 
 P5's harness can start alongside P1/P2 without a camera. Missing hardware inputs
 do not block local tests or document completion; they block the corresponding

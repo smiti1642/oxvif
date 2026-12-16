@@ -191,7 +191,8 @@ oxvif discover enrich factory-scan --credential-profile factory-admin \
 oxvif discover remove factory-scan
 ```
 
-In an interactive terminal, `discover` opens a 12-row paged browser. Use
+In an interactive terminal, `discover` opens a paged browser whose page size
+follows the terminal height (12 rows initially). Use
 `j`/`k` or the arrow keys to move, `h`/`l` or Page Up/Page Down to change page,
 `/` to search, `c` to clear the search, `i` to inspect full scrollable details,
 and Enter or `a` to onboard the selected
@@ -270,10 +271,11 @@ Discovery retries a failed selected interface without repeating interfaces that
 already succeeded. `-v` and `-vv` write sanitized policy/timing diagnostics to
 stderr only, so JSON and JSONL stdout remain parseable.
 
-Authenticated sessions default to `--clock-sync auto`: the CLI reads device
-time and adjusts only its own WS-Security timestamp offset. `always` also does
-this for unauthenticated sessions; `never` disables it. No policy changes the
-camera clock.
+Authenticated sessions default to `--clock-sync auto`: when the session sends a
+WS-Security UsernameToken (`--soap-auth combined` or `ws-security`), the CLI
+reads device time and adjusts only its own WS-Security timestamp offset; with
+`--soap-auth digest` it does not. `always` also does this for unauthenticated
+and Digest-only sessions; `never` disables it. No policy changes the camera clock.
 
 HTTPS cameras using a private CA can add one or more PEM certificates or bundles
 with repeatable `--ca-certificate <FILE>`. The CLI merges those certificates

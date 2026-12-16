@@ -1,7 +1,9 @@
 # SOAP fixture archive
 
-Captured `(request, response)` pairs from real ONVIF cameras, used to drive
-parser regression tests without needing the camera in CI.
+This directory holds only this README; no test, CI step or library module reads
+it. It documents the layout for captured `(request, response)` pairs from real
+ONVIF cameras, which stay outside the checkout (see Privacy / hygiene), and how
+to replay them in parser regression tests without the camera.
 
 ## Layout
 
@@ -69,7 +71,7 @@ service-level parser tests.
 use oxvif::{FixtureTransport, OnvifClient};
 use std::sync::Arc;
 
-let fix = FixtureTransport::new("tests/fixtures/hikvision-ds-2cd2085");
+let fix = FixtureTransport::new("/private/oxvif-captures/<vendor>-<model>");
 let client = OnvifClient::new("http://replay")
     .with_transport(Arc::new(fix));
 let caps = client.get_capabilities().await.unwrap();

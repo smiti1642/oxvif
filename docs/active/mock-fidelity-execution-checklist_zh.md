@@ -159,7 +159,7 @@ W01 是下一批 handler 遷移前的必要設計工作，不是在修改測試�
 | W04／M1、M3／PARTIAL | W02 | `request.rs`：P-A private owning request、scalar／scoped attribute／subtree／repeated 存取已實作；typed field rules 與 QName-valued content 待完成 | 七個 P-A 控制已擾動並還原；C02–C04／C09 仍須涵蓋已遷移 handler、合法 extension 及欄位限制 |
 | W05／M2／PARTIAL | 映射須 W01；caller 須 W02 | 結構化 auth／空 chain／選定 DeleteProfile fault，另納入已審查的 generic synthetic-boundary fault；資源／DTD 名稱明確屬 mock 自訂策略 | Expanded fault QName、typed failure、消費端及 state 控制；其他一般服務分支與 structured Detail 待完成，不概括宣稱符合規格 |
 | W06／M2／PARTIAL | 預設切換前完成 W05 設計 | 已完成第一層 subcode 的 client／health 控制，以及認證 CLI JSON／table 子程序控制；公開錯誤欄位未改變 | 服務預設切換前仍須擴充 nested／flat／vendor、transport／session 與消費端覆蓋；維持診斷及 exit-code 意義 |
-| W07／M2、M3／PARTIAL | W03／W05 設計、W06 | 已實作完整 synthetic Action 路由及共用 body identity；A01 在 responder 前拒絕無效 HTTP UTF-8 | 全來源路由及 HTTP／in-process 邊界控制；A01 檢查 HTTP 400／policy Fault、state／hook 保留、armed fault 未消耗及合法 Unicode。HB1 的有界 content type／status／header 子批次已實作為未提交候選；更廣 endpoint 政策仍待完成 |
+| W07／M2、M3／PARTIAL | W03／W05 設計、W06 | 已實作完整 synthetic Action 路由及共用 body identity；A01 在 responder 前拒絕無效 HTTP UTF-8 | 全來源路由及 HTTP／in-process 邊界控制；A01 檢查 HTTP 400／policy Fault、state／hook 保留、armed fault 未消耗及合法 Unicode。HB1 的有界 content type／status／header 子批次已實作，並已提交及隨 0.18.0 發布（`b0be9ec`）；更廣 endpoint 政策仍待完成 |
 | W08／M3／PARTIAL | W02／W04／W05 | Scoped Header／UsernameToken 解析、明確 digest／encoding／role 政策、不反射輸入的固定錯誤及精確豁免；見[認證盤點](../done/mock-fidelity-auth-preflight_zh.md) | 兩種 transport 的身分、拒絕、state／hook 及即時 user table 控制；保留 auth 預設／順序與普通 CLI 分類。AF1 完成有限 freshness／nonce-reuse；角色授權與完整 WSSE／HTTP 安全仍未驗收 |
 | W09／M2／TODO | W05／W06 | `fault_injection.rs`、`responder.rs`、server admin endpoint、公開 injection builder | 分離 literal／structured 與刻意 raw 異常輸出；自訂 QName、single-shot 匹配、順序、併發、clear／reset 及相容測試 |
 | W10／M2–M4／PARTIAL | 批次 W01、W03–W06 | `services/media.rs`、`media2.rs`、共用狀態與 renderer；按下方批次施工 | 完成條件為每個 Media 列通過 C01–C12，兩種 view 狀態一致且不共用錯誤 wire shape。E1 不代表 DeleteProfile 列結案；PA1 已實作初始 binding／改名／All／容量／引用計數；VS1 已實作 scoped source 讀寫；VE1 已實作 scoped encoder candidate／options／capacity 與 committed replay；AM1 已實作選定 audio／metadata 契約，詳見批次紀錄 |
@@ -225,12 +225,12 @@ W02 發現新相依性時須擴充本表。
 | K03／選定 DeleteProfile 分支已修正 | 兩個服務對不存在／固定 profile 使用巢狀 Sender Fault；選定 corpus 的獨立驗證通過 | W05／W06；其餘操作映射仍待完成。Client 仍回報第一層而非最深層 subcode；全程式驗收尚未完成 |
 | K04／已記錄風險 | 舊 escaped 輸入經 escaping Fault helper 回顯可能重複轉義 | W05／W23；追蹤每個含插值的 reason，重現受影響路徑 |
 | K05／選定政策已實作 | Factory Reset 與 Events unsubscribe／sync 預設拒絕，僅能明確逐項 opt-in acknowledgment-only | [W16 證據](../done/mock-fidelity-ack-policy-preflight_zh.md)；不模擬 reset／lifecycle／event 效果，其他操作契約與 effectful stub 仍未完成 |
-| K06／路由與 UTF-8 子批次已修正、HTTP binding 未完成 | Synthetic Action 別名不再進入 handler；A01 在 responder 前以 400 拒絕無效 HTTP UTF-8；未提交的 HB1 候選將已知 Sender／其他標準 SOAP Fault 對應 400／500，保留文件記載的 raw／legacy／超限 fallback | W03／W07；共用 body 一致性與 generic boundary fault 已實作；完整 HTTP 擷取／status 政策及 replay 語意仍為獨立工作 |
+| K06／路由與 UTF-8 子批次已修正、HTTP binding 未完成 | Synthetic Action 別名不再進入 handler；A01 在 responder 前以 400 拒絕無效 HTTP UTF-8；HB1（`b0be9ec`，已隨 0.18.0 發布）將已知 Sender／其他標準 SOAP Fault 對應 400／500，保留文件記載的 raw／legacy／超限 fallback | W03／W07；共用 body 一致性與 generic boundary fault 已實作；完整 HTTP 擷取／status 政策及 replay 語意仍為獨立工作 |
 | K07／選定 scope／Fault probe 已修正 | 已涵蓋 scoped namespace resolution 與 Envelope／Fault anchor；QName 值、wildcard／未解析計數及更廣 corpus 仍未完成 | W20–W22；保留具失敗敏感性的獨立驗證及其明示限制 |
 | K08／選定 hook 缺陷已重現並修正 | Hook 原本持有 read lock，且可能觀察介入寫入而非原 mutation；現以 owned commit 快照在鎖外執行 | W18／W19 部分完成；管線開工核對有確定性 reentrant／snapshot 控制；queue、read snapshot、廣泛寫入及 replay 可見性仍待完成 |
 | K09／未驗證 | 必填欄位／範圍／extension／capability 宣告可能與契約不符 | W01／W10–W17；實作前完成批次工作卡 |
 | K10／未執行 | E1 沒有完整外部 schema、Linux／macOS 原生、多廠牌驗證 | W21／W24；實機證據分開記錄，未另授權只做唯讀 |
-| K11／候選已實作 | B16 保留 PR #16 client／session 貢獻署名並替換 mock | W26；最終候選證據待完成，未合併主分支 |
+| K11／已隨 0.17.0 發布 | B16 保留 PR #16 client／session 貢獻署名並替換 mock | W26 DONE（限定整合）；B16 已隨 0.17.0 發布（`f9448e5`）。原 PR 於移植後關閉，非原樣 merge |
 | K17／內建 DeleteProfile 路徑已修正 | 內建 in-process／HTTP clone 於拒絕刪除時保留錄製結果，commit 後才淘汰選定的跨服務 profile read | W19／W03／W18 部分完成；其他 mutation、單獨 responder 政策、完整相依圖及併發／callback 可見性仍待完成；見管線開工核對 |
 | K18／選定 create／binding 依賴已修正 | 已提交的 CreateProfile 與已建模 Media binding 淘汰三個 profile-read Action；拒絕寫入保留錄製結果 | W19／W10 部分完成；兩種 transport、無關服務及獨立 instance 已測試；完整讀取相依圖與其他 mutation 仍待完成 |
 | K27／碰撞儲存已修正 | 碰撞群組、load／save 及完整請求 replay 保留不同請求；key-only 歧義回傳 None；報告保留各列 | W19 仍為部分完成；見[儲存遷移](../replay-storage_zh.md)及[發布證據](../done/release-0.17-cut_zh.md#驗證紀錄)。無法恢復歷史遺失資料；完整 key／QName／protocol 重設計仍待完成 |

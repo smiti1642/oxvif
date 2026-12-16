@@ -16,6 +16,7 @@
 | [Group 與 View](#用-group-與-view-管理大量攝影機) | 靜態與動態 fleet 選擇。 |
 | [唯讀診斷](#唯讀診斷) | Device、Media、PTZ 與 health。 |
 | [維運工作流程](#維運工作流程) | 快照下載、分層診斷與設定比較。 |
+| [可分享的診斷報告](#可分享的診斷報告) | 診斷與設定驗證的單一 JSON 報告，省略帳密與位址。 |
 | [事件監看](#事件監看) | 單機限時監看、終端摘要與逐筆 JSONL。 |
 | [Fleet 診斷](#fleet-診斷) | 有界並行、排序與彙總結果。 |
 | [輸出與 exit code](#輸出格式與-exit-code) | JSON/JSONL contract 與程序狀態。 |
@@ -90,7 +91,7 @@ cargo install oxvif-cli --locked
 oxvif --version
 ```
 
-要在發布前試用 0.18.0 功能，可安裝目前的 workspace 版本：
+要試用 `master` 上尚未發布的變更，可安裝目前的 workspace 版本：
 
 ```sh
 cargo install --path crates/oxvif-cli --locked
@@ -260,7 +261,7 @@ oxvif discover list factory-scan --filter ip-cidr=192.168.1.0/24
 oxvif --timeout 3s discover refresh factory-scan
 ```
 
-在互動式終端中，`discover` 會開啟最多每頁 12 筆的裝置瀏覽器；終端高度不足時會自動減少。
+在互動式終端中，`discover` 會開啟分頁裝置瀏覽器；初始每頁 12 筆，之後每次重繪依終端高度調整，不設固定 12 筆上限。
 `j`／`k` 或上下方向鍵移動，`h`／`l` 或 Page Up／Page Down 翻頁，`gg`／`G` 跳到第一／最後
 一筆，`/` 進入即時搜尋，`c` 清除搜尋，`i` 開啟選取裝置的可捲動詳細資訊頁，Enter 或 `a`
 對選取且尚未註冊的裝置執行安全
@@ -334,8 +335,8 @@ oxvif discover enrich factory-scan --credential-profile factory-admin --filter i
 
 Discovery filter 支援 `registration`、`endpoint`、`uuid`、`type`、`scope`、`xaddr`、
 `ip-cidr`，以及 scopes 公開或 enrich 後的 identity 欄位。Filter 格式是
-`field[:operator]=value`；operator 包含 `eq`、`neq`、
-`contains`、`prefix` 與 `in`。
+`field=value`；discovery filter（包含 `device import --filter`）不接受 operator，
+重複指定時須全部符合。Operator 僅適用於 View filter。
 
 ## 從 snapshot 批次匯入
 
@@ -389,7 +390,10 @@ oxvif view evaluate outdoor-geovision --explain --output json
 ```
 
 Device/View filter 欄位包含 `id`、`name`、`target`、`uuid`、`manufacturer`、`model`、
-`firmware`、`serial`、`tag` 與 `ip-cidr`。`--match all` 是預設值；也可以用
+`firmware`、`serial`、`tag` 與 `ip-cidr`。Filter 格式是 `field[:operator]=value`；
+operator 包含 `eq`（預設）、`neq`、`contains`、`prefix` 與 `in`。`in` 接受 CIDR，
+僅適用於 `target` 與 `ip-cidr`；`ip-cidr` 僅接受 `eq`、`neq` 與 `in`。
+`--match all` 是預設值；也可以用
 `--match any`。需要知道某台裝置為何被選中時，使用 `view evaluate --explain`。
 
 ## 唯讀診斷

@@ -2,8 +2,8 @@
 
 [English](cli-maintenance.md) | [繁體中文](cli-maintenance_zh.md)
 
-This guide covers oxvif-cli 0.17 maintenance workflows. They do not modify
-camera configuration. See the [release status](releases/0.17.0.md) before installing.
+This guide covers oxvif-cli 0.18 maintenance workflows. They do not modify
+camera configuration. See the [release status](releases/0.18.0.md) before installing.
 
 | Section | Purpose |
 | --- | --- |
@@ -315,8 +315,12 @@ oxvif diagnose --target 192.168.1.100 --profile Profile_1 --output json --non-in
 oxvif diagnose --group taipei-f1 --profile Profile_1 --jobs 8 --output jsonl --non-interactive
 ```
 
-The implemented stages are session establishment, device information, Media1
-profiles, stream URI, snapshot URI and actual image download (not saved).
+The implemented stages are session establishment, device information, media
+profiles (`media_profiles`: Media1 by default, or the service `--media-service`
+selects, which can be Media2), stream URI, snapshot URI and actual image download
+(not saved). When `--rtsp-probe` runs on a retrieved stream URI, `rtsp_*` stages
+(described below) are added; otherwise one `rtsp_transport` stage reports
+`not_tested`. A `video_decode` stage is always reported as `not_tested`.
 Session establishment includes network/TLS and ONVIF handshake; it does not
 separately measure DNS, TCP and TLS. Each stage records a stable name, status,
 elapsed milliseconds, error category and next-step guidance. Raw SOAP faults and
@@ -357,7 +361,9 @@ oxvif config diff front-door --against baseline.json --output json --non-interac
 Both commands accept `--target` or `--device`; Group/View selectors are rejected
 before network access. Existing `config path` / `config validate` still operate
 on local CLI state. Export/diff read the camera's hostname, NTP, DNS, interfaces,
-protocols, gateway, Media1 profiles and video encoder configurations.
+protocols, gateway, media profiles and video encoder configurations. Profiles and
+encoders come from Media1 by default, or from the service `--media-service`
+selects, which can be Media2.
 
 The standalone baseline contains `inventory_version: 1`, camera `identity` and
 named `sections` (status, timing, guidance and optional data). It is neither a
@@ -464,5 +470,5 @@ camera images or unredacted inventory into public issues.
    retained menu position. Check terminal restoration after Esc, `q` and Ctrl+C.
 
 Local mock tests do not establish real-camera interoperability or three-platform
-acceptance. See the [implementation plan](https://github.com/smiti1642/oxvif/blob/v0.17.0/docs/active/cli-maintenance-workflows-plan.md)
-for current evidence and remaining gates.
+acceptance. See the [archived implementation record](done/cli-maintenance-workflows-plan.md)
+for the 0.17 delivery evidence; it is not current publication status.

@@ -21,7 +21,7 @@ the parent plans are not all complete. See the [closure review](post-0.17-backlo
 
 | Family | Local work / next acceptance boundary |
 | --- | --- |
-| F01/F02/F03 | [RS1](../done/mock-fidelity-read-selectors.md) repairs four Media/PTZ/Recording selectors and shared rendering. OS1 modeled OSD CRUD is complete; URI/source modes, motion/Imaging, Device/DeviceIO and recording/search lifecycle remain implementation work; they are not blocked solely by hardware. Start each next subgroup with W01 cards. |
+| F01/F02/F03 | [RS1](../done/mock-fidelity-read-selectors.md) repairs four Media/PTZ/Recording selectors and shared rendering. OS1 modeled OSD CRUD is complete; W14 Search lifecycle shipped in 0.18.0 (`943e8f3`); URI/source modes, motion/Imaging, Device/DeviceIO and recording lifecycle remain implementation work; they are not blocked solely by hardware. Start each next subgroup with W01 cards. |
 | F04/F06 | [EP2](../done/mock-fidelity-event-lifecycle.md) delivers bounded per-subscription lifecycle through a private endpoint adapter, preserving public RequestCtx construction. Push, property synchronization, complete topic grammar and normative WSNT Fault detail remain code work; broader capability/replay acceptance remains open. |
 | F05 | AF1 freshness/replay protection is delivered; remaining HTTP binding, roles and structured/raw injection need their own acceptance. |
 | F07 | RS1/EP1 add selected operation captures and external validation, with explicit payload anchors. Broader wildcard/QName/negative/fuzz coverage remains open; new independent instances must remain outside the checkout. |
@@ -31,8 +31,8 @@ the parent plans are not all complete. See the [closure review](post-0.17-backlo
 | F11 | Fresh Windows loopback capacity acceptance on `cb25276`: 64/256 members and concurrent reads; all distinct identities/read results verified, zero failures. Startup/total: 360/932 ms and 1547/2378 ms. These are one smoke run, not latency ceilings, memory measurements, LAN/VMS or sustained-soak acceptance. |
 | F12 | Windows ConPTY discover/manage/resize acceptance is rerun. The runner now waits for the completed resize frame and allows bounded fixture initialization. Human IME and native Linux/macOS remain open; see the record below. |
 | F13 | Isolated native migration probe passes 3.6.3 ↔ 4.2.0 on Windows. Production stays on 3.6.3; other platforms, locked/denied/unavailable stores and reconnection remain open. |
-| F14 | M4/M7 comparison and transition contracts below are prepared for review. No persona-switching or reference-value equivalence is claimed. |
-| F15 | Health human `--details` is delivered. R2 observability/durability, descriptor reachability/examples and commercial acceptance remain code/design/evidence work. Native harness work supports these gates without closing R5. |
+| F14 | The M7 comparison contract below is implemented as `compare_corpora` (`3d0d5d5`, released in 0.18.0); the M4 transition contract remains a proposal for review. No persona-switching or complete reference-value equivalence is claimed. |
+| F15 | Health human `--details` is delivered. R2 observability shipped in 0.18.0 (`bfe82a4`, `08ea4b4`); durability, descriptor reachability/examples and commercial acceptance remain code/design/evidence work. Native harness work supports these gates without closing R5. |
 
 ## Decision inputs
 

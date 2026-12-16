@@ -2,10 +2,11 @@
 
 [English](next-version-plan.md) | [繁體中文](next-version-plan_zh.md)
 
-狀態：LOCAL IMPLEMENTATION COMPLETE（2026-11-10）；實機驗收 WAITING FOR EVIDENCE。
+狀態：P0–P6 DONE，已隨 0.18.0（2026-11-19）發布：P1 `e4c9bd3`、P2 `67923db`、
+P3 `bfe82a4`、P4 `08ea4b4`、P5 `5c9a5e9`、P6 `3d0d5d5`；P5 實機驗收 WAITING FOR EVIDENCE。
 程式走訪日期：2026-10-08；已提交基準為
 `afe37316ac60aa8c4470f8608a6eab7fa1450692`，workspace 版本為 0.17.0。
-候選版本為 0.18。使用者於 2026-10-08 在計畫提交 `2bad316` 後授權實作，並於
+發布版本為 0.18.0。使用者於 2026-10-08 在計畫提交 `2bad316` 後授權實作，並於
 2026-11-10 額外授權執行 `cargo audit`、`cargo outdated` 及 push 七個已完成的
 commit，HB1 保持未提交。整合保留七個原始雜湊與遠端既有的 0.17.1 安全版本，
 另加入針對性的 Tokio 安全 patch。新增版本修改、攝影機寫入、發布與背景排程
@@ -74,13 +75,13 @@ fixture。原始碼走訪不等於這些測試已在本次重跑。
 | 工作包 | 前置條件 | 交付 | 狀態 |
 | --- | --- | --- | --- |
 | P0 | 無 | 固定實作輸入與相容案例 | DONE |
-| P1 | P0 | 可設定 HTTP deadline／有界 SOAP body | DONE（本地）；cap 驗收待 P5 |
-| P2 | P0；整合網路檢查需 P1 | Production XML 完整有界解析 | DONE（本地） |
-| P3 | P1／P2 | Session 初始化 report／安全 trace | DONE（本地） |
-| P4 | P1／P3 | 共用 delay policy／CLI 診斷整合 | DONE（本地） |
-| P5 | P0；驗收需 P1–P4 | Param-aware 回歸 harness／實機證據 | DONE（本地 harness）；實機 WAITING FOR EVIDENCE |
-| P6a | P2／P5 synthetic corpus | 離線配對／明確 comparison outcome | DONE（本地） |
-| P6b | P6a | 選定 typed projection／可用的比較 example | DONE（本地） |
+| P1 | P0 | 可設定 HTTP deadline／有界 SOAP body | DONE（0.18.0）；cap 驗收待 P5 |
+| P2 | P0；整合網路檢查需 P1 | Production XML 完整有界解析 | DONE（0.18.0） |
+| P3 | P1／P2 | Session 初始化 report／安全 trace | DONE（0.18.0） |
+| P4 | P1／P3 | 共用 delay policy／CLI 診斷整合 | DONE（0.18.0） |
+| P5 | P0；驗收需 P1–P4 | Param-aware 回歸 harness／實機證據 | DONE（harness，0.18.0）；實機 WAITING FOR EVIDENCE |
+| P6a | P2／P5 synthetic corpus | 離線配對／明確 comparison outcome | DONE（0.18.0） |
+| P6b | P6a | 選定 typed projection／可用的比較 example | DONE（0.18.0） |
 
 P5 harness 可與 P1／P2 同時準備，不需要攝影機。缺少硬體輸入只阻擋對應相容性
 宣告，不阻擋本地程式、測試或本文件完成。P6 是獨立功能切點；不以它尚未完成為由

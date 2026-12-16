@@ -14,8 +14,8 @@ omission is a bug, a documented one is a design decision.**
 - **Audience** — anyone driving the mock: oxvif's own tests, a downstream Rust
   crate, or a non-Rust ONVIF client (Frigate, ODM, gSOAP, a C++ conformance
   suite) pointed at the bound port.
-- **Version** — 0.17.0; selected contracts differ from 0.16.0. See the
-  [release changes](https://github.com/smiti1642/oxvif/blob/v0.17.0/docs/releases/0.17.0-changelog.md).
+- **Version** — 0.18.0; selected contracts differ from 0.17.x. See the
+  [release changes](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0.md).
 - **Feature flags** — `mock` for the transport, `mock-server` for the HTTP
   server. This crate has **no default features**; nothing below compiles
   without one of those two.
@@ -103,8 +103,8 @@ uses a shared responder and treats discovery startup failure as fatal.
 ### 1.4 Local endpoints and discovery limitations
 
 `MockServer` defaults to `127.0.0.1`; `.port(...)` or `.discoverable(...)` alone
-does not change that address. Development source adds explicit `.bind_ip(...)`
-and `.advertise_ip(...)` settings. LAN access must be configured deliberately;
+does not change that address. Released builds since 0.17.0 provide explicit
+`.bind_ip(...)` and `.advertise_ip(...)` settings. LAN access must be configured deliberately;
 receiving a loopback URL on another computer does not make it reachable there.
 
 - The `mock_server` example does **not** enable WS-Discovery. Connect a client on
@@ -139,22 +139,26 @@ SOAP 1.2 carries in the `Content-Type` header:
 Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/ver10/device/wsdl/GetHostname"
 ```
 
-`helpers::extract_action` splits that out. Consequences worth knowing:
+`http_binding::action` (`src/mock/http_binding.rs`) splits that out. Consequences worth knowing:
 
 - Posting a Media action to `/onvif/device` works. The mock will not object.
-- **A missing or malformed `action` parameter yields the "Not implemented"
-  fault**, not a 404 and not a hint about the path.
+- **A missing `action` parameter reaches the router as an empty action and
+  yields the "Not implemented" fault** (`s:Receiver`, HTTP 500), not a 404 and
+  not a hint about the path. A supplied `action` that is not an absolute URI is
+  refused before dispatch with HTTP 400 and a fixed plain-text body (§9.1).
 - The service URLs the mock advertises (below) are cosmetic — they exist so a
   client that follows `GetCapabilities` behaves realistically.
 
 ### 2.2 Advertised service URLs
 
 `GetCapabilities` and `GetServices` return these, relative to the server's base
-(`src/mock/services/device.rs`):
+(`src/mock/services/device.rs`). Events is advertised only by `GetCapabilities`
+(`GetServices` has no Events entry), and Media2 only by `GetServices`:
 
 | Service | XAddr |
 |---|---|
 | Device | `{base}/onvif/device` |
+| DeviceIO | `{base}/onvif/deviceio` |
 | Media (1) | `{base}/onvif/media` |
 | Media2 | `{base}/onvif/media2` |
 | PTZ | `{base}/onvif/ptz` |
@@ -891,7 +895,7 @@ addresses no head at all — §6.4.
 | `RenewRequest`, `UnsubscribeRequest` | ● | Set expiry or remove only the addressed live pull point. Explicit receipt opt-ins disable these effects (§13.5). |
 | `SubscribeRequest`, `SetSynchronizationPointRequest` | — | Refuse by default; explicit receipt-only opt-ins do not deliver push or synchronization events (§13.5). |
 
-### 7.7 Recording / Search / Replay — 17 operations
+### 7.7 Recording / Search / Replay — 18 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -1066,13 +1070,17 @@ The same operation with two tokens gives two answers. `VEC_1` (sensor `VS_1`):
 `VEC_3` (sensor `VS_2`) returns a list topping out at 1280×720.
 
 **The response also carries a nested `Extension` copy**, which is where ONVIF
-puts the superset:
+puts the superset. The mock's Media1 response has exactly these two levels
+(`src/mock/services/video_encoder.rs`):
 
 ```
-Options/H264                          no BitrateRange
-Options/Extension/H264                adds BitrateRange
-Options/Extension/Extension/H265      the only place H265 lives
+Options/JPEG, Options/H264                       no BitrateRange; drops the first of several resolutions
+Options/Extension/JPEG, Options/Extension/H264   full resolution list, adds BitrateRange
 ```
+
+In ONVIF Media1, H265 lives only one level deeper, at
+`Options/Extension/Extension/H265`; the mock sends neither that level nor H265
+(§13.3).
 
 A parser reading only the top level silently drops what the extension added.
 Prefer the deepest node and fall back outward.
@@ -1089,7 +1097,7 @@ Prefer the deepest node and fall back outward.
 `Profile_3`:
 
 ```xml
-<tt:PanTilt x="-0.6" y="0.35" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace"/>
+<tt:PanTilt x="0" y="0" space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGenericSpace"/>
 <tt:Zoom x="0.8" space="http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"/>
 ```
 
@@ -1252,7 +1260,7 @@ oxvif's own testing rules ban that.
 | `ter:NoProfile` | Profile token names nothing | `NoSuchProfile-ABSMOVE-5606` |
 | `ter:ProfileExists` | Duplicate profile token on create | |
 | `ter:DeletionOfFixedProfile` | `DeleteProfile` on `fixed="true"` | |
-| `ter:NoConfig` | Configuration token names nothing | `NoSuchMetadataConfig-SETMETA-5811` |
+| `ter:NoConfig` | Configuration token names nothing | `NoPTZConfig-…-5619`; an unknown audio/metadata configuration returns `s:Sender` with subcodes `ter:InvalidArgVal` → `ter:NoConfig` and reason `Configuration not found: {token}` |
 | `ter:ConfigurationConflict` | Media2 `AddConfiguration` type not modelled | `UnmodelledConfigType-CFG2-5542` |
 | `ter:InvalidArgs` | Bad argument to a Media operation | |
 | `ter:InvalidArgVal` | Value outside the accepted set | `NoSuchStorage-STOR-5802`, `BadJobMode-SETJOBMODE-5705` |
@@ -1301,7 +1309,7 @@ Single-shot and consumed on first match. `MockTransport` has the same pair.
 |---|---|---|
 | `/admin/inject_fault` | POST | `action` (**required**), `code` (default `s:Receiver`), `reason` (default `Injected fault`) |
 | `/admin/clear_faults` | POST | — |
-| `/mock/snapshot.jpg` | GET | Generated JPEG |
+| `/mock/snapshot.jpg` | GET | Generated BMP (`Content-Type: image/bmp`), despite the `.jpg` path |
 | `/mock/digital-input/{token}/pulse` | POST | Fires an event, then reverts |
 | `/mock/digital-input/{token}/set` | POST | Latches a state |
 
@@ -1403,9 +1411,12 @@ from that schema may enter this repository. Explicitly selecting the test now
 fails if resources are missing; the external SOAP 1.2 envelope schema is also
 required. Node-scoped namespace resolution and separate Envelope/payload checks
 include Fault structure, but do not validate all XSD values or error semantics.
-Separate Windows/Linux CI is configured to validate the selected 198 profile/source/rate/encoder/audio/metadata/synchronization/read-selector/event-pull/OSD-CRUD request/response
-instances with independently pinned Xerces and external schemas. That limited
-corpus does not cover all operations or authentication; the inventory job alone
+Separate Windows/Linux CI is configured to validate the selected 224 profile/source/rate/encoder/audio/metadata/synchronization/read-selector/event-pull/auth-freshness/OSD-CRUD request/response
+instances (112 exchanges, 60 Actions; see the
+[auth freshness completion record](done/mock-fidelity-auth-freshness.md)) with
+independently pinned Xerces and external schemas. That limited corpus does not
+cover all operations, and Security headers are removed from the exported
+authentication requests, so those headers are not validated; the inventory job alone
 does not validate XML. See the
 [verification checkpoint](active/mock-fidelity-schema-preflight.md).
 
@@ -1456,7 +1467,7 @@ where a family is static, the getter never claims to reflect a write.
 ### 13.1 Declared stubs — static on both sides
 
 Pinned by a `Blind` row in `tests/mock_token_discrimination.rs`. Catalogued in
-[`active/mock-audit-2026-07.md`](done/mock-audit-2026-07.md) §5.
+[`done/mock-audit-2026-07.md`](done/mock-audit-2026-07.md) §5.
 
 **No `Static` row is left in the 49-pair `tests/mock_roundtrip.rs` table.**
 That does not cover every `Set` or effectful operation: §13.5 documents selected
@@ -1500,7 +1511,8 @@ Audit §6.
 - **Source crops only support zero origin.** Nonzero `Bounds/@x` or `@y` now
   faults; positive sizes may be clamped to the selected sensor. See §6.2.1.
 - **Media1 `SetAudioEncoderConfiguration` refuses a body without `Multicast` or
-  `SessionTimeout`** (`ter:ConfigModify` / `IncompleteAudioEncoder-SETAEC-5715`).
+  `SessionTimeout`** with the generic request fault (`s:Sender` / `ter:InvalidArgs`,
+  reason `Invalid Args`).
   Both are *required* members of `tt:AudioEncoderConfiguration`, so a device
   validating the request rejects one that omits them — and oxvif omitted both
   until 0.15. Accepting it here would make the mock the one device on which the

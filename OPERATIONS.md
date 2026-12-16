@@ -23,6 +23,7 @@ relative one is dead for anyone reading this from the registry tarball.
 | Device I/O | [DeviceIO Service](#deviceio-service) |
 | Media1 | [Media Service](#media-service-media1) |
 | Media2 | [Media2 Service](#media2-service) |
+| Analytics | [Analytics Service](#analytics-service) |
 | PTZ | [PTZ Service](#ptz-service) |
 | Imaging | [Imaging Service](#imaging-service) |
 | Events | [Events Service](#events-service) |
@@ -98,6 +99,7 @@ row in this file at all until 0.15.0, while the crate had implemented it since
 | `GetVideoEncoderConfigurationOptions` | ✓ |
 | `GetAudioSources` | ✓ |
 | `GetAudioSourceConfigurations` | ✓ |
+| `GetAudioOutputConfigurations` / `GetAudioDecoderConfigurations` | ✓ via `audio_configurations` |
 | `GetAudio{Source,Output,Decoder}Configuration` / `GetCompatibleAudio{Source,Output,Decoder}Configurations` / `SetAudio{Source,Output,Decoder}Configuration` / `GetAudio{Source,Output,Decoder}ConfigurationOptions` | ✓ via `audio_configurations` |
 | `GetAudioEncoderConfigurations` / `GetAudioEncoderConfiguration` | ✓ |
 | `SetAudioEncoderConfiguration` | ✓ |
@@ -182,6 +184,7 @@ row in this file at all until 0.15.0, while the crate had implemented it since
 | `PullMessages` | ✓ |
 | `Renew` | ✓ |
 | `Unsubscribe` | ✓ |
+| `Seek` | ✓ via `seek_referenced_pull_point` |
 | `event_stream` (continuous poll stream) | ✓ |
 | WS-BaseNotification push (`subscribe` + `notification_listener`) | ✓ |
 | `SetSynchronizationPoint` | ✓ |
