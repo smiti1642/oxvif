@@ -83,6 +83,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its bottles remain artifacts of the release workflow run. The 0.18.0 Release
   was trimmed to the same set; GitHub shows a SHA-256 digest for each asset.
 
+### Security
+
+- Lock `serde_json` 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650
+  and RUSTSEC-2026-0659. Lock `url` 2.5.9, with `form_urlencoded` 1.2.3, to
+  address RUSTSEC-2026-0592. Downstream consumers must update their own
+  lockfiles.
+
 ## [0.18.0] - 2026-11-19
 
 [0.18.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0.md) · [繁體中文](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)

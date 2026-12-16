@@ -109,6 +109,30 @@ API behind `not(feature = …)`.
 
 ## Audit log
 
+### Push integration, 2026-12-16: serde_json 1.0.157 and url 2.5.9
+
+CI's `cargo audit` failed on the first push after 0.18.0 because of advisories
+published after that release:
+
+- `serde_json` 1.0.154: RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659.
+- `url` 2.5.8: RUSTSEC-2026-0592.
+
+The lockfile patch moves `serde_json` 1.0.154 → 1.0.157 and `url` 2.5.8 → 2.5.9.
+`url` 2.5.9 requires `form_urlencoded` 1.2.3, so that crate moves 1.2.2 → 1.2.3.
+`cargo update -p url` alone leaves `url` where it is, because it will not move
+that second package; `--precise 2.5.9` does. No other package version changes,
+and no dependency list changes.
+
+All three new versions declare a rust-version at or below the workspace's 1.88.
+Their registry feature maps are identical to the old versions'. A scan for
+public declarations behind negative feature guards finds the same items in the
+old and new sources and nothing new.
+
+The 7 allowed warnings are unchanged: unmaintained `zbus_names`, `zvariant`
+and `zvariant_derive`; yanked `pin-project-lite` 0.2.17 and `serde`,
+`serde_core`, `serde_derive` 1.0.229. They stay outside this patch.
+
 ### Push integration, 2026-11-10: Tokio 1.53.1 to 1.53.3
 
 The targeted lockfile patch addresses RUSTSEC-2026-0386. The registry manifests'
