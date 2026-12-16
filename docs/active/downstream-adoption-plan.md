@@ -17,7 +17,7 @@ upgrade and reach what is already delivered**, not adding ONVIF services.
 | [Evidence and limits](#evidence-and-limits) | Survey source and what this plan verified itself |
 | [Downstream observations and current state](#downstream-observations-and-current-state) | Each observation against 0.18 source |
 | [Work packages](#work-packages) | A1–A6 direction and completion criteria |
-| [Delivery order](#delivery-order) | Dependencies and version number |
+| [Delivery order](#delivery-order) | Dependencies, version number and release gate |
 | [Decisions](#decisions) | Items the maintainer must decide |
 | [Out of scope](#out-of-scope) | Deliberate omissions and why |
 | [Acceptance](#acceptance) | Quality gate and perturbation checks |
@@ -221,6 +221,10 @@ Completion:
 
 A1 is breaking, so the version is **0.19.0**. Each work package is its own
 commit, following CLAUDE.md's commit discipline and its Before every commit rules.
+
+**Release gate** (maintainer decision, 2026-12-16): 0.19.0 is released only after
+all of A1–A6 are complete. A1 does not ship on its own in an interim release.
+Publishing still needs its own authorization, as stated at the top of this plan.
 
 ## Decisions
 
