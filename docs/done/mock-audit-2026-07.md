@@ -26,7 +26,7 @@ actually wrong. Each section says what was done underneath.
 |---|---|
 | **Defects found** | 16 — 8 Tier 1, 2 Tier 2 families, plus item 1.8 which the property test added |
 | **Defects fixed** | all of them |
-| **Standing guards** | `mock_roundtrip.rs` (49 pairs), `mock_token_discrimination.rs` (41 rows), `mock_media1_media2_agree.rs` (11 tests), `dispatch.rs`'s routing test (157 actions) |
+| **Standing guards** | `mock_roundtrip.rs` (49 pairs), `mock_token_discrimination.rs` (47 rows), `mock_media1_media2_agree.rs` (14 tests), `dispatch.rs`'s routing test (157 actions) |
 | **`Expect::Broken` rows** | **0** |
 | **Still open** | **Nothing.** Tiers 1–4 are all closed; the audio catalogue was the last Tier 3 family. What remains are the read-side stubs in `docs/mock-server.md` §13.1, each with a `Blind` row. |
 
@@ -110,6 +110,12 @@ are the "before" picture the rest of this document reasons about.
   rows, 35 discriminating and 6 blind**. `ExportRecordedData` discriminates on
   the scope's recording; `GetExportRecordedDataState` and
   `StopExportRecordedData` on the operation token of two concurrent jobs.
+
+  After Media1 gained its audio source, output and decoder reads (2026-12-16):
+  **47 token rows, 38 discriminating and 9 blind**. The three singular reads
+  discriminate, which needed a second output (`AOC_2`) and decoder (`ADC_2`) in
+  the fixture; the three compatible lists are blind by design, answering the
+  whole catalogue for any existing profile.
 
   *Correction.* This line read "40 round-trip … 5 declared stubs" until the
   Storage work, which does not sum to 47 and was simply wrong; the figure was

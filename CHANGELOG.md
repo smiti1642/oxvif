@@ -60,6 +60,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     with the new `AckOnlyOperation::RecordingExport`. A selected export checks
     its recordings and storage token, writes nothing, and reports a job whose
     files are complete; `progress` reads it and `cancel` ends it.
+  - Media1 `audio_configurations` reads (`get`, `list`, and `list` with a
+    profile, which sends the compatible operation) answer from the state Media2
+    lists. The fixture now holds two audio outputs (`AOC_2` added) and two
+    decoders (`ADC_2` added), so a test that counted one of each sees two.
 
 ### Changed
 

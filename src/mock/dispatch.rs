@@ -282,6 +282,20 @@ fn dispatch_media(
         }
         "GetAudioSources" => media::resp_audio_sources(state, operation),
         "GetAudioSourceConfigurations" => media::resp_audio_source_configurations(state, operation),
+        "GetAudioSourceConfiguration" => media::resp_audio_configuration(state, operation, op),
+        "GetCompatibleAudioSourceConfigurations" => {
+            media::resp_audio_configuration(state, operation, op)
+        }
+        "GetAudioOutputConfiguration" => media::resp_audio_configuration(state, operation, op),
+        "GetAudioOutputConfigurations" => media::resp_audio_configuration(state, operation, op),
+        "GetCompatibleAudioOutputConfigurations" => {
+            media::resp_audio_configuration(state, operation, op)
+        }
+        "GetAudioDecoderConfiguration" => media::resp_audio_configuration(state, operation, op),
+        "GetAudioDecoderConfigurations" => media::resp_audio_configuration(state, operation, op),
+        "GetCompatibleAudioDecoderConfigurations" => {
+            media::resp_audio_configuration(state, operation, op)
+        }
         "GetAudioEncoderConfiguration" => media::resp_audio_encoder_configuration(state, operation),
         "GetAudioEncoderConfigurations" => {
             media::resp_audio_encoder_configurations(state, operation)
@@ -722,19 +736,19 @@ mod tests {
         ("analytics.rs", NS_ANALYTICS, "GetSupportedAnalyticsModules", Unrouted),
         // audio_configuration on Media1: get, list, compatible list, options
         // and set for each family.
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioSourceConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioSourceConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurationOptions", Unrouted),
         ("audio_configuration.rs", NS_MEDIA1, "SetAudioSourceConfiguration", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfiguration", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurations", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioOutputConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfiguration", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioOutputConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurationOptions", Unrouted),
         ("audio_configuration.rs", NS_MEDIA1, "SetAudioOutputConfiguration", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfiguration", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurations", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioDecoderConfigurations", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfiguration", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurations", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioDecoderConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Unrouted),
         ("audio_configuration.rs", NS_MEDIA1, "SetAudioDecoderConfiguration", Unrouted),
         // audio_configuration on Media2: get goes through the plural list,

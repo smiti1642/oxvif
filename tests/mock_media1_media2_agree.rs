@@ -713,3 +713,38 @@ async fn a_media1_create_is_visible_to_media2() {
          before this: {m2:?}",
     );
 }
+
+/// Media1 reads source, output and decoder configurations through the routes
+/// added after 0.18.0, and must report the entries Media2 lists. One entry per
+/// family could not show a drift, so the fixture holds two of each.
+#[tokio::test]
+async fn both_services_agree_on_every_audio_configuration_family() {
+    use oxvif::audio_configuration::{AudioConfiguration, AudioFamily};
+    use oxvif::media_workflow::MediaService;
+    let server = MockServer::start().await.unwrap();
+    let client = OnvifClient::new(server.device_url());
+    let bind = |path: &str, service| {
+        client
+            .audio_configurations(&format!("{}/onvif/{path}", server.base_url()), service)
+            .expect("media endpoint on the device origin")
+    };
+    let (media1, media2) = (
+        bind("media", MediaService::Media1),
+        bind("media2", MediaService::Media2),
+    );
+    let read = |v: Vec<AudioConfiguration>| {
+        v.into_iter()
+            .map(|c| (c.token, c.name, c.use_count, c.settings))
+            .collect::<Vec<_>>()
+    };
+    for family in [
+        AudioFamily::Source,
+        AudioFamily::Output,
+        AudioFamily::Decoder,
+    ] {
+        let m1 = read(media1.list(family, None).await.expect("Media1 list"));
+        let m2 = read(media2.list(family, None).await.expect("Media2 list"));
+        assert_eq!(m2, m1, "the two services disagree about {family:?}");
+        assert!(m1.len() >= 2, "one entry cannot show a drift: {m1:?}");
+    }
+}

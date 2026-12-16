@@ -1281,6 +1281,16 @@ pub fn resp_audio_source_configurations(
     super::audio_metadata::get(state, operation, false, "GetAudioSourceConfigurations")
 }
 
+/// The Media1 source, output and decoder configuration reads `op` names:
+/// singular, plural and compatible. They render the entries Media2 lists.
+pub fn resp_audio_configuration(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    op: &str,
+) -> String {
+    super::audio_metadata::get(state, operation, false, op)
+}
+
 pub fn resp_audio_encoder_configuration(
     state: &SharedState,
     operation: &crate::mock::request::Node,

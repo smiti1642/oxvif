@@ -9,9 +9,10 @@
 
 use std::time::Duration;
 
+use oxvif::audio_configuration::{AudioConfigurations, AudioFamily, AudioSettings};
 use oxvif::configuration_write::ConfigurationWriteError;
 use oxvif::events::{EndpointPolicy, EventItem, QualifiedContent, QualifiedElement};
-use oxvif::media_workflow::{MediaEncoders, MediaSelection};
+use oxvif::media_workflow::{MediaEncoders, MediaSelection, MediaService};
 use oxvif::mock::{AckOnlyOperation, MockServer};
 use oxvif::recording::{
     EventSearchReport, EventSearchRequest, ExportFileProgress, ExportPollOptions, ExportProgress,
@@ -663,4 +664,143 @@ async fn export_refuses_an_unknown_recording() {
         "{http://www.onvif.org/ver10/error}InvalidArgVal",
         "Recording not found: Rec_404",
     );
+}
+
+// ── Media1 audio configuration reads ────────────────────────────────────────
+//
+// Two source (`ASC_1`/`ASC_2`), output (`AOC_1`/`AOC_2`) and decoder
+// (`ADC_1`/`ADC_2`) configurations, shared with Media2.
+
+fn media1_audio(server: &MockServer) -> AudioConfigurations {
+    OnvifClient::new(server.device_url())
+        .audio_configurations(
+            &format!("{}/onvif/media", server.base_url()),
+            MediaService::Media1,
+        )
+        .expect("media endpoint on the device origin")
+}
+
+#[tokio::test]
+async fn media1_audio_get_reads_the_requested_configuration() {
+    let server = MockServer::start().await.unwrap();
+    let audio = media1_audio(&server);
+    let cases = [
+        (
+            AudioFamily::Source,
+            "ASC_2",
+            "AudioSourceConfig2",
+            AudioSettings::Source {
+                source_token: "AudioSrc_2".into(),
+            },
+        ),
+        (
+            AudioFamily::Output,
+            "AOC_2",
+            "AudioOutput2",
+            AudioSettings::Output {
+                output_token: "AudioOut_2".into(),
+                send_primacy: None,
+                level: 20,
+            },
+        ),
+        (
+            AudioFamily::Decoder,
+            "ADC_2",
+            "AudioDecoder2",
+            AudioSettings::Decoder,
+        ),
+    ];
+    for (family, token, name, settings) in cases {
+        let config = audio.get(family, token).await.unwrap();
+        assert_eq!(
+            (
+                config.token.as_str(),
+                config.name.as_str(),
+                config.use_count,
+                config.settings
+            ),
+            (token, name, 0, settings),
+            "{family:?}"
+        );
+        assert!(config.unmodeled.is_none(), "{family:?}");
+    }
+}
+
+#[tokio::test]
+async fn media1_audio_get_refuses_an_unknown_configuration() {
+    let server = MockServer::start().await.unwrap();
+    match media1_audio(&server)
+        .get(AudioFamily::Output, "AOC_404")
+        .await
+        .unwrap_err()
+    {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Configuration not found: AOC_404",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn media1_audio_get_requires_a_configuration_token() {
+    let server = MockServer::start().await.unwrap();
+    let fault = raw_fault(&server, "media", M1, "GetAudioDecoderConfiguration", "").await;
+    assert_fault(fault, "s:Sender", "ter:InvalidArgs", "Invalid Args");
+}
+
+/// Every configuration is compatible with every profile, so the list is the
+/// whole catalogue for any profile that exists.
+#[tokio::test]
+async fn media1_compatible_audio_configurations_list_the_catalogue() {
+    let server = MockServer::start().await.unwrap();
+    let audio = media1_audio(&server);
+    for (family, tokens) in [
+        (AudioFamily::Source, ["ASC_1", "ASC_2"]),
+        (AudioFamily::Output, ["AOC_1", "AOC_2"]),
+        (AudioFamily::Decoder, ["ADC_1", "ADC_2"]),
+    ] {
+        let listed: Vec<_> = audio
+            .list(family, Some("Profile_3"))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|c| c.token)
+            .collect();
+        assert_eq!(listed, tokens, "{family:?}");
+    }
+}
+
+#[tokio::test]
+async fn media1_compatible_audio_configurations_refuse_an_unknown_profile() {
+    let server = MockServer::start().await.unwrap();
+    match media1_audio(&server)
+        .list(AudioFamily::Source, Some("Profile_404"))
+        .await
+        .unwrap_err()
+    {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Profile not found: Profile_404",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn media1_compatible_audio_configurations_require_a_profile_token() {
+    let server = MockServer::start().await.unwrap();
+    let fault = raw_fault(
+        &server,
+        "media",
+        M1,
+        "GetCompatibleAudioOutputConfigurations",
+        "",
+    )
+    .await;
+    assert_fault(fault, "s:Sender", "ter:InvalidArgs", "Invalid Args");
 }

@@ -156,7 +156,7 @@ synthetic 邊界檢查。
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 34 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 42 |
 | `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
@@ -165,7 +165,7 @@ synthetic 邊界檢查。
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-分派器處理 **180 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **188 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -348,8 +348,8 @@ volatile cache。重播 literal token 的測試，成功案例應各自產生新
 | `audio_sources` | `Vec<AudioSourceEntry>` | 2 筆 | 唯讀 |
 | `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 筆 | 唯讀；oxvif 無 ONVIF setter |
 | `audio_encoders` | `Vec<AudioEncoderEntry>` | 2 筆 | 兩種服務的 `SetAudioEncoderConfiguration` |
-| `audio_outputs` | `Vec<AudioOutputEntry>` | 1 筆 | 唯讀 |
-| `audio_decoders` | `Vec<AudioDecoderEntry>` | 1 筆 | 唯讀 |
+| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 筆 | 唯讀 |
+| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 筆 | 唯讀 |
 | `metadata` | `Vec<MetadataEntry>` | 2 筆 | `SetMetadataConfiguration` |
 | `event_seq` | `u64` | runtime | 合成事件累計，溢位循環；各訂閱另有獨立序號 |
 | `event_filter` | `Option<Vec<String>>` | runtime | 保留來源相容的舊欄位；不控制存活訂閱 |
@@ -526,7 +526,7 @@ ProfileToken → ProfileEntry.ptz_config_token → PtzConfigEntry.node_token →
 
 ### 6.5 Audio 與 option shape
 
-預載兩組可由 token 定址、且重要值彼此不同的 audio source/configuration。`AEC_1` 為 G711、64 kbps、8 kHz；`AEC_2` 為 AAC、128 kbps、48 kHz。只有 `Profile_1` 繫結 audio。
+預載兩組可由 token 定址、且重要值彼此不同的 audio source/configuration。`AEC_1` 為 G711、64 kbps、8 kHz；`AEC_2` 為 AAC、128 kbps、48 kHz。另有兩組 audio output：`AOC_1`（`AudioOut_1`，level 50）與 `AOC_2`（`AudioOut_2`，level 20），以及兩組 decoder：`ADC_1` 與 `ADC_2`；在 0.18.0 之後 Media1 加入這些讀取前，每類只有一筆，而一筆無法顯示 handler 是否讀取所給的 token。只有 `Profile_1` 繫結 audio。
 
 **0.17 音訊／metadata：** 上述使用 Media1 編碼名稱；Media2 顯示 PCMU／MP4A-LATM，G726 以 ONVIF 名稱及 bitrate 選擇變體。完整候選設定須符合該 configuration 的 options 才能原子提交；selector 具作用域，未知參照回傳 Fault。UseCount／AutoStart 為唯讀，省略 Media2 multicast 會保留共用設定。Mock 不產生 RTP。詳見[音訊／metadata 遷移與限制](audio-metadata_zh.md)。
 
@@ -569,9 +569,9 @@ Device 共 38 項操作。裝置資訊、日期時間設定、hostname、NTP、D
 
 DeviceIO 的唯一操作是 `GetDigitalInputs`，由 REST simulator 驅動。其 endpoint 為 `{base}/onvif/deviceio`；action segment 使用小寫 `deviceio`，element namespace 則為 `…/ver10/deviceIO/wsdl`。
 
-### 7.2 Media1（34 項操作）
+### 7.2 Media1（42 項操作）
 
-Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。
+Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。Audio source、output 與 decoder configuration 的單筆讀取（`GetAudioSourceConfiguration` 等）依 `ConfigurationToken` 回傳與 Media2 清單相同的項目，未知 token 會 fault；`GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` 回傳整個目錄；三個 `GetCompatibleAudio…Configurations` 要求存在的 profile，並回傳整個目錄。
 
 `SetSynchronizationPoint` 預設拒絕；Media1 須逐項 opt-in，僅回覆收件，不產生串流效果（§13.5）。
 
@@ -893,7 +893,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 49 組 round-trip 全數為 working，無 static 或 known-broken；41 組 token row 中 35 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 49 組 round-trip 全數為 working，無 static 或 known-broken；47 組 token row 中 38 組可區分、9 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 

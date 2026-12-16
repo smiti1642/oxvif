@@ -186,7 +186,7 @@ now checked at the common synthetic boundary described below.
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 34 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 42 |
 | `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
@@ -195,7 +195,7 @@ now checked at the common synthetic boundary described below.
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-The dispatcher handles **180 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **188 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -417,8 +417,8 @@ snapshot loads and the rest falls back to the factory fixture.
 | `audio_sources` | `Vec<AudioSourceEntry>` | 2 | — (read-only) |
 | `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 | — (read-only; no ONVIF setter in oxvif) |
 | `audio_encoders` | `Vec<AudioEncoderEntry>` | 2 | `SetAudioEncoderConfiguration` (both services) |
-| `audio_outputs` | `Vec<AudioOutputEntry>` | 1 | — (read-only) |
-| `audio_decoders` | `Vec<AudioDecoderEntry>` | 1 | — (read-only) |
+| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 | — (read-only) |
+| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 | — (read-only) |
 | `metadata` | `Vec<MetadataEntry>` | 2 | `SetMetadataConfiguration` |
 | `event_seq` | `u64` | runtime | Aggregate synthetic-event count; wrapping, independent of subscription counters |
 | `event_filter` | `Option<Vec<String>>` | runtime | Legacy source-compatible field; live filters belong to subscriptions |
@@ -673,7 +673,10 @@ an assertion reads.
 | `AEC_1` | `G711` | 64 | 8 | `239.0.0.5:40002` ttl 5 | `PT60S` | 1 row: G711 |
 | `AEC_2` | `AAC` | 128 | 48 | `239.0.0.6:40006` ttl 3 | `PT30S` | 2 rows: AAC, G726 |
 
-Plus one `AOC_1` audio output (`AudioOut_1`, level 50) and one `ADC_1` decoder.
+Plus two audio outputs, `AOC_1` (`AudioOut_1`, level 50) and `AOC_2`
+(`AudioOut_2`, level 20), and two decoders, `ADC_1` and `ADC_2`. Each family had
+one entry until Media1 gained its reads after 0.18.0, and one entry cannot show
+whether a handler reads the token it was given.
 
 **`Multicast` and `SessionTimeout` are on both encoders on purpose.** Both are
 *required* members of `tt:AudioEncoderConfiguration`, so a conformant Media1
@@ -802,7 +805,7 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 |---|---|---|
 | `GetDigitalInputs` | ● | Driven by the REST simulator. Was answered at the device endpoint in `tds:` until 0.15.0. |
 
-### 7.2 Media1 — 34 operations
+### 7.2 Media1 — 42 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -816,7 +819,9 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 | `AddVideoEncoderConfiguration`, `RemoveVideoEncoderConfiguration`, `AddVideoSourceConfiguration`, `RemoveVideoSourceConfiguration` | ● | Profile bindings, visible to Media2. |
 | `GetOSD`, `GetOSDs`, `SetOSD`, `CreateOSD`, `DeleteOSD` | ● **T** | |
 | `GetStreamUri`, `GetSnapshotUri` | ○ | One canned URI for every profile. |
-| `GetAudioSources`, `GetAudioSourceConfigurations`, `GetAudioEncoderConfigurations` | ● | Whole-catalogue reads. |
+| `GetAudioSources`, `GetAudioSourceConfigurations`, `GetAudioEncoderConfigurations`, `GetAudioOutputConfigurations`, `GetAudioDecoderConfigurations` | ● | Whole-catalogue reads. |
+| `GetAudioSourceConfiguration`, `GetAudioOutputConfiguration`, `GetAudioDecoderConfiguration` | ● **T** | Per configuration, rendering the entry Media2 lists; unknown token faults. |
+| `GetCompatibleAudioSourceConfigurations`, `GetCompatibleAudioOutputConfigurations`, `GetCompatibleAudioDecoderConfigurations` | ● | Require an existing profile; answer the whole catalogue. |
 | `GetAudioEncoderConfiguration`, `GetAudioEncoderConfigurationOptions` | ● **T** | Per configuration; unknown token faults. Options use Media1's **wrapped** nesting — §6.5. |
 | `SetAudioEncoderConfiguration` | ● | **Refuses a body without `Multicast` or `SessionTimeout`** — both are required by `tt:AudioEncoderConfiguration`. §13.3. |
 | `GetOSDOptions`, `GetServiceCapabilities` | ○ | |
@@ -1405,7 +1410,7 @@ check whether it is pinned or incidental.
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 49 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (41 rows) | `tests/mock_token_discrimination.rs` |
+| Every token-taking operation either discriminates or is declared blind (47 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1449,7 +1454,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 49 round-trip pairs (**49** working, **0** static, 0
-known-broken) and 41 token rows (35 discriminating, 6 blind).
+known-broken) and 47 token rows (38 discriminating, 9 blind).
 
 **All 49 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both

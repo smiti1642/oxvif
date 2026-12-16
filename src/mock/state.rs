@@ -587,7 +587,8 @@ pub struct AudioEncoderEntry {
     pub options: Vec<AudioOptionEntry>,
 }
 
-/// `tt:AudioOutputConfiguration` — a speaker (Media2 only in oxvif).
+/// `tt:AudioOutputConfiguration` — a speaker. Media1 and Media2 render the
+/// same entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioOutputEntry {
     pub token: String,
@@ -1345,21 +1346,37 @@ fn default_audio_encoders() -> Vec<AudioEncoderEntry> {
 }
 
 fn default_audio_outputs() -> Vec<AudioOutputEntry> {
-    vec![AudioOutputEntry {
-        token: "AOC_1".into(),
-        name: "AudioOutput".into(),
-        use_count: 1,
-        output_token: "AudioOut_1".into(),
-        output_level: 50,
-    }]
+    vec![
+        AudioOutputEntry {
+            token: "AOC_1".into(),
+            name: "AudioOutput".into(),
+            use_count: 1,
+            output_token: "AudioOut_1".into(),
+            output_level: 50,
+        },
+        AudioOutputEntry {
+            token: "AOC_2".into(),
+            name: "AudioOutput2".into(),
+            use_count: 0,
+            output_token: "AudioOut_2".into(),
+            output_level: 20,
+        },
+    ]
 }
 
 fn default_audio_decoders() -> Vec<AudioDecoderEntry> {
-    vec![AudioDecoderEntry {
-        token: "ADC_1".into(),
-        name: "AudioDecoder".into(),
-        use_count: 1,
-    }]
+    vec![
+        AudioDecoderEntry {
+            token: "ADC_1".into(),
+            name: "AudioDecoder".into(),
+            use_count: 1,
+        },
+        AudioDecoderEntry {
+            token: "ADC_2".into(),
+            name: "AudioDecoder2".into(),
+            use_count: 0,
+        },
+    ]
 }
 
 /// One tour, with **two** stops. A single-stop fixture cannot tell a parser

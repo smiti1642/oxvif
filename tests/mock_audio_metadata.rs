@@ -96,8 +96,8 @@ async fn contract(
     let ops = [
         ("GetAudioSourceConfigurations", "ASC_2", 2),
         ("GetAudioEncoderConfigurations", "AEC_2", 2),
-        ("GetAudioOutputConfigurations", "AOC_1", 1),
-        ("GetAudioDecoderConfigurations", "ADC_1", 1),
+        ("GetAudioOutputConfigurations", "AOC_2", 2),
+        ("GetAudioDecoderConfigurations", "ADC_2", 2),
         ("GetMetadataConfigurations", "MetaConf_2", 2),
     ];
     for (op, token, count) in ops {

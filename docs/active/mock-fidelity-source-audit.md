@@ -8,7 +8,7 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | W00 reconciles 180 Mock routes with the dispatcher and 226 client Action sites with the source index; 25 of those Actions are declared Unrouted. K27 collision retention and request-aware replay were repaired in [the migration](../replay-storage.md). |
+| Confirmed | W00 reconciles 188 Mock routes with the dispatcher and 226 client Action sites with the source index; 17 of those Actions are declared Unrouted. K27 collision retention and request-aware replay were repaired in [the migration](../replay-storage.md). |
 | Remaining | W02 transitive helper/field classification and migration ownership remain partial. The 162 indexed reader occurrences include tests, discovery and canonicalization; they are not 162 bugs or a backlog of identical replacements. |
 | Next step / exit criteria | For the next selected service, trace all transitive readers/renderers/state effects and assign each to migration or intentional isolation. Re-run [the checker](check-mock-fidelity-inventory.ps1); preserve the direct index and attach field-specific C01–C12 evidence in the batch card. |
 

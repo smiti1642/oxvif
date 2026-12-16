@@ -315,17 +315,25 @@ fn metadata_render(c: &MetadataEntry, q: &str) -> Result<String, String> {
         crate::types::xml_escape(&c.session_timeout)
     ))
 }
+/// One scoped read. Media2 lists take both selectors. Media1 splits them: a
+/// singular `GetAudio…Configuration` requires `ConfigurationToken`, a
+/// `GetCompatibleAudio…Configurations` requires `ProfileToken` and answers the
+/// whole catalogue for any existing profile, and the plural lists take none.
 pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, op: &str) -> String {
     let run = || -> Result<String, String> {
+        let singular = op.ends_with("Configuration");
+        let compatible = op.starts_with("GetCompatible");
         let fields: &[&str] = if m2 {
             &["ConfigurationToken", "ProfileToken"]
-        } else if op == "GetAudioEncoderConfiguration" {
+        } else if singular {
             &["ConfigurationToken"]
+        } else if compatible {
+            &["ProfileToken"]
         } else {
             &[]
         };
         let (token, context) = selectors(operation, m2, fields)?;
-        if op == "GetAudioEncoderConfiguration" && token.is_none() {
+        if singular && token.is_none() || compatible && context.is_none() {
             return Err(RequestError::MissingField.to_fault());
         }
         let s = state.read();
@@ -333,7 +341,7 @@ pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, op: &str) -> 
         let q = format!(
             "{}:{}",
             prefix(m2),
-            if op == "GetAudioEncoderConfiguration" {
+            if singular {
                 "Configuration"
             } else {
                 "Configurations"
@@ -350,7 +358,9 @@ pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, op: &str) -> 
                     entries.push((&c.token, format!("<trt:AudioSources token=\"{}\"><tt:Channels>{}</tt:Channels></trt:AudioSources>",crate::types::xml_escape(&c.token),c.channels)));
                 }
             }
-            "GetAudioSourceConfigurations" => {
+            "GetAudioSourceConfiguration"
+            | "GetAudioSourceConfigurations"
+            | "GetCompatibleAudioSourceConfigurations" => {
                 for c in &s.audio_source_configs {
                     entity(&c.token, &c.name, c.use_count)?;
                     if !s
@@ -373,7 +383,9 @@ pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, op: &str) -> 
                     entries.push((&c.token, metadata_render(c, &q)?));
                 }
             }
-            "GetAudioOutputConfigurations" => {
+            "GetAudioOutputConfiguration"
+            | "GetAudioOutputConfigurations"
+            | "GetCompatibleAudioOutputConfigurations" => {
                 for c in &s.audio_outputs {
                     entity(&c.token, &c.name, c.use_count)?;
                     if identity(&c.output_token).is_err() || c.output_level > i32::MAX as u32 {
@@ -382,7 +394,9 @@ pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, op: &str) -> 
                     entries.push((&c.token,format!("<{q} token=\"{}\"><tt:Name>{}</tt:Name><tt:UseCount>{}</tt:UseCount><tt:OutputToken>{}</tt:OutputToken><tt:OutputLevel>{}</tt:OutputLevel></{q}>",crate::types::xml_escape(&c.token),crate::types::xml_escape(&c.name),c.use_count,crate::types::xml_escape(&c.output_token),c.output_level)));
                 }
             }
-            "GetAudioDecoderConfigurations" => {
+            "GetAudioDecoderConfiguration"
+            | "GetAudioDecoderConfigurations"
+            | "GetCompatibleAudioDecoderConfigurations" => {
                 for c in &s.audio_decoders {
                     entity(&c.token, &c.name, c.use_count)?;
                     entries.push((&c.token,format!("<{q} token=\"{}\"><tt:Name>{}</tt:Name><tt:UseCount>{}</tt:UseCount></{q}>",crate::types::xml_escape(&c.token),crate::types::xml_escape(&c.name),c.use_count)));

@@ -8,13 +8,13 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 180 routes, 226 client Action sites (25 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
+| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 188 routes, 226 client Action sites (17 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
 | Remaining | Each row keeps its W owner and fidelity axes. W26 integration completion does not make actual synchronization effects modeled; broader Media work belongs to W10/W16/W17. Do not mark all PARTIAL rows DONE because the route exists. |
 | Next step / exit criteria | Before modifying a route, open its W card; after the batch update the row and both language inventories, run [the checker](check-mock-fidelity-inventory.ps1), and link exact semantic tests. Inventory equality is a maintenance gate, not conformance acceptance. |
 
 Initial source baseline: `b134f73`, 2026-09-10; rows include subsequent named batches.
 This is a project-source inventory,
-not an ONVIF schema catalogue or a claim of conformance. It lists **180**
+not an ONVIF schema catalogue or a claim of conformance. It lists **188**
 routed Actions across **10** production sub-dispatchers. Each literal Action
 has its own row even when the dispatcher groups several Actions in one match arm.
 
@@ -28,7 +28,7 @@ Do not change a route before opening its row and the corresponding work package.
 | [Tracking contract](#tracking-contract) | Column meaning and completion evidence |
 | [device](#device) | 38 route arms; W13 |
 | [device_io](#device-io) | 1 route arms; W13 |
-| [media](#media) | 34 route arms; W10/W26 |
+| [media](#media) | 42 route arms; W10/W26 |
 | [media2](#media2) | 37 routed Actions; W10/W26 |
 | [ptz](#ptz) | 27 route arms; W11 |
 | [imaging](#imaging) | 8 route arms; W12 |
@@ -183,6 +183,14 @@ modeled assembly/capacity behavior. These slices remain partial operation accept
 | `media.RemoveVideoSourceConfiguration` | `media::handle_remove_video_source_configuration` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
 | `media.GetAudioSources` | `media::resp_audio_sources` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media.GetAudioSourceConfigurations` | `media::resp_audio_source_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
+| `media.GetAudioSourceConfiguration` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetCompatibleAudioSourceConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioOutputConfiguration` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioOutputConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetCompatibleAudioOutputConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioDecoderConfiguration` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioDecoderConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetCompatibleAudioDecoderConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.GetAudioEncoderConfiguration` | `media::resp_audio_encoder_configuration` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media.GetAudioEncoderConfigurations` | `media::resp_audio_encoder_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media.SetAudioEncoderConfiguration` | `media::handle_set_audio_encoder_configuration` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |

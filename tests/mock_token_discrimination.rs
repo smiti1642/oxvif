@@ -134,6 +134,12 @@ const ROWS: &[Row] = rows![
     "media1/snapshot-uri"         => Expect::Blind("audit §5 — one canned URL"), ("Profile_1", "Profile_3"), m1_snapshot_uri;
     "media1/osd-options"          => Expect::Blind("audit §5 — static"), ("VSC_1", "VSC_2"), m1_osd_options;
     "media1/compatible-encoders"  => Expect::Blind("R35 — the whole catalogue, as Media2 answers"), ("Profile_1", "Profile_3"), m1_compatible_encoders;
+    "media1/audio-source-config"  => Expect::Discriminates, ("ASC_1", "ASC_2"), m1_audio_source_config;
+    "media1/audio-output-config"  => Expect::Discriminates, ("AOC_1", "AOC_2"), m1_audio_output_config;
+    "media1/audio-decoder-config" => Expect::Discriminates, ("ADC_1", "ADC_2"), m1_audio_decoder_config;
+    "media1/compatible-audio-sources"  => Expect::Blind("R35 — the whole catalogue for any existing profile"), ("Profile_1", "Profile_3"), m1_compatible_audio_sources;
+    "media1/compatible-audio-outputs"  => Expect::Blind("R35 — the whole catalogue for any existing profile"), ("Profile_1", "Profile_3"), m1_compatible_audio_outputs;
+    "media1/compatible-audio-decoders" => Expect::Blind("R35 — the whole catalogue for any existing profile"), ("Profile_1", "Profile_3"), m1_compatible_audio_decoders;
 
     // ── Media2 ──────────────────────────────────────────────────────────────
     "media2/profile-selection"    => Expect::Discriminates, ("Profile_1", "Profile_3"), m2_profile_selection;
@@ -216,6 +222,58 @@ async fn m2_profile_selection(d: &Dev, t: &str) -> String {
 
 // The public path is `OnvifSession::media_compatible_video_encoders`, which
 // needs a catalogue handle rather than a token, so this row posts the request.
+fn m1_audio(d: &Dev) -> oxvif::audio_configuration::AudioConfigurations {
+    d.client
+        .audio_configurations(&d.url("media"), oxvif::media_workflow::MediaService::Media1)
+        .unwrap()
+}
+
+/// Unwrapped: the client refuses an answer for a different configuration, and
+/// a refusal would otherwise count as discrimination.
+async fn m1_audio_get(d: &Dev, family: oxvif::audio_configuration::AudioFamily, t: &str) -> String {
+    let config = m1_audio(d).get(family, t).await.unwrap();
+    format!(
+        "{:?}",
+        (config.token, config.name, config.use_count, config.settings)
+    )
+}
+
+async fn m1_audio_source_config(d: &Dev, t: &str) -> String {
+    m1_audio_get(d, oxvif::audio_configuration::AudioFamily::Source, t).await
+}
+
+async fn m1_audio_output_config(d: &Dev, t: &str) -> String {
+    m1_audio_get(d, oxvif::audio_configuration::AudioFamily::Output, t).await
+}
+
+async fn m1_audio_decoder_config(d: &Dev, t: &str) -> String {
+    m1_audio_get(d, oxvif::audio_configuration::AudioFamily::Decoder, t).await
+}
+
+async fn m1_compatible_audio(
+    d: &Dev,
+    family: oxvif::audio_configuration::AudioFamily,
+    t: &str,
+) -> String {
+    let listed = m1_audio(d).list(family, Some(t)).await.unwrap();
+    format!(
+        "{:?}",
+        listed.into_iter().map(|c| c.token).collect::<Vec<_>>()
+    )
+}
+
+async fn m1_compatible_audio_sources(d: &Dev, t: &str) -> String {
+    m1_compatible_audio(d, oxvif::audio_configuration::AudioFamily::Source, t).await
+}
+
+async fn m1_compatible_audio_outputs(d: &Dev, t: &str) -> String {
+    m1_compatible_audio(d, oxvif::audio_configuration::AudioFamily::Output, t).await
+}
+
+async fn m1_compatible_audio_decoders(d: &Dev, t: &str) -> String {
+    m1_compatible_audio(d, oxvif::audio_configuration::AudioFamily::Decoder, t).await
+}
+
 async fn m1_compatible_encoders(d: &Dev, t: &str) -> String {
     use oxvif::transport::{HttpTransport, Transport};
     let ns = "http://www.onvif.org/ver10/media/wsdl";
@@ -608,7 +666,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (41, 35),
+        (47, 38),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \
