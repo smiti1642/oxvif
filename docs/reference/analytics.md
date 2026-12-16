@@ -6,7 +6,9 @@
 - **Namespace:** `http://www.onvif.org/ver20/analytics/wsdl` (prefix `tan`)
 - **Shared schema:** `http://www.onvif.org/ver10/schema/onvif.xsd` (prefix `tt`)
 - **ONVIF Profile:** T (Profile M for metadata/analytics consumers)
-- **oxvif status:** ❌ not implemented. No `src/client/analytics.rs` yet.
+- **oxvif status:** ◐ the five reads are implemented in `src/analytics.rs` (5 of 14 operations).
+  `OnvifClient::analytics` / `OnvifSession::analytics` return an `AnalyticsService`. Rule and
+  module writes, the two options queries and `GetSupportedMetadata` are not implemented.
 
 Two portTypes: **AnalyticsEngine** (module CRUD) and **RuleEngine** (rule CRUD).
 
@@ -16,22 +18,23 @@ Two portTypes: **AnalyticsEngine** (module CRUD) and **RuleEngine** (rule CRUD).
 
 | Operation | Port | Purpose | In → Out | oxvif | method |
 |-----------|------|---------|----------|:----:|--------|
-| GetServiceCapabilities | Engine | analytics service capabilities | `GetServiceCapabilities` → `…Response` | — | — |
-| GetSupportedAnalyticsModules | Engine | list supported modules for a config | `GetSupportedAnalyticsModules` → `…Response` | — | — |
-| GetAnalyticsModules | Engine | list assigned modules | `GetAnalyticsModules` → `…Response` | — | — |
+| GetServiceCapabilities | Engine | analytics service capabilities | `GetServiceCapabilities` → `…Response` | ✓ | `AnalyticsService::capabilities` |
+| GetSupportedAnalyticsModules | Engine | list supported modules for a config | `GetSupportedAnalyticsModules` → `…Response` | ✓ | `AnalyticsService::supported` |
+| GetAnalyticsModules | Engine | list assigned modules | `GetAnalyticsModules` → `…Response` | ✓ | `AnalyticsService::configurations` |
 | CreateAnalyticsModules | Engine | add modules to a config | `CreateAnalyticsModules` → `…Response` | — | — |
 | ModifyAnalyticsModules | Engine | modify existing modules | `ModifyAnalyticsModules` → `…Response` | — | — |
 | DeleteAnalyticsModules | Engine | remove modules from a config | `DeleteAnalyticsModules` → `…Response` | — | — |
 | GetAnalyticsModuleOptions | Engine | options for supported modules | `GetAnalyticsModuleOptions` → `…Response` | — | — |
 | GetSupportedMetadata | Engine | metadata a module emits | `GetSupportedMetadata` → `…Response` | — | — |
-| GetSupportedRules | Rule | list supported rules for a config | `GetSupportedRules` → `…Response` | — | — |
-| GetRules | Rule | list assigned rules | `GetRules` → `…Response` | — | — |
+| GetSupportedRules | Rule | list supported rules for a config | `GetSupportedRules` → `…Response` | ✓ | `AnalyticsService::supported` |
+| GetRules | Rule | list assigned rules | `GetRules` → `…Response` | ✓ | `AnalyticsService::configurations` |
 | CreateRules | Rule | add rules to a config | `CreateRules` → `…Response` | — | — |
 | ModifyRules | Rule | modify existing rules | `ModifyRules` → `…Response` | — | — |
 | DeleteRules | Rule | remove rules by name | `DeleteRules` → `…Response` | — | — |
 | GetRuleOptions | Rule | options for supported rules | `GetRuleOptions` → `…Response` | — | — |
 
-All operations are unimplemented; full request/response detail follows.
+Rows marked ✓ are implemented; the code is authoritative for them. The request/response
+detail below covers every operation, the implemented reads included.
 
 ---
 

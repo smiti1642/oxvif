@@ -6,7 +6,9 @@
 
 - **WSDL:** https://www.onvif.org/ver10/media/wsdl/media.wsdl · https://www.onvif.org/ver20/media/wsdl/media.wsdl
 - **ONVIF Profile:** S (input) / T (output, backchannel)
-- **oxvif status:** ◐ input config covered; outputs/decoders/backchannel mostly unimplemented.
+- **oxvif status:** ◐ source, output and decoder configurations covered on both services through
+  `AudioConfigurations` (`audio_configurations`, bound to Media1 or Media2); the physical-output
+  list, profile add/remove and the backchannel extras are unimplemented.
 
 ---
 
@@ -17,9 +19,10 @@
 |-----------|:----:|--------|
 | GetAudioSources | ✓ | `get_audio_sources` |
 | GetAudioSourceConfigurations | ✓ | `get_audio_source_configurations` |
-| GetAudioSourceConfiguration | — | — |
-| SetAudioSourceConfiguration | — | — |
-| GetAudioSourceConfigurationOptions | — | — |
+| GetAudioSourceConfiguration | ✓ | `AudioConfigurations::get` |
+| GetCompatibleAudioSourceConfigurations | ✓ | `AudioConfigurations::list` with a profile token |
+| SetAudioSourceConfiguration | ✓ | `AudioConfigurations::set` |
+| GetAudioSourceConfigurationOptions | ✓ | `AudioConfigurations::options` |
 | Add/RemoveAudioSourceConfiguration | — | — |
 
 ### Encoders (Media1)
@@ -40,13 +43,24 @@
 | SetAudioEncoderConfiguration | ✓ | `set_audio_encoder_configuration_media2` |
 | GetAudioOutputConfigurations | ✓ | `get_audio_output_configurations_media2` |
 | GetAudioDecoderConfigurations | ✓ | `get_audio_decoder_configurations_media2` |
-| SetAudioSource/Output/DecoderConfiguration | — | — |
-| GetAudio*ConfigurationOptions (source/output/decoder) | — | — |
+| SetAudioSource/Output/DecoderConfiguration | ✓ | `AudioConfigurations::set` |
+| GetAudio*ConfigurationOptions (source/output/decoder) | ✓ | `AudioConfigurations::options` |
 
-### Outputs / backchannel (Media1 + Media2) — unimplemented
-`GetAudioOutputs` (Media1), `Get/SetAudioOutputConfiguration(s)`, `GetAudioOutputConfigurationOptions`,
-`Get/SetAudioDecoderConfiguration`, `GetAudioDecoderConfigurationOptions`,
-plus Media2 audio clips / multicast decoder (see [media2.md](media2.md)).
+A Media2-bound `AudioConfigurations::get` reads one configuration through the plural
+`GetAudio*Configurations` with a `ConfigurationToken`.
+
+### Outputs / decoders (Media1)
+| Operation | oxvif | method |
+|-----------|:----:|--------|
+| GetAudioOutputConfigurations / GetAudioDecoderConfigurations | ✓ | `AudioConfigurations::list` |
+| GetAudioOutputConfiguration / GetAudioDecoderConfiguration | ✓ | `AudioConfigurations::get` |
+| GetCompatibleAudioOutputConfigurations / GetCompatibleAudioDecoderConfigurations | ✓ | `AudioConfigurations::list` with a profile token |
+| SetAudioOutputConfiguration / SetAudioDecoderConfiguration | ✓ | `AudioConfigurations::set` |
+| GetAudioOutputConfigurationOptions / GetAudioDecoderConfigurationOptions | ✓ | `AudioConfigurations::options` |
+| Add/RemoveAudioOutputConfiguration, Add/RemoveAudioDecoderConfiguration | — | — |
+
+### Unimplemented
+`GetAudioOutputs` (Media1), plus Media2 audio clips / multicast decoder (see [media2.md](media2.md)).
 
 ---
 

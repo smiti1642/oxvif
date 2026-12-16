@@ -42,11 +42,11 @@ return arrays; `Set<Kind>Configuration` takes the config (no `ForcePersistence`)
 |------|:-----------------:|:----------------:|:-----------------------:|
 | VideoSource | ✓ | ✓ | ✓ |
 | VideoEncoder | ✓ | ✓ | ✓ |
-| AudioSource | ✓ | — | — |
+| AudioSource | ✓ | ✓ | ✓ |
 | AudioEncoder | ✓ | ✓ | ✓ |
 | Metadata | ✓ | ✓ | ✓ |
-| AudioOutput | ✓ | — | — |
-| AudioDecoder | ✓ | — | — |
+| AudioOutput | ✓ | ✓ | ✓ |
+| AudioDecoder | ✓ | ✓ | ✓ |
 | Analytics | — | (n/a) | — |
 
 (`GetVideoEncoderConfiguration` single-token lookup is implemented via `get_video_encoder_configuration_media2`.)

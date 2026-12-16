@@ -47,14 +47,18 @@ For each configuration **kind** the WSDL repeats the same operation set. oxvif c
 | Kind | Add/Remove to profile | GetConfigurations | GetConfiguration | SetConfiguration | GetConfigurationOptions | GetCompatible… |
 |------|:---------------------:|:-----------------:|:----------------:|:----------------:|:-----------------------:|:--------------:|
 | VideoSource | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| VideoEncoder | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| AudioSource | — / — | ✓ | — | — | — | — |
+| VideoEncoder | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| AudioSource | — / — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | AudioEncoder | — / — | ✓ | ✓ | ✓ | ✓ | — |
 | VideoAnalytics | — / — | — | — | — | (n/a) | — |
 | Metadata | — / — | — | — | — | — | — |
-| AudioOutput | — / — | — | — | — | — | — |
-| AudioDecoder | — / — | — | — | — | — | — |
+| AudioOutput | — / — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| AudioDecoder | — / — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PTZ | — / — | (PTZ service) | — | — | — | — |
+
+The audio source, output and decoder cells beyond `GetAudioSourceConfigurations` are served by
+`AudioConfigurations` ([audio.md](audio.md)); `GetCompatibleVideoEncoderConfigurations` by
+`media_compatible_video_encoders`.
 
 Operation names follow `Add<Kind>Configuration`, `Remove<Kind>Configuration`,
 `Get<Kind>Configurations`, `Get<Kind>Configuration`, `Set<Kind>Configuration`,

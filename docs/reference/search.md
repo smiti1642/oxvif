@@ -5,11 +5,13 @@
 - **WSDL:** https://www.onvif.org/ver10/search.wsdl
 - **Namespace:** `http://www.onvif.org/ver10/search/wsdl` (prefix `tse`)
 - **ONVIF Profile:** G
-- **oxvif status:** ◐ implemented in `src/client/recording.rs` (4 of 14 operations)
+- **oxvif status:** ◐ implemented in `src/client/recording.rs` and `src/recording/timeline.rs` (9 of 14 operations)
 
-oxvif covers the recording-search session (find → poll → end). Unimplemented: summary/info/media
-attributes and the **event / PTZ-position / metadata** search sessions
-(`FindEvents` + `GetEventSearchResults`, `FindPTZPosition` + `GetPTZPositionSearchResults`).
+oxvif covers the recording-search session (find → poll → end) and, through `RecordingTimeline`
+(`recording_timeline`), the summary, recording information, media attributes and the **event**
+search session. Unimplemented: the **PTZ-position / metadata** search sessions
+(`FindPTZPosition` + `GetPTZPositionSearchResults`, `FindMetadata` + `GetMetadataSearchResults`)
+and the deprecated `GetSearchState`.
 
 > **Real-camera shape (verified GeoVision).** `GetRecordingSearchResultsResponse`
 > wraps `SearchState` and the `RecordingInformation` entries in a **`ResultList`**
@@ -27,11 +29,11 @@ attributes and the **event / PTZ-position / metadata** search sessions
 | GetRecordingSearchResults | poll recording results | ✓ | `get_recording_search_results` |
 | EndSearch | end a search session | ✓ | `end_search` |
 | GetServiceCapabilities | search service capabilities | ✓ | `search_get_service_capabilities` |
-| GetRecordingSummary | overview of all recorded data | — | — |
-| GetRecordingInformation | details of one recording | — | — |
-| GetMediaAttributes | track attributes at a time | — | — |
-| FindEvents | start event search | — | — |
-| GetEventSearchResults | poll event results | — | — |
+| GetRecordingSummary | overview of all recorded data | ✓ | `RecordingTimeline::summary` |
+| GetRecordingInformation | details of one recording | ✓ | `RecordingTimeline::information` |
+| GetMediaAttributes | track attributes at a time | ✓ | `RecordingTimeline::media_attributes` |
+| FindEvents | start event search | ✓ | `RecordingTimeline::event_search`, then `EventSearch::run` |
+| GetEventSearchResults | poll event results | ✓ | `EventSearch::run` |
 | FindPTZPosition | start PTZ-position search | — | — |
 | GetPTZPositionSearchResults | poll PTZ-position results | — | — |
 | FindMetadata | start metadata search | — | — |
@@ -42,7 +44,10 @@ attributes and the **event / PTZ-position / metadata** search sessions
 
 ---
 
-## Request / response patterns (unimplemented)
+## Request / response patterns
+
+Rows marked ✓ above are implemented; the code is authoritative for them, and their entries
+below are kept for reference.
 
 #### GetServiceCapabilities
 - **Req:** _(empty)_ · **Resp:** `Capabilities` `tse:Capabilities` [1]

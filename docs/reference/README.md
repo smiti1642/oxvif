@@ -16,11 +16,13 @@ request/response field structure so a new method can be written against the real
 - **Cardinality:** `[1]` required · `[0..1]` optional · `[0..*]` repeated · `[1..*]` one-or-more · `(attr)` attribute.
 - Every file cites its **source WSDL/schema URL**. Anything not verified against the schema is
   marked `(unverified)` rather than guessed.
-- oxvif coverage is taken from [`OPERATIONS.md`](../../OPERATIONS.md) and
-  `src/client/*.rs`.
-- **Already-implemented operations are not field-expanded** — the code in `src/client/*.rs` and
-  `src/types/*.rs` is the source of truth (avoids doc drift). Field detail is given only for
-  operations oxvif has **not** built yet.
+- oxvif coverage is taken from [`OPERATIONS.md`](../../OPERATIONS.md) and the client sources:
+  `src/client/*.rs` plus the scoped services outside it (`src/analytics.rs`,
+  `src/audio_configuration.rs`, `src/media_workflow.rs`, `src/recording/`).
+- **Already-implemented operations are not field-expanded** — the client sources and
+  `src/types/*.rs` are the source of truth (avoids doc drift). Field detail is given only for
+  operations oxvif has **not** built yet. Where an operation was implemented after its page was
+  written, the page may keep its existing entry; the page says so, and the code is authoritative.
 - **Cross-service types** (`tt:Config`, `tt:ReferenceToken`, `tt:PTZVector`, …) live once in
   [types.md](types.md); service files link there rather than repeating them.
 
@@ -41,14 +43,14 @@ request/response field structure so a new method can be written against the real
 | Recording Control | [recording.md](recording.md) | `ver10/recording.wsdl` | `trc` | ✅ |
 | Recording Search | [search.md](search.md) | `ver10/search.wsdl` | `tse` | ✅ |
 | Replay Control | [replay.md](replay.md) | `ver10/replay.wsdl` | `trp` | ✅ |
+| Analytics | [analytics.md](analytics.md) | `ver20/analytics/wsdl` | `tan` | ◐ |
+| DeviceIO | [deviceio.md](deviceio.md) | `ver10/deviceio.wsdl` | `tmd` | ◐ |
 | WS-Discovery | [discovery.md](discovery.md) | WS-Discovery 1.1 | `d`/`dn` | ◐ |
 
 ### Not yet started (Profiles A/C/D)
 
 | Service | File | WSDL | ns prefix | Profile | oxvif |
 |---------|------|------|:---------:|:-------:|:-----:|
-| Analytics | [analytics.md](analytics.md) | `ver20/analytics/wsdl` | `tan` | T/M | ❌ |
-| DeviceIO | [deviceio.md](deviceio.md) | `ver10/deviceio.wsdl` | `tmd` | T | ❌ |
 | Receiver | [receiver.md](receiver.md) | `ver10/receiver.wsdl` | `trv` | — | ❌ |
 | Access Control (PACS) | [accesscontrol.md](accesscontrol.md) | `ver10/pacs` | `tac` | C | ❌ |
 | Door Control | [doorcontrol.md](doorcontrol.md) | `ver10/pacs` | `tdc` | C | ❌ |

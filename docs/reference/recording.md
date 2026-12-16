@@ -5,12 +5,13 @@
 - **WSDL:** https://www.onvif.org/ver10/recording.wsdl
 - **Namespace:** `http://www.onvif.org/ver10/recording/wsdl` (prefix `trc`)
 - **ONVIF Profile:** G
-- **oxvif status:** ◐ implemented in `src/client/recording.rs` (11 of 22 operations)
+- **oxvif status:** ◐ implemented in `src/client/recording.rs` and `src/recording/export.rs` (14 of 22 operations)
 
-oxvif covers the create/delete lifecycle for recordings, tracks, and jobs, plus job mode/state.
-Unimplemented: the **configuration getters/setters** (recording/track/job), **options**, and the
-**export** family (`SetRecordingConfiguration`, `SetTrackConfiguration`,
-`GetRecordingOptions`).
+oxvif covers the create/delete lifecycle for recordings, tracks, and jobs, plus job mode/state,
+and starts, polls and stops exports through `ExportService` (`recording_exports`).
+Unimplemented: the **configuration getters/setters** (recording/track/job), **options**
+(`SetRecordingConfiguration`, `SetTrackConfiguration`, `GetRecordingOptions`), and
+`OverrideSegmentDuration`.
 
 > **Real-camera shape (verified GeoVision / Hanwha).** `GetRecordingsResponse`
 > contains repeated **`RecordingItem`** (singular — not `RecordingItems`); each
@@ -44,14 +45,17 @@ Unimplemented: the **configuration getters/setters** (recording/track/job), **op
 | SetTrackConfiguration | modify track config | — | — |
 | GetRecordingJobConfiguration | read job config | — | — |
 | SetRecordingJobConfiguration | modify job config | — | — |
-| ExportRecordedData | export recordings to storage | — | — |
-| StopExportRecordedData | stop an export | — | — |
-| GetExportRecordedDataState | export progress | — | — |
+| ExportRecordedData | export recordings to storage | ✓ | `ExportService::start` |
+| StopExportRecordedData | stop an export | ✓ | `ExportJob::cancel` |
+| GetExportRecordedDataState | export progress | ✓ | `ExportJob::progress` |
 | OverrideSegmentDuration | adjust segment timing | — | — |
 
 ---
 
-## Request / response detail (unimplemented)
+## Request / response detail
+
+Rows marked ✓ above are implemented; the code is authoritative for them, and their entries
+below are kept for reference.
 
 Standard `trc`/`tt` shapes — verify config types against recording.wsdl when implementing.
 

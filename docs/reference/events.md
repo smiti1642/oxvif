@@ -28,7 +28,7 @@ ONVIF events span several portTypes: the device `EventPortType`, the per-subscri
 | Notify (consumer) | NotificationConsumer | receive pushed `Notify` | ✓ | `notification_listener` |
 | _(poll loop helper)_ | — | continuous stream | ✓ | `event_stream` |
 | GetServiceCapabilities | Event | event service capabilities | ✓ | `events_get_service_capabilities` |
-| Seek | PullPointSubscription | replay events from a timestamp | — | — |
+| Seek | PullPointSubscription | replay events from a timestamp | ✓ | `seek_referenced_pull_point` |
 | GetCurrentMessage | NotificationProducer | latest message for a topic | — | — |
 | PauseSubscription | PausableSubscriptionManager | pause delivery | — | — |
 | ResumeSubscription | PausableSubscriptionManager | resume delivery | — | — |
@@ -41,7 +41,10 @@ not used by ONVIF devices in practice — the ONVIF pull-point flow above is the
 
 ---
 
-## Request / response detail (unimplemented)
+## Request / response detail
+
+Rows marked ✓ above are implemented; the code is authoritative for them, and their entries
+below are kept for reference.
 
 #### GetServiceCapabilities
 - **Req:** _(empty)_ · **Resp:** `Capabilities` `tev:Capabilities` [1]
