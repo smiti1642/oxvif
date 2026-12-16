@@ -4,7 +4,7 @@
 
 Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
 (`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`)
-and A6 (`713e64a`). A5 open.
+and A6 (`713e64a`). A5 and A7 open; A7 was added on 2026-12-16.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -18,7 +18,7 @@ upgrade and reach what is already delivered**, not adding ONVIF services.
 | --- | --- |
 | [Evidence and limits](#evidence-and-limits) | Survey source and what this plan verified itself |
 | [Downstream observations and current state](#downstream-observations-and-current-state) | Each observation against 0.18 source |
-| [Work packages](#work-packages) | A1–A6 direction and completion criteria |
+| [Work packages](#work-packages) | A1–A7 direction and completion criteria |
 | [Delivery order](#delivery-order) | Dependencies, version number and release gate |
 | [Decisions](#decisions) | Items the maintainer must decide |
 | [Out of scope](#out-of-scope) | Deliberate omissions and why |
@@ -56,6 +56,7 @@ upgrade and reach what is already delivered**, not adding ONVIF services.
 | U8 | The survey says PRs #16 and #17 were "closed without merging" | Both were integrated: #16 (dmm) as `f9448e5`, #17 (luca-seemann) as `563bbcf`, both released in 0.17.0. [CHANGELOG.md:255](../../CHANGELOG.md) says only "contributor attribution retained" without naming anyone | How it looks from outside |
 | U9 | Building a runtime and calling through `block_on` (jthope) | No synchronous API | Not doing; see [Out of scope](#out-of-scope) |
 | U10 | A custom `Transport` adding its own TLS certificate checks (irisd) | The `soap_post` signature at [transport.rs:126](../../src/transport.rs) is unchanged from 0.12 to 0.18, and every added method has a default | None; keep it that way |
+| U11 | Downstream projects are mostly NVR and server software, likely run on Linux (maintainer's observation, 2026-12-16; the survey recorded no platforms, so this is unverified) | No document mentions Docker or a firewall; development and lab validation run on Windows, and Linux behaviour is known only from CI tests on x86_64 and aarch64 | Linux deployment of discovery is undocumented and unmeasured |
 
 ## Work packages
 
@@ -214,18 +215,64 @@ Completion:
 - [x] CONTRIBUTING is synchronized in both languages.
 - Adding GitHub labels is an outward-facing action; see [D5](#decisions).
 
+### A7 — Discovery on Linux servers and in containers (documentation)
+
+Goal: a user whose multicast discovery finds nothing on a Linux server or in a
+container learns why and what to use instead (U11).
+
+Expected failure modes, to be confirmed by measurement before anything is
+written as fact:
+
+- **Docker bridge network**: the multicast Probe does not leave the container's
+  network, so no camera receives it. `--network host` avoids this.
+- **Host firewall with default-deny inbound** (ufw, firewalld): replies come
+  from the camera's address and port 3702 to the probe's ephemeral port.
+  Connection tracking does not match them to a send addressed to the multicast
+  group, so they are dropped as new inbound traffic.
+- **Unicast probes avoid both**: the reply comes from the address the probe was
+  sent to, which connection tracking matches and NAT routes back. A3's
+  `probe_unicast_targets` is the alternative to document.
+
+Work:
+
+- Measure first, on a Linux host on the camera LAN that the maintainer names.
+  Changing its firewall or running Docker on it needs the maintainer's consent.
+  Unicast probes go only to addresses the maintainer lists. For each case
+  (firewall off/on; Docker bridge/host network), run the multicast `probe` and
+  `probe_unicast_targets` against the same camera and record what each returns.
+  WSL2 in its default NAT mode is one more data point, not a substitute.
+- `LIBRARY_GUIDE` (both languages): a subsection under WS-Discovery covering
+  the measured symptoms, the cause, and the fixes: host networking, a firewall
+  rule admitting UDP from source port 3702 on the camera subnet, and
+  `probe_unicast_targets`. Show only commands that were run in the measurement.
+- The `///` of the multicast probe functions: an empty result can mean the
+  replies were filtered, not that no device answered.
+- Not in scope: changing discovery behaviour, detecting a firewall, or a CLI
+  change.
+
+Completion:
+
+- [ ] Every case above measured on Linux and recorded in delivery evidence:
+      distribution, firewall state, Docker network mode, call, and result.
+- [ ] The guide subsection is synchronized in both languages, and states only
+      measured behaviour.
+- [ ] The probe functions' docs name the empty-result ambiguity; the code gate
+      and both `cargo doc` forms under `RUSTDOCFLAGS="-D warnings"` pass.
+
 ## Delivery order
 
 1. **A1** first: it is the only breaking change, and the other packages' examples are final only after it.
 2. **A2** after A1: the new `From` impl and error examples build on `non_exhaustive`.
 3. **A3** and **A6** are independent of the first two and can run in parallel.
 4. **A4** and **A5** last: they describe the final API from A1–A3.
+5. **A7** is independent of the others, but needs a Linux host on the camera LAN first.
 
 A1 is breaking, so the version is **0.19.0**. Each work package is its own
 commit, following CLAUDE.md's commit discipline and its Before every commit rules.
 
 **Release gate** (maintainer decision, 2026-12-16): 0.19.0 is released only after
-all of A1–A6 are complete. A1 does not ship on its own in an interim release.
+all of A1–A7 are complete (A7 added to the plan, and so to the gate, on
+2026-12-16). A1 does not ship on its own in an interim release.
 Publishing still needs its own authorization, as stated at the top of this plan.
 
 ## Decisions
@@ -260,7 +307,8 @@ Publishing still needs its own authorization, as stated at the top of this plan.
   change and A2 adds a public conversion, so both have no small test set and
   run the full gate. The full gate runs again before the 0.19.0 release.
   A4 and A5 add compiled examples, so they run the doc tests or examples they
-  add. A6 changes prose only and runs no cargo command.
+  add. A6 changes prose only and runs no cargo command. A7's guide text is prose;
+  its `///` changes run the code gate and both `cargo doc` forms.
 - A1 affects every feature combination: run the per-feature warning sweep
   before release; every feature must report 0.
 - When intra-doc links are added, `cargo doc --no-deps --all-features` and
