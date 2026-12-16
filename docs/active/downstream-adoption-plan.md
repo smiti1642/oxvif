@@ -4,7 +4,8 @@
 
 Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
 (`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`)
-and A6 (`713e64a`). A5 and A7 open; A7 was added on 2026-12-16.
+and A6 (`713e64a`). A5 and A7 open; A7 was added on 2026-12-16, and its WSL2 and firewall cases are
+measured (Docker waits for a Linux host).
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -469,3 +470,39 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 - Checks: fmt, both clippy lines, the touched doctests with and without
   features, the privacy tests, both `cargo doc` forms under
   `RUSTDOCFLAGS="-D warnings"`. No version change.
+
+### A7 — WSL2 measurement (2026-12-16, partial)
+
+- Host: Ubuntu 20.04.6 LTS under WSL2 on Windows 10 19045, kernel
+  6.18.54.1-microsoft-standard-WSL2. Windows 10 offers WSL only in NAT mode.
+- Tools, built from this tree at `8864f34` with Rust 1.99.1 and deleted
+  afterwards: a program printing what `discovery::probe_result(3 s)` and
+  `probe_unicast_targets(.., &UnicastProbeOptions::default())` return, and a
+  stand-in camera built on `mock::DiscoveryResponder::spawn_many("0.0.0.0:3702",
+  Some(interface), ..)`.
+- **WSL2 NAT**: `probe_result` inside WSL returned `Ok` with 0 devices. The
+  same call on the Windows host, on the same LAN, returned 181. Unicast from WSL
+  to a LAN camera was not measured, at the maintainer's choice.
+- **Firewall**: the stand-in ran in a network namespace behind a veth pair
+  (camera 10.77.0.2, WSL side 10.77.0.1), so no packet reached the LAN.
+
+  | ufw | `probe_result` | `probe_unicast_targets` | Observed |
+  | --- | --- | --- | --- |
+  | inactive | 1 device | 1 device | replies on the wire |
+  | active, default deny incoming | `Ok`, 0 devices | 1 device | the multicast reply was on the wire; one `UFW BLOCK` kernel line for `SRC=10.77.0.2 SPT=3702` |
+  | active, plus `ufw allow proto udp from 10.77.0.0/24 port 3702` | 1 device | 1 device | |
+
+  This confirms the firewall hypothesis on this kernel: the camera answered,
+  ufw dropped the reply to the multicast probe, and `probe_result` reported
+  success with an empty list. The unicast reply passed because it matches the
+  connection-tracking entry of the probe. The `ufw allow` line above is a
+  command the guide may show.
+- Not measured: Docker (deferred by the maintainer to a Linux host), firewalld,
+  hand-written nftables rules, and unicast across the WSL NAT. A7's first box
+  stays open until Docker is measured.
+- Teardown checked: ufw inactive again (`ENABLED=no`), no rule naming 3702 in
+  `/etc/ufw/user.rules`, namespace and veth gone. `ufw default` rewrote
+  `/etc/default/ufw` as DROP/ACCEPT/DROP. The earlier values were not recorded;
+  these are the package defaults, and they have no effect while ufw is inactive.
+- Deleted: the WSL build directory (402 MB) and the Windows one (486 MB). The
+  crates fetched into WSL's `~/.cargo/registry` stay in that shared cache.

@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）與 A6（`713e64a`）。A5、A7 未完成；A7 於 2026-12-16 加入。程式走訪基準為 `master`
+狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）與 A6（`713e64a`）。A5、A7 未完成；A7 於 2026-12-16 加入，WSL2 與防火牆情境已實測（Docker 待 Linux 主機）。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -404,3 +404,34 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   或 `set_user` 本體中的 `tt:Password`。指南已寫明此點。
 - 檢查：fmt、兩條 clippy、受影響 doctest（有無 feature）、隱私測試，以及在
   `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。未變更版本號。
+
+### A7 — WSL2 實測（2026-12-16，部分）
+
+- 主機：Windows 10 19045 上 WSL2 的 Ubuntu 20.04.6 LTS，kernel
+  6.18.54.1-microsoft-standard-WSL2。Windows 10 上的 WSL 只有 NAT 模式。
+- 工具以本樹 `8864f34`、Rust 1.99.1 建置，用完即刪：一個程式印出
+  `discovery::probe_result(3 s)` 與 `probe_unicast_targets(.., &UnicastProbeOptions::default())`
+  的回傳結果；另一個以 `mock::DiscoveryResponder::spawn_many("0.0.0.0:3702",
+  Some(interface), ..)` 充當攝影機。
+- **WSL2 NAT**：在 WSL 內呼叫 `probe_result` 回傳 `Ok`，0 台裝置；同時間在同一個
+  LAN 的 Windows 主機上呼叫，回傳 181 台。從 WSL 對 LAN 攝影機的單播探測依維護者
+  選擇未測。
+- **防火牆**：替身攝影機跑在 veth 後方的 network namespace 中（攝影機 10.77.0.2，
+  WSL 端 10.77.0.1），沒有任何封包送到 LAN。
+
+  | ufw | `probe_result` | `probe_unicast_targets` | 觀察 |
+  | --- | --- | --- | --- |
+  | 未啟用 | 1 台 | 1 台 | 線上看得到回應 |
+  | 啟用，預設拒絕入站 | `Ok`，0 台 | 1 台 | 多播的回應有出現在線上；kernel log 有一筆 `SRC=10.77.0.2 SPT=3702` 的 `UFW BLOCK` |
+  | 啟用，另加 `ufw allow proto udp from 10.77.0.0/24 port 3702` | 1 台 | 1 台 | |
+
+  這在此 kernel 上證實了防火牆的假設：攝影機有回應，ufw 丟棄了多播探測的回應，而
+  `probe_result` 回報成功並給出空清單。單播的回應能通過，是因為它對得上探測封包的
+  連線追蹤紀錄。上表的 `ufw allow` 可作為指南中列出的指令。
+- 未測：Docker（維護者延到有 Linux 主機時再測）、firewalld、手寫 nftables 規則，以及
+  穿過 WSL NAT 的單播。在 Docker 實測前，A7 第一個勾選框維持未勾。
+- 已確認還原：ufw 回到未啟用（`ENABLED=no`），`/etc/ufw/user.rules` 中沒有含 3702
+  的規則，namespace 與 veth 都已移除。`ufw default` 把 `/etc/default/ufw` 改寫為
+  DROP/ACCEPT/DROP；原本的值未記錄，但這是套件預設值，而且 ufw 未啟用時不生效。
+- 已刪除：WSL 內的建置目錄（402 MB）與 Windows 端的建置目錄（486 MB）。下載到 WSL
+  `~/.cargo/registry` 的 crate 留在該共用快取中。
