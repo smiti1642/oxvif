@@ -35,7 +35,36 @@ use crate::transport::TransportError;
 /// * [`RecordingSearchIncomplete`](OnvifError::RecordingSearchIncomplete) — the
 ///   bounded Vec search helper stopped without Completed. The report API retains
 ///   partial results and cleanup evidence in its dedicated workflow failure.
+///
+/// # Matching
+///
+/// This enum is `#[non_exhaustive]`: a minor release may add variants, so a
+/// `match` outside this crate needs a wildcard arm.
+///
+/// ```
+/// fn kind(err: &oxvif::OnvifError) -> &'static str {
+///     match err {
+///         oxvif::OnvifError::Transport(_) => "transport",
+///         oxvif::OnvifError::Soap(_) => "soap",
+///         _ => "other",
+///     }
+/// }
+/// ```
+///
+/// A `match` that lists every variant and no wildcard does not compile:
+///
+/// ```compile_fail,E0004
+/// fn kind(err: &oxvif::OnvifError) -> &'static str {
+///     match err {
+///         oxvif::OnvifError::Transport(_) => "transport",
+///         oxvif::OnvifError::Soap(_) => "soap",
+///         oxvif::OnvifError::InvalidArgument(_) => "argument",
+///         oxvif::OnvifError::RecordingSearchIncomplete { .. } => "search",
+///     }
+/// }
+/// ```
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum OnvifError {
     #[error(transparent)]
     Transport(#[from] TransportError),

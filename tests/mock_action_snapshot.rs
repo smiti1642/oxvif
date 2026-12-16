@@ -84,6 +84,9 @@ fn outcome<T>(r: Result<T, OnvifError>) -> String {
             format!("search-incomplete:{reason}")
         }
         Err(OnvifError::Transport(e)) => format!("transport:{e}"),
+        // `OnvifError` and `SoapError` are non-exhaustive; a variant added later
+        // still gets a distinct outcome instead of failing to compile.
+        Err(e) => format!("other:{e}"),
     }
 }
 

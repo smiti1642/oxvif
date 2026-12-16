@@ -86,8 +86,43 @@ impl CheckStatus {
 /// Machine-readable classification of a failing check's underlying error.
 /// Lets consumers group faults across brands (by `subcode`) and separate genuine
 /// device faults from client-side preconditions or transport problems.
+///
+/// # Matching
+///
+/// This enum is `#[non_exhaustive]`: the classification grows, and a minor
+/// release may add classes, so a `match` outside this crate needs a wildcard
+/// arm.
+///
+/// ```
+/// use oxvif::health::ErrorClass;
+///
+/// fn label(class: ErrorClass) -> &'static str {
+///     match class {
+///         ErrorClass::SoapFault => "device fault",
+///         ErrorClass::Http => "network",
+///         _ => "other",
+///     }
+/// }
+/// ```
+///
+/// A `match` that lists every variant and no wildcard does not compile:
+///
+/// ```compile_fail,E0004
+/// use oxvif::health::ErrorClass;
+///
+/// fn kind(class: ErrorClass) -> &'static str {
+///     match class {
+///         ErrorClass::SoapFault => "fault",
+///         ErrorClass::Precondition => "precondition",
+///         ErrorClass::Parse => "parse",
+///         ErrorClass::Http => "http",
+///         ErrorClass::InvalidArgument => "argument",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorClass {
     /// Device returned a `<s:Fault>`.
     SoapFault,

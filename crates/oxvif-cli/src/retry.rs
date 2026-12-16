@@ -8,6 +8,8 @@ pub(crate) fn is_retryable_onvif_error(error: &OnvifError) -> bool {
         OnvifError::Soap(_)
         | OnvifError::InvalidArgument(_)
         | OnvifError::RecordingSearchIncomplete { .. } => false,
+        // A variant added in a later oxvif release is not known to be transient.
+        _ => false,
     }
 }
 
@@ -21,6 +23,8 @@ pub(crate) fn is_retryable_transport_error(error: &TransportError) -> bool {
             matches!(*status, 408 | 425 | 429 | 502 | 503 | 504)
         }
         TransportError::ResponseTooLarge { .. } => false,
+        // A variant added in a later oxvif release is not known to be transient.
+        _ => false,
     }
 }
 

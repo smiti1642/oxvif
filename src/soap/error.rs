@@ -28,7 +28,42 @@ impl std::fmt::Display for XmlResource {
 }
 
 /// Errors arising from SOAP response parsing or device-reported faults.
+///
+/// # Matching
+///
+/// This enum is `#[non_exhaustive]`: a minor release may add variants, so a
+/// `match` outside this crate needs a wildcard arm.
+///
+/// ```
+/// use oxvif::soap::SoapError;
+///
+/// fn subcode(err: &SoapError) -> Option<&str> {
+///     match err {
+///         SoapError::Fault { subcode, .. } => subcode.as_deref(),
+///         _ => None,
+///     }
+/// }
+/// ```
+///
+/// A `match` that lists every variant and no wildcard does not compile:
+///
+/// ```compile_fail,E0004
+/// use oxvif::soap::SoapError;
+///
+/// fn kind(err: &SoapError) -> &'static str {
+///     match err {
+///         SoapError::XmlParse(_) => "xml",
+///         SoapError::ResourceLimit { .. } => "limit",
+///         SoapError::MissingBody => "body",
+///         SoapError::MissingField(_) => "field",
+///         SoapError::UnexpectedResponse(_) => "response",
+///         SoapError::Fault { .. } => "fault",
+///         SoapError::InvalidValue { .. } => "value",
+///     }
+/// }
+/// ```
 #[derive(Debug, Error, PartialEq)]
+#[non_exhaustive]
 pub enum SoapError {
     /// The raw response bytes could not be parsed as XML.
     #[error("XML parse error: {0}")]

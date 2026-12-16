@@ -21,6 +21,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Breaking
+
+- `OnvifError`, `SoapError`, `TransportError`, `HttpTransportBuildError` and
+  `health::ErrorClass` are now `#[non_exhaustive]`, so later minor releases can
+  add variants without breaking downstream code. A `match` on one of them
+  outside oxvif must now end with a wildcard arm. This is the one-time break:
+
+  ```rust
+  match err {
+      OnvifError::Transport(e) => retry(e),
+      OnvifError::Soap(e) => report(e),
+      _ => give_up(), // new: required from 0.19
+  }
+  ```
+
+  Construction, `matches!` and `if let` are unaffected; only a `match` that
+  names every variant needs the extra arm.
+  `stream_probe::talkback::InputError` stays exhaustive: its two states, `Full`
+  and `Closed`, map one-to-one onto channel semantics.
+
 ### Changed
 
 - GitHub Releases attach only the CLI portable archives and Debian packages.

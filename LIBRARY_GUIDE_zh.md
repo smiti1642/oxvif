@@ -872,6 +872,7 @@ error match 必須加入此 variant。格式錯誤、未閉合、多 root、DTD�
 `Result<RecordingSearchReport, Box<RecordingSearchFailure>>`：
 
 ```rust
+#[non_exhaustive]
 pub enum OnvifError {
     Transport(TransportError),
     Soap(SoapError),
@@ -893,6 +894,10 @@ match client.get_capabilities().await {
     Err(e) => eprintln!("Other: {e}"),
 }
 ```
+
+自 0.19 起，`OnvifError`、`SoapError`、`TransportError`、`HttpTransportBuildError`
+與 `health::ErrorClass` 皆為 `#[non_exhaustive]`：minor 版本可能新增 variant，因此在
+crate 外對它們的每個 `match` 都必須有 wildcard 分支，如上例最後一個分支。
 
 HTTP 500 會先視為 transport success，讓 SOAP layer 解析 `<s:Fault>` 詳細內容。
 

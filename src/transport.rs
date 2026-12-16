@@ -59,7 +59,39 @@ impl Default for HttpTransportOptions {
 // ── Error ─────────────────────────────────────────────────────────────────────
 
 /// Errors produced by the transport layer before SOAP parsing begins.
+///
+/// # Matching
+///
+/// This enum is `#[non_exhaustive]`: a minor release may add variants, so a
+/// `match` outside this crate needs a wildcard arm.
+///
+/// ```
+/// use oxvif::transport::TransportError;
+///
+/// fn status(err: &TransportError) -> Option<u16> {
+///     match err {
+///         TransportError::HttpStatus { status, .. } => Some(*status),
+///         _ => None,
+///     }
+/// }
+/// ```
+///
+/// A `match` that lists every variant and no wildcard does not compile:
+///
+/// ```compile_fail,E0004
+/// use oxvif::transport::TransportError;
+///
+/// fn kind(err: &TransportError) -> &'static str {
+///     match err {
+///         TransportError::Deadline => "deadline",
+///         TransportError::Http(_) => "http",
+///         TransportError::HttpStatus { .. } => "status",
+///         TransportError::ResponseTooLarge { .. } => "size",
+///     }
+/// }
+/// ```
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum TransportError {
     /// The complete SOAP exchange exceeded its request budget.
     #[error("SOAP request deadline elapsed")]
@@ -84,7 +116,43 @@ pub enum TransportError {
 }
 
 /// Errors returned while constructing the production HTTP transport.
+///
+/// # Matching
+///
+/// This enum is `#[non_exhaustive]`: a minor release may add variants, for
+/// example new option validations, so a `match` outside this crate needs a
+/// wildcard arm.
+///
+/// ```
+/// use oxvif::transport::HttpTransportBuildError;
+///
+/// fn bundle(err: &HttpTransportBuildError) -> Option<usize> {
+///     match err {
+///         HttpTransportBuildError::PrivateKeyMaterial { index }
+///         | HttpTransportBuildError::EmptyCertificateBundle { index } => Some(*index),
+///         _ => None,
+///     }
+/// }
+/// ```
+///
+/// A `match` that lists every variant and no wildcard does not compile:
+///
+/// ```compile_fail,E0004
+/// use oxvif::transport::HttpTransportBuildError;
+///
+/// fn kind(err: &HttpTransportBuildError) -> &'static str {
+///     match err {
+///         HttpTransportBuildError::InvalidTimeout => "timeout",
+///         HttpTransportBuildError::InvalidResponseLimit => "limit",
+///         HttpTransportBuildError::PrivateKeyMaterial { .. } => "key",
+///         HttpTransportBuildError::InvalidCertificate { .. } => "certificate",
+///         HttpTransportBuildError::EmptyCertificateBundle { .. } => "empty",
+///         HttpTransportBuildError::Client(_) => "client",
+///     }
+/// }
+/// ```
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum HttpTransportBuildError {
     /// A zero deadline would disable the intended positive time budget.
     #[error("HTTP timeout must be greater than zero")]

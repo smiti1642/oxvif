@@ -1716,6 +1716,7 @@ Stateless ONVIF RPCs return `Result<T, OnvifError>`; owned recording report APIs
 return `Result<RecordingSearchReport, Box<RecordingSearchFailure>>`:
 
 ```rust
+#[non_exhaustive]
 pub enum OnvifError {
     Transport(TransportError),  // network / TLS / unexpected HTTP status
     Soap(SoapError),            // parse failure, missing field, or SOAP Fault
@@ -1741,6 +1742,11 @@ match client.get_capabilities().await {
     Err(e) => eprintln!("Other: {e}"),
 }
 ```
+
+`OnvifError`, `SoapError`, `TransportError`, `HttpTransportBuildError` and
+`health::ErrorClass` are `#[non_exhaustive]` from 0.19: a minor release may add
+variants, so every `match` on them outside the crate needs a wildcard arm, as
+the last arm above does.
 
 > HTTP 500 is treated as `Ok` so the SOAP layer can parse the `<s:Fault>` detail.
 
