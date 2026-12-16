@@ -508,6 +508,16 @@ pub mod types;
 #[cfg(test)]
 mod tests;
 
+// Compile the public migration guide's code blocks, in both languages, so an
+// API change that breaks an "after upgrade" example fails `cargo test --doc`.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/migration.md")]
+pub struct MigrationGuideDoctests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../docs/migration_zh.md")]
+pub struct MigrationGuideZhDoctests;
+
 pub use client::{OnvifClient, notification_listener, notification_listener_with_peer};
 pub use discovery::{
     DiscoveredDevice, DiscoveryEvent, DiscoveryInterface, UnicastProbeMatch, UnicastProbeOptions,

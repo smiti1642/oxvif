@@ -121,7 +121,9 @@ gate, and only a release runs all of it.**
 Before treating a doc as prose, check that nothing reads it: grep for
 `include_str!` and `read_to_string` naming it. At 2026-12-16 the only such docs
 are `docs/cli-maintenance.md` and `docs/cli-maintenance_zh.md`, read by
-`documented_maintenance_examples_parse` in `crates/oxvif-cli/src/main.rs`.
+`documented_maintenance_examples_parse` in `crates/oxvif-cli/src/main.rs`, and
+`docs/migration.md` and `docs/migration_zh.md`, whose Rust blocks `src/lib.rs`
+compiles as doctests (`cargo test --doc MigrationGuide`).
 
 ### The tests that cover a change
 

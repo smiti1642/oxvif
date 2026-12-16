@@ -97,6 +97,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and calling oxvif from synchronous code. Their examples are compiled as
   doctests on `OnvifSession::managed_events_recovering` and the crate front
   page. The README lists event recovery among the features.
+- New migration guide, [`docs/migration.md`](docs/migration.md)
+  ([繁體中文](docs/migration_zh.md)):
+  every source-breaking change from 0.9.0 to 0.19, grouped by API area, with
+  what to write instead, and the code you can delete in favour of
+  `media_catalogue`, `managed_events_recovering` and `probe_unicast_targets`.
+  The README links it, and its code blocks compile as doctests.
 - The `OnvifSession` quick start in the README, the crate front page and the
   library guide now reads profiles with `media_catalogue(MediaSelection::Auto)`
   and asks for the stream with `media_stream_uri`. It works on a device that

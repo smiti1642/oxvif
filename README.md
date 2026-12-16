@@ -199,6 +199,7 @@ operations, fault injection, and limitations.
 | [CLI guide](docs/oxvif-cli.md) | Installation, commands, security, fleet workflows, structured output, and exit codes. |
 | [Implemented operations](OPERATIONS.md) | Exact per-service ONVIF coverage. |
 | [Mock device reference](docs/mock-server.md) | Complete behavior and fidelity contract for the mock. |
+| [Migration guide](docs/migration.md) | Every source-breaking change since 0.9.0, by API area, and what to write instead. |
 | [Audio/metadata migration](docs/audio-metadata.md) | 0.17 Rust/JSON changes and mock limits. |
 | [Support boundaries](docs/support.md) | Versioned platform, security, compatibility, and commercial-claim limits. |
 | [Changelog](CHANGELOG.md) | Release history and current release changes. |
