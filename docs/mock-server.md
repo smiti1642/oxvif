@@ -802,7 +802,7 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 |---|---|---|
 | `GetDigitalInputs` | ● | Driven by the REST simulator. Was answered at the device endpoint in `tds:` until 0.15.0. |
 
-### 7.2 Media1 — 33 operations
+### 7.2 Media1 — 34 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -812,6 +812,7 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 | `GetVideoSourceConfigurationOptions` | ● **T** | |
 | `GetVideoEncoderConfigurations`, `GetVideoEncoderConfiguration`, `SetVideoEncoderConfiguration` | ● **T** | |
 | `GetVideoEncoderConfigurationOptions` | ● **T** | Nested `Extension` shape — see §13. |
+| `GetCompatibleVideoEncoderConfigurations` | ● | Requires an existing profile; answers the whole encoder catalogue, as Media2's profile-scoped `GetVideoEncoderConfigurations` does. |
 | `AddVideoEncoderConfiguration`, `RemoveVideoEncoderConfiguration`, `AddVideoSourceConfiguration`, `RemoveVideoSourceConfiguration` | ● | Profile bindings, visible to Media2. |
 | `GetOSD`, `GetOSDs`, `SetOSD`, `CreateOSD`, `DeleteOSD` | ● **T** | |
 | `GetStreamUri`, `GetSnapshotUri` | ○ | One canned URI for every profile. |
@@ -884,7 +885,7 @@ addresses no head at all — §6.4.
 `VideoSourceToken` (`VS_1` / `VS_2`, which disagree).
 `GetServiceCapabilities` is ○.
 
-### 7.6 Events — 8 operations
+### 7.6 Events — 9 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -893,7 +894,7 @@ addresses no head at all — §6.4.
 | `GetEventPropertiesRequest` | ○ | Topic set. Declares `tns1` on the element. |
 | `GetServiceCapabilitiesRequest` | ○ | Static read fixture. |
 | `RenewRequest`, `UnsubscribeRequest` | ● | Set expiry or remove only the addressed live pull point. Explicit receipt opt-ins disable these effects (§13.5). |
-| `SubscribeRequest`, `SetSynchronizationPointRequest` | — | Refuse by default; explicit receipt-only opt-ins do not deliver push or synchronization events (§13.5). |
+| `SubscribeRequest`, `SetSynchronizationPointRequest`, `SeekRequest` | — | Refuse by default; explicit receipt-only opt-ins do not deliver push or synchronization events, or reposition a pull point (§13.5). |
 
 ### 7.7 Recording / Search / Replay — 18 operations
 

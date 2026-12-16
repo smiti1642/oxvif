@@ -569,9 +569,9 @@ Device 共 38 項操作。裝置資訊、日期時間設定、hostname、NTP、D
 
 DeviceIO 的唯一操作是 `GetDigitalInputs`，由 REST simulator 驅動。其 endpoint 為 `{base}/onvif/deviceio`；action segment 使用小寫 `deviceio`，element namespace 則為 `…/ver10/deviceIO/wsdl`。
 
-### 7.2 Media1（33 項操作）
+### 7.2 Media1（34 項操作）
 
-Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。
+Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。
 
 `SetSynchronizationPoint` 預設拒絕；Media1 須逐項 opt-in，僅回覆收件，不產生串流效果（§13.5）。
 
@@ -604,7 +604,7 @@ Configuration／preset／tour token、座標解析、完整 Fault policy、repla
 ### 7.5 Imaging、Events、Recording、Search 與 Replay
 
 - Imaging 的七項影像操作依 `VideoSourceToken` 存取狀態，`GetServiceCapabilities` 為 static。
-- Events 建立最多四筆各有 endpoint／filter／queue／expiry 的訂閱；Pull／Renew／Unsubscribe 以回傳的存活 URL 操作。Subscribe／SetSynchronizationPoint 仍預設拒絕；逐項 receipt opt-in 不產生生命週期或推送／同步效果（§13.5）。Capability 不再宣稱 policy／push producer 支援。
+- Events 建立最多四筆各有 endpoint／filter／queue／expiry 的訂閱；Pull／Renew／Unsubscribe 以回傳的存活 URL 操作。Subscribe／SetSynchronizationPoint／Seek 仍預設拒絕；逐項 receipt opt-in 不產生生命週期、推送／同步效果，也不重新定位 pull point（§13.5）。Capability 不再宣稱 policy／push producer 支援。
 - Recording 的 recording、track 與 job 操作均由狀態支援；刪除 recording 會一併刪除所屬 job。
 - `FindRecordings` 建立有界快照與有效 token，`GetRecordingSearchResults` 依 cursor 分頁，`GetSearchState` 讀取目前狀態。
 - `EndSearch` 會釋放有效 token。明確啟用 receipt-only 時保留搜尋（§13.5）。
