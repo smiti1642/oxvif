@@ -615,6 +615,24 @@ pub fn handle_set_audio_encoder_configuration_media2(
     media::apply_audio_encoder_write(state, operation, true, effect)
 }
 
+/// The Media2 view of `media::resp_audio_configuration_options`.
+pub fn resp_audio_configuration_options_media2(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    op: &str,
+) -> String {
+    super::audio_metadata::configuration_options(state, operation, true, op)
+}
+
+/// The Media2 view of `media::handle_set_audio_configuration`.
+pub fn handle_set_audio_configuration_media2(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    op: &str,
+) -> String {
+    super::audio_metadata::set_configuration(state, operation, true, op)
+}
+
 pub fn resp_audio_output_configurations(
     state: &SharedState,
     operation: &crate::mock::request::Node,

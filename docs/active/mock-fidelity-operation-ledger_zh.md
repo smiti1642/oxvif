@@ -8,13 +8,13 @@
 
 | 分類 | 處置與證據 |
 | --- | --- |
-| 已確認 | 這是持續維護的 source inventory；checker 對照 188 路由、226 個用戶端 Action 位置（其中 17 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
+| 已確認 | 這是持續維護的 source inventory；checker 對照 200 路由、226 個用戶端 Action 位置（其中 5 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
 | 剩餘工作 | 每列 PARTIAL 是欄位／Fault／效果等稽核覆蓋，不是功能不存在。W26 整合完成不代表模擬同步效果；更廣 Media 契約由 W10／W16／W17 負責。 |
 | 下一步／完成條件 | 改路由前開啟對應 W 工作卡；完成後同步雙語 rows、checker 與精確語意測試。清冊一致不等於協定驗收。 |
 
 初始程式碼基準：`b134f73`，2026-09-10；表列含後續具名批次。本文件是專案原始碼清冊，
 不是 ONVIF schema 目錄，也不代表符合規格。它列出 **10** 個正式 sub-dispatcher
-的 **188** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
+的 **200** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
 
 先閱讀[施工檢查表](mock-fidelity-execution-checklist_zh.md)；
 政策與歷史證據保留於[主計畫](mock-fidelity-hardening-plan_zh.md)。
@@ -26,8 +26,8 @@
 | [追蹤契約](#追蹤契約) | 欄位意義及完成證據 |
 | [device](#device) | 38 個路由分支；W13 |
 | [device_io](#device-io) | 1 個路由分支；W13 |
-| [media](#media) | 42 個路由分支；W10/W26 |
-| [media2](#media2) | 37 個 Action；W10/W26 |
+| [media](#media) | 48 個路由分支；W10/W26 |
+| [media2](#media2) | 43 個 Action；W10/W26 |
 | [ptz](#ptz) | 27 個路由分支；W11 |
 | [imaging](#imaging) | 8 個路由分支；W12 |
 | [events](#events) | 9 個路由分支；W15 |
@@ -179,6 +179,12 @@ profile token 政策，PA1 提供模型組裝／容量行為；這些批次仍�
 | `media.GetAudioDecoderConfiguration` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.GetAudioDecoderConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.GetCompatibleAudioDecoderConfigurations` | `media::resp_audio_configuration` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioSourceConfigurationOptions` | `media::resp_audio_configuration_options` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioOutputConfigurationOptions` | `media::resp_audio_configuration_options` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.GetAudioDecoderConfigurationOptions` | `media::resp_audio_configuration_options` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.SetAudioSourceConfiguration` | `media::handle_set_audio_configuration` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.SetAudioOutputConfiguration` | `media::handle_set_audio_configuration` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media.SetAudioDecoderConfiguration` | `media::handle_set_audio_configuration` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.GetAudioEncoderConfiguration` | `media::resp_audio_encoder_configuration` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media.GetAudioEncoderConfigurations` | `media::resp_audio_encoder_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media.SetAudioEncoderConfiguration` | `media::handle_set_audio_encoder_configuration` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
@@ -221,6 +227,12 @@ profile token 政策，PA1 提供模型組裝／容量行為；這些批次仍�
 | `media2.SetAudioEncoderConfiguration` | `media2::handle_set_audio_encoder_configuration_media2` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media2.GetAudioOutputConfigurations` | `media2::resp_audio_output_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
 | `media2.GetAudioDecoderConfigurations` | `media2::resp_audio_decoder_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | AM1 |
+| `media2.GetAudioSourceConfigurationOptions` | `media2::resp_audio_configuration_options_media2` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media2.GetAudioOutputConfigurationOptions` | `media2::resp_audio_configuration_options_media2` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media2.GetAudioDecoderConfigurationOptions` | `media2::resp_audio_configuration_options_media2` | `state, operation, op` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media2.SetAudioSourceConfiguration` | `media2::handle_set_audio_configuration_media2` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media2.SetAudioOutputConfiguration` | `media2::handle_set_audio_configuration_media2` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `media2.SetAudioDecoderConfiguration` | `media2::handle_set_audio_configuration_media2` | `state, operation, op` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media2.GetVideoSourceModes` | `media2::resp_video_source_modes` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media2.SetVideoSourceMode` | `media2::resp_set_video_source_mode` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media2.GetOSDs` | `osd::list` | `state, MEDIA2, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | I08 |

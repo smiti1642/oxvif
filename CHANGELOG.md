@@ -64,6 +64,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     profile, which sends the compatible operation) answer from the state Media2
     lists. The fixture now holds two audio outputs (`AOC_2` added) and two
     decoders (`ADC_2` added), so a test that counted one of each sees two.
+  - `audio_configurations` `options` and `set` for the source, output and
+    decoder families, on Media1 and Media2. Options are device-wide: every
+    input, every output with a level range of 0–100 and no send primacy, and
+    decoder formats taken from the encoder catalogue. A write stores what
+    either service then reads; one outside those options faults.
 
 ### Changed
 

@@ -186,8 +186,8 @@ now checked at the common synthetic boundary described below.
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 42 |
-| `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 48 |
+| `…/ver20/media/wsdl/` | `dispatch_media2` | 43 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | Exact ONVIF Events / OASIS WSN port paths | `dispatch_events` | 9 |
@@ -195,7 +195,7 @@ now checked at the common synthetic boundary described below.
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-The dispatcher handles **188 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **200 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -415,10 +415,10 @@ snapshot loads and the rest falls back to the factory fixture.
 | `digital_inputs` | `Vec<DigitalInputState>` | 2 | REST simulator only |
 | `storage` | `Vec<StorageEntry>` | 3 | `SetStorageConfiguration` |
 | `audio_sources` | `Vec<AudioSourceEntry>` | 2 | — (read-only) |
-| `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 | — (read-only; no ONVIF setter in oxvif) |
+| `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 | `SetAudioSourceConfiguration` (both services) |
 | `audio_encoders` | `Vec<AudioEncoderEntry>` | 2 | `SetAudioEncoderConfiguration` (both services) |
-| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 | — (read-only) |
-| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 | — (read-only) |
+| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 | `SetAudioOutputConfiguration` (both services) |
+| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 | `SetAudioDecoderConfiguration` (both services; name only) |
 | `metadata` | `Vec<MetadataEntry>` | 2 | `SetMetadataConfiguration` |
 | `event_seq` | `u64` | runtime | Aggregate synthetic-event count; wrapping, independent of subscription counters |
 | `event_filter` | `Option<Vec<String>>` | runtime | Legacy source-compatible field; live filters belong to subscriptions |
@@ -805,7 +805,7 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 |---|---|---|
 | `GetDigitalInputs` | ● | Driven by the REST simulator. Was answered at the device endpoint in `tds:` until 0.15.0. |
 
-### 7.2 Media1 — 42 operations
+### 7.2 Media1 — 48 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -824,6 +824,8 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 | `GetCompatibleAudioSourceConfigurations`, `GetCompatibleAudioOutputConfigurations`, `GetCompatibleAudioDecoderConfigurations` | ● | Require an existing profile; answer the whole catalogue. |
 | `GetAudioEncoderConfiguration`, `GetAudioEncoderConfigurationOptions` | ● **T** | Per configuration; unknown token faults. Options use Media1's **wrapped** nesting — §6.5. |
 | `SetAudioEncoderConfiguration` | ● | **Refuses a body without `Multicast` or `SessionTimeout`** — both are required by `tt:AudioEncoderConfiguration`. §13.3. |
+| `GetAudioSourceConfigurationOptions`, `GetAudioOutputConfigurationOptions`, `GetAudioDecoderConfigurationOptions` | ● | Device-wide: every input, every output with level 0–100 and no send primacy, and decoder formats merged from the encoder catalogue. A named configuration or profile must exist. |
+| `SetAudioSourceConfiguration`, `SetAudioOutputConfiguration`, `SetAudioDecoderConfiguration` | ● | Write the entry Media2 reads. Values outside the options — an unknown input or output, a level outside 0–100, any send primacy — fault and store nothing; `UseCount` is readonly. |
 | `GetOSDOptions`, `GetServiceCapabilities` | ○ | |
 | `SetSynchronizationPoint` | — | Refuse by default; explicit Media1 receipt-only opt-in, no stream effect (§13.5). |
 
@@ -847,6 +849,8 @@ attribute policy remain part of the unfinished validation programme.
 | `GetAudioSourceConfigurations`, `GetAudioEncoderConfigurations`, `GetAudioOutputConfigurations`, `GetAudioDecoderConfigurations` | ● | Same state Media1 serves, in Media2's shapes. |
 | `GetAudioEncoderConfigurationOptions` | ● **T** | Media2's **flat** nesting — §6.5. |
 | `SetAudioEncoderConfiguration` | ● | Shares Media1's writer. Not required to carry `Multicast`, and cannot carry `SessionTimeout` — §13.3. |
+| `GetAudioSourceConfigurationOptions`, `GetAudioOutputConfigurationOptions`, `GetAudioDecoderConfigurationOptions` | ● | Media1's answers in Media2's shapes; decoder formats use Media2's encoding names. |
+| `SetAudioSourceConfiguration`, `SetAudioOutputConfiguration`, `SetAudioDecoderConfiguration` | ● | Share Media1's writers. |
 | `GetVideoSourceModes` | ○ | Declared stub — §13. |
 | `GetOSDs`, `GetOSDOptions`, `CreateOSD`, `SetOSD`, `DeleteOSD` | ● | Scoped Media2 binding over the shared Media1 OSD state. |
 | `GetMasks`, `GetMaskOptions`, `CreateMask`, `SetMask`, `DeleteMask` | ● | Independent transient masks, capped at four per video-source configuration. |
@@ -1409,8 +1413,8 @@ check whether it is pinned or incidental.
 | Inventoried client Actions are routed (169 routes) | [Source inventory](active/mock-fidelity-source-audit.md), dispatcher smoke tests, and [Media2 overlay tests](../tests/media2_overlays.rs) |
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
-| The 49 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (47 rows) | `tests/mock_token_discrimination.rs` |
+| The 55 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
+| Every token-taking operation either discriminates or is declared blind (53 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1453,10 +1457,10 @@ The two tables are the important ones. Each row **declares its intent** —
 `Works` / `Static(§)` for round-trip, `Discriminates` / `Blind(§)` for tokens —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
-spot. Current state: 49 round-trip pairs (**49** working, **0** static, 0
-known-broken) and 47 token rows (38 discriminating, 9 blind).
+spot. Current state: 55 round-trip pairs (**55** working, **0** static, 0
+known-broken) and 53 token rows (38 discriminating, 15 blind).
 
-**All 49 selected write/read pairs round-trip.** The last two static rows were
+**All 55 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both
 `Expect::Static` and `Expect::Broken` are kept as arms with an `#[allow(dead_code)]`
 and a comment saying why: they are the only place the distinction between
@@ -1481,7 +1485,7 @@ where a family is static, the getter never claims to reflect a write.
 Pinned by a `Blind` row in `tests/mock_token_discrimination.rs`. Catalogued in
 [`done/mock-audit-2026-07.md`](done/mock-audit-2026-07.md) §5.
 
-**No `Static` row is left in the 49-pair `tests/mock_roundtrip.rs` table.**
+**No `Static` row is left in the 55-pair `tests/mock_roundtrip.rs` table.**
 That does not cover every `Set` or effectful operation: §13.5 documents selected
 refusals and receipt-only stubs. The table below concerns static reads.
 

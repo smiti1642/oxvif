@@ -1291,6 +1291,26 @@ pub fn resp_audio_configuration(
     super::audio_metadata::get(state, operation, false, op)
 }
 
+/// `GetAudio{Source,Output,Decoder}ConfigurationOptions`, the device-wide
+/// answer Media2 gives in its own shape.
+pub fn resp_audio_configuration_options(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    op: &str,
+) -> String {
+    super::audio_metadata::configuration_options(state, operation, false, op)
+}
+
+/// `SetAudio{Source,Output,Decoder}Configuration`, writing the entry Media2
+/// reads.
+pub fn handle_set_audio_configuration(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    op: &str,
+) -> String {
+    super::audio_metadata::set_configuration(state, operation, false, op)
+}
+
 pub fn resp_audio_encoder_configuration(
     state: &SharedState,
     operation: &crate::mock::request::Node,

@@ -26,7 +26,7 @@ actually wrong. Each section says what was done underneath.
 |---|---|
 | **Defects found** | 16 — 8 Tier 1, 2 Tier 2 families, plus item 1.8 which the property test added |
 | **Defects fixed** | all of them |
-| **Standing guards** | `mock_roundtrip.rs` (49 pairs), `mock_token_discrimination.rs` (47 rows), `mock_media1_media2_agree.rs` (14 tests), `dispatch.rs`'s routing test (157 actions) |
+| **Standing guards** | `mock_roundtrip.rs` (55 pairs), `mock_token_discrimination.rs` (53 rows), `mock_media1_media2_agree.rs` (15 tests), `dispatch.rs`'s routing test (157 actions) |
 | **`Expect::Broken` rows** | **0** |
 | **Still open** | **Nothing.** Tiers 1–4 are all closed; the audio catalogue was the last Tier 3 family. What remains are the read-side stubs in `docs/mock-server.md` §13.1, each with a `Blind` row. |
 
@@ -116,6 +116,13 @@ are the "before" picture the rest of this document reasons about.
   discriminate, which needed a second output (`AOC_2`) and decoder (`ADC_2`) in
   the fixture; the three compatible lists are blind by design, answering the
   whole catalogue for any existing profile.
+
+  After the audio source, output and decoder options and writes gained routes
+  on both services (2026-12-16): **55 pairs, 55 round-trip; 53 token rows, 38
+  discriminating and 15 blind**. Each write has a round-trip row per service
+  that also checks the other entry in its family kept its values. The six
+  options rows are blind by design: the answer is device-wide, and a selector
+  only has to name a configuration that exists.
 
   *Correction.* This line read "40 round-trip … 5 declared stubs" until the
   Storage work, which does not sum to 47 and was simply wrong; the figure was

@@ -205,6 +205,9 @@ const PAIRS: &[Pair] = pairs![
     "media1/add-video-source-config"   => Expect::Works                     , m1_add_video_source;
     "media1/remove-video-source-cfg"   => Expect::Works                     , m1_remove_video_source;
     "media1/audio-encoder-config"      => Expect::Works, m1_audio_encoder_config;
+    "media1/audio-source-config"       => Expect::Works, m1_audio_source_config;
+    "media1/audio-output-config"       => Expect::Works, m1_audio_output_config;
+    "media1/audio-decoder-config"      => Expect::Works, m1_audio_decoder_config;
 
     // ── Media2 ──────────────────────────────────────────────────────────────
     "media2/profile-create"            => Expect::Works, m2_profile_create;
@@ -216,6 +219,9 @@ const PAIRS: &[Pair] = pairs![
     "media2/remove-configuration"      => Expect::Works                     , m2_remove_configuration;
     "media2/metadata-config"           => Expect::Works, m2_metadata_config;
     "media2/audio-encoder-config"      => Expect::Works, m2_audio_encoder_config;
+    "media2/audio-source-config"       => Expect::Works, m2_audio_source_config;
+    "media2/audio-output-config"       => Expect::Works, m2_audio_output_config;
+    "media2/audio-decoder-config"      => Expect::Works, m2_audio_decoder_config;
 
     // ── PTZ ─────────────────────────────────────────────────────────────────
     "ptz/preset-set"                   => Expect::Works, ptz_preset_set;
@@ -713,7 +719,146 @@ async fn m1_audio_encoder_config(d: &Dev) -> Outcome {
     )
 }
 
+/// Write `token` through `service` and read it back, checking that `other`
+/// in the same family kept its name and settings.
+async fn audio_configuration_round_trip(
+    d: &Dev,
+    service: oxvif::media_workflow::MediaService,
+    family: oxvif::audio_configuration::AudioFamily,
+    (token, other): (&str, &str),
+    name: &str,
+    settings: oxvif::audio_configuration::AudioSettings,
+) -> Outcome {
+    let path = if service == oxvif::media_workflow::MediaService::Media1 {
+        "media"
+    } else {
+        "media2"
+    };
+    let audio = match d.client.audio_configurations(&d.url(path), service) {
+        Ok(audio) => audio,
+        Err(e) => return Outcome::Failed(format!("bind: {e}")),
+    };
+    let before = call!("get other", audio.get(family, other));
+    call!("set", audio.set(token, name, &settings, None));
+    let got = call!("get", audio.get(family, token));
+    let after = call!("get other", audio.get(family, other));
+    cmp(
+        (name.to_string(), settings, before.name, before.settings),
+        (got.name, got.settings, after.name, after.settings),
+    )
+}
+
+async fn m1_audio_source_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    // Seed: ASC_2 reads AudioSrc_2.
+    let settings = AudioSettings::Source {
+        source_token: "AudioSrc_1".into(),
+    };
+    let tokens = ("ASC_2", "ASC_1");
+    let service = oxvif::media_workflow::MediaService::Media1;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Source,
+        tokens,
+        "rt-asc-5101",
+        settings,
+    )
+    .await
+}
+
+async fn m1_audio_output_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    // Seed: AOC_2 plays on AudioOut_2 at level 20.
+    let settings = AudioSettings::Output {
+        output_token: "AudioOut_1".into(),
+        send_primacy: None,
+        level: 75,
+    };
+    let tokens = ("AOC_2", "AOC_1");
+    let service = oxvif::media_workflow::MediaService::Media1;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Output,
+        tokens,
+        "rt-aoc-5102",
+        settings,
+    )
+    .await
+}
+
+async fn m1_audio_decoder_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    let tokens = ("ADC_2", "ADC_1");
+    let service = oxvif::media_workflow::MediaService::Media1;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Decoder,
+        tokens,
+        "rt-adc-5103",
+        AudioSettings::Decoder,
+    )
+    .await
+}
+
 // ── Media2 checks ────────────────────────────────────────────────────────────
+
+async fn m2_audio_source_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    // Seed: ASC_1 reads AudioSrc_1.
+    let settings = AudioSettings::Source {
+        source_token: "AudioSrc_2".into(),
+    };
+    let tokens = ("ASC_1", "ASC_2");
+    let service = oxvif::media_workflow::MediaService::Media2;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Source,
+        tokens,
+        "rt-asc-5201",
+        settings,
+    )
+    .await
+}
+
+async fn m2_audio_output_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    // Seed: AOC_1 plays on AudioOut_1 at level 50.
+    let settings = AudioSettings::Output {
+        output_token: "AudioOut_2".into(),
+        send_primacy: None,
+        level: 5,
+    };
+    let tokens = ("AOC_1", "AOC_2");
+    let service = oxvif::media_workflow::MediaService::Media2;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Output,
+        tokens,
+        "rt-aoc-5202",
+        settings,
+    )
+    .await
+}
+
+async fn m2_audio_decoder_config(d: &Dev) -> Outcome {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    let tokens = ("ADC_1", "ADC_2");
+    let service = oxvif::media_workflow::MediaService::Media2;
+    audio_configuration_round_trip(
+        d,
+        service,
+        AudioFamily::Decoder,
+        tokens,
+        "rt-adc-5203",
+        AudioSettings::Decoder,
+    )
+    .await
+}
 
 async fn m2_profile_create(d: &Dev) -> Outcome {
     let url = d.url("media2");
@@ -1243,11 +1388,12 @@ async fn every_get_set_pair_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (PAIRS.len(), declared_works),
-        (49, 49),
+        (55, 55),
         "the pair table's shape changed (rows, declared-Works). If that was \
          deliberate, update this expectation **and** the counts in \
-         docs/mock-server.md §12 and docs/done/mock-audit-2026-07.md §2 in the \
-         same commit — they are the two places that quote it.",
+         docs/mock-server.md §12, docs/mock-server_zh.md §12 and \
+         docs/done/mock-audit-2026-07.md §2 in the same commit — they are the \
+         places that quote it.",
     );
 
     let mut mismatches = Vec::new();

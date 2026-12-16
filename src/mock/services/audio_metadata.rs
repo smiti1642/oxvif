@@ -489,6 +489,180 @@ pub(super) fn options(state: &SharedState, operation: &Node, m2: bool, metadata:
     };
     run().unwrap_or_else(|f| f)
 }
+/// Output levels the mock accepts, as `OutputLevelRange` advertises them.
+const OUTPUT_LEVEL_RANGE: (i32, i32) = (0, 100);
+
+/// The three audio configuration families that carry no encoding.
+#[derive(Clone, Copy)]
+enum Family {
+    Source,
+    Output,
+    Decoder,
+}
+
+/// The values one family's write stores, after validation.
+enum Write<'a> {
+    Source(&'a str),
+    Output(&'a str, u32),
+    Decoder,
+}
+
+fn family(op: &str) -> Result<Family, String> {
+    if op.contains("AudioSource") {
+        Ok(Family::Source)
+    } else if op.contains("AudioOutput") {
+        Ok(Family::Output)
+    } else if op.contains("AudioDecoder") {
+        Ok(Family::Decoder)
+    } else {
+        Err(unmodeled())
+    }
+}
+
+fn configuration_tokens(s: &DeviceState, family: Family) -> Vec<&str> {
+    match family {
+        Family::Source => s
+            .audio_source_configs
+            .iter()
+            .map(|c| c.token.as_str())
+            .collect(),
+        Family::Output => s.audio_outputs.iter().map(|c| c.token.as_str()).collect(),
+        Family::Decoder => s.audio_decoders.iter().map(|c| c.token.as_str()).collect(),
+    }
+}
+
+/// Every physical output some configuration names, in first-use order.
+fn available_outputs(s: &DeviceState) -> Vec<&str> {
+    let mut outputs = vec![];
+    for c in &s.audio_outputs {
+        if !outputs.contains(&c.output_token.as_str()) {
+            outputs.push(c.output_token.as_str());
+        }
+    }
+    outputs
+}
+
+/// The device decodes what it encodes: the encoder catalogue's option rows,
+/// merged per codec in the order Media1's options type fixes (AAC, G711, G726).
+fn decoder_rows(s: &DeviceState) -> Result<Vec<AudioOptionEntry>, String> {
+    let mut rows = vec![];
+    for encoding in ["AAC", "G711", "G726"] {
+        let (mut bitrates, mut sample_rates) = (vec![], vec![]);
+        for c in &s.audio_encoders {
+            options_valid(c)?;
+            for o in c.options.iter().filter(|o| o.encoding == encoding) {
+                bitrates.extend(&o.bitrates);
+                sample_rates.extend(&o.sample_rates);
+            }
+        }
+        if bitrates.is_empty() {
+            continue;
+        }
+        bitrates.sort_unstable();
+        bitrates.dedup();
+        sample_rates.sort_unstable();
+        sample_rates.dedup();
+        rows.push(AudioOptionEntry {
+            encoding: encoding.into(),
+            bitrates,
+            sample_rates,
+        });
+    }
+    Ok(rows)
+}
+
+/// `GetAudio{Source,Output,Decoder}ConfigurationOptions` on either service.
+///
+/// The answer is device-wide: every configuration may use every input and every
+/// output, and the decoder rows are `decoder_rows`. A selector only has to
+/// name something that exists. No send primacy is advertised, so
+/// `set_configuration` refuses one.
+pub(super) fn configuration_options(
+    state: &SharedState,
+    operation: &Node,
+    m2: bool,
+    op: &str,
+) -> String {
+    let run = || -> Result<String, String> {
+        let family = family(op)?;
+        let (token, context) = selectors(operation, m2, &["ConfigurationToken", "ProfileToken"])?;
+        let s = state.read();
+        profile(&s, context)?;
+        if let Some(t) = token
+            && !configuration_tokens(&s, family).contains(&t)
+        {
+            return Err(missing(t));
+        }
+        let p = prefix(m2);
+        let tokens = |name: &str, values: &[&str]| -> Result<String, String> {
+            if values.is_empty() {
+                return Err(snapshot());
+            }
+            values
+                .iter()
+                .map(|value| {
+                    identity(value).map_err(|_| snapshot())?;
+                    Ok(format!(
+                        "<tt:{name}>{}</tt:{name}>",
+                        crate::types::xml_escape(value)
+                    ))
+                })
+                .collect()
+        };
+        let body = match family {
+            Family::Source => {
+                let inputs: Vec<&str> = s.audio_sources.iter().map(|a| a.token.as_str()).collect();
+                format!(
+                    "<{p}:Options>{}</{p}:Options>",
+                    tokens("InputTokensAvailable", &inputs)?
+                )
+            }
+            Family::Output => {
+                let (min, max) = OUTPUT_LEVEL_RANGE;
+                format!(
+                    "<{p}:Options>{}<tt:OutputLevelRange><tt:Min>{min}</tt:Min><tt:Max>{max}</tt:Max></tt:OutputLevelRange></{p}:Options>",
+                    tokens("OutputTokensAvailable", &available_outputs(&s))?
+                )
+            }
+            Family::Decoder => {
+                let rows = decoder_rows(&s)?;
+                if m2 {
+                    // Media2 repeats `Options`, typed as the encoder options are.
+                    rows.iter()
+                        .map(|o| {
+                            let row = AudioOptionEntry {
+                                encoding: codec(true, &o.encoding, o.bitrates[0])?,
+                                ..o.clone()
+                            };
+                            Ok(super::media::render_audio_option(&row, "tr2:Options"))
+                        })
+                        .collect::<Result<String, String>>()?
+                } else {
+                    let items = |v: &[u32]| {
+                        v.iter()
+                            .map(|n| format!("<tt:Items>{n}</tt:Items>"))
+                            .collect::<String>()
+                    };
+                    let codecs: String = rows
+                        .iter()
+                        .map(|o| {
+                            format!(
+                                "<tt:{0}DecOptions><tt:Bitrate>{1}</tt:Bitrate><tt:SampleRateRange>{2}</tt:SampleRateRange></tt:{0}DecOptions>",
+                                o.encoding,
+                                items(&o.bitrates),
+                                items(&o.sample_rates)
+                            )
+                        })
+                        .collect();
+                    format!("<trt:Options>{codecs}</trt:Options>")
+                }
+            }
+        };
+        Ok(response(m2, op, &body))
+    };
+    run().unwrap_or_else(|f| f)
+}
+
 struct Candidate<'a> {
     token: &'a str,
     name: &'a str,
@@ -697,6 +871,99 @@ pub(super) fn set_metadata(
             *effect = Some(Effect::MetadataCommitted);
             response(true, "SetMetadataConfiguration", "")
         }
+        Err(f) => f,
+    }
+}
+/// `SetAudio{Source,Output,Decoder}Configuration` on either service. Both
+/// services write the one stored entry, so a write shows on the other.
+/// `UseCount` is readonly. Every value must lie within what
+/// `configuration_options` advertises, which includes no send primacy.
+pub(super) fn set_configuration(
+    state: &SharedState,
+    operation: &Node,
+    m2: bool,
+    op: &str,
+) -> String {
+    let run = || -> Result<(), String> {
+        let family = family(op)?;
+        let fields: &[&str] = match family {
+            Family::Source => &["Name", "UseCount", "SourceToken"],
+            Family::Output => &[
+                "Name",
+                "UseCount",
+                "OutputToken",
+                "SendPrimacy",
+                "OutputLevel",
+            ],
+            Family::Decoder => &["Name", "UseCount"],
+        };
+        let c = candidate(operation, m2, fields)?;
+        let write = match family {
+            Family::Source => Write::Source(identity(trim(text(c.config, "SourceToken")?))?),
+            Family::Output => {
+                if c.config
+                    .child(TT, "SendPrimacy")
+                    .map_err(RequestError::to_fault)?
+                    .is_some()
+                {
+                    return Err(invalid("SendPrimacy"));
+                }
+                let level = int(text(c.config, "OutputLevel")?, "OutputLevel")?;
+                let (min, max) = OUTPUT_LEVEL_RANGE;
+                if !(min..=max).contains(&level) {
+                    return Err(invalid("OutputLevel"));
+                }
+                Write::Output(
+                    identity(trim(text(c.config, "OutputToken")?))?,
+                    u32::try_from(level).map_err(|_| invalid("OutputLevel"))?,
+                )
+            }
+            Family::Decoder => Write::Decoder,
+        };
+        state.modify_returning_if(
+            |s| -> Result<(), String> {
+                match write {
+                    Write::Source(source) => {
+                        if !s.audio_sources.iter().any(|a| a.token == source) {
+                            return Err(invalid("SourceToken"));
+                        }
+                        let entry = s
+                            .audio_source_configs
+                            .iter_mut()
+                            .find(|e| e.token == c.token)
+                            .ok_or_else(|| missing(c.token))?;
+                        entry.name = c.name.into();
+                        entry.source_token = source.into();
+                    }
+                    Write::Output(output, level) => {
+                        if !available_outputs(s).contains(&output) {
+                            return Err(invalid("OutputToken"));
+                        }
+                        let entry = s
+                            .audio_outputs
+                            .iter_mut()
+                            .find(|e| e.token == c.token)
+                            .ok_or_else(|| missing(c.token))?;
+                        entry.name = c.name.into();
+                        entry.output_token = output.into();
+                        entry.output_level = level;
+                    }
+                    Write::Decoder => {
+                        let entry = s
+                            .audio_decoders
+                            .iter_mut()
+                            .find(|e| e.token == c.token)
+                            .ok_or_else(|| missing(c.token))?;
+                        entry.name = c.name.into();
+                    }
+                }
+                Ok(())
+            },
+            Result::is_ok,
+        )
+    };
+    match run() {
+        Ok(()) => response(m2, op, ""),
         Err(f) => f,
     }
 }

@@ -296,6 +296,24 @@ fn dispatch_media(
         "GetCompatibleAudioDecoderConfigurations" => {
             media::resp_audio_configuration(state, operation, op)
         }
+        "GetAudioSourceConfigurationOptions" => {
+            media::resp_audio_configuration_options(state, operation, op)
+        }
+        "GetAudioOutputConfigurationOptions" => {
+            media::resp_audio_configuration_options(state, operation, op)
+        }
+        "GetAudioDecoderConfigurationOptions" => {
+            media::resp_audio_configuration_options(state, operation, op)
+        }
+        "SetAudioSourceConfiguration" => {
+            media::handle_set_audio_configuration(state, operation, op)
+        }
+        "SetAudioOutputConfiguration" => {
+            media::handle_set_audio_configuration(state, operation, op)
+        }
+        "SetAudioDecoderConfiguration" => {
+            media::handle_set_audio_configuration(state, operation, op)
+        }
         "GetAudioEncoderConfiguration" => media::resp_audio_encoder_configuration(state, operation),
         "GetAudioEncoderConfigurations" => {
             media::resp_audio_encoder_configurations(state, operation)
@@ -397,6 +415,24 @@ fn dispatch_media2(
         }
         "GetAudioDecoderConfigurations" => {
             media2::resp_audio_decoder_configurations(state, operation)
+        }
+        "GetAudioSourceConfigurationOptions" => {
+            media2::resp_audio_configuration_options_media2(state, operation, op)
+        }
+        "GetAudioOutputConfigurationOptions" => {
+            media2::resp_audio_configuration_options_media2(state, operation, op)
+        }
+        "GetAudioDecoderConfigurationOptions" => {
+            media2::resp_audio_configuration_options_media2(state, operation, op)
+        }
+        "SetAudioSourceConfiguration" => {
+            media2::handle_set_audio_configuration_media2(state, operation, op)
+        }
+        "SetAudioOutputConfiguration" => {
+            media2::handle_set_audio_configuration_media2(state, operation, op)
+        }
+        "SetAudioDecoderConfiguration" => {
+            media2::handle_set_audio_configuration_media2(state, operation, op)
         }
         "GetVideoSourceModes" => media2::resp_video_source_modes(),
         "SetVideoSourceMode" => media2::resp_set_video_source_mode(),
@@ -739,29 +775,29 @@ mod tests {
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioSourceConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "SetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioSourceConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioOutputConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "SetAudioOutputConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioOutputConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioOutputConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurations", Routed),
         ("audio_configuration.rs", NS_MEDIA1, "GetCompatibleAudioDecoderConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA1, "SetAudioDecoderConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA1, "GetAudioDecoderConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA1, "SetAudioDecoderConfiguration", Routed),
         // audio_configuration on Media2: get goes through the plural list,
         // and there is no compatible list.
         ("audio_configuration.rs", NS_MEDIA2, "GetAudioSourceConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA2, "GetAudioSourceConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA2, "SetAudioSourceConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioSourceConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioSourceConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA2, "GetAudioOutputConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA2, "GetAudioOutputConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA2, "SetAudioOutputConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioOutputConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioOutputConfiguration", Routed),
         ("audio_configuration.rs", NS_MEDIA2, "GetAudioDecoderConfigurations", Routed),
-        ("audio_configuration.rs", NS_MEDIA2, "GetAudioDecoderConfigurationOptions", Unrouted),
-        ("audio_configuration.rs", NS_MEDIA2, "SetAudioDecoderConfiguration", Unrouted),
+        ("audio_configuration.rs", NS_MEDIA2, "GetAudioDecoderConfigurationOptions", Routed),
+        ("audio_configuration.rs", NS_MEDIA2, "SetAudioDecoderConfiguration", Routed),
         // overlays: Media2 OSD and privacy masks.
         ("overlays.rs", NS_MEDIA2, "GetServiceCapabilities", Routed),
         ("overlays/osd.rs", NS_MEDIA2, "GetOSDs", Routed),

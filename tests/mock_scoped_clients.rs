@@ -9,7 +9,9 @@
 
 use std::time::Duration;
 
-use oxvif::audio_configuration::{AudioConfigurations, AudioFamily, AudioSettings};
+use oxvif::audio_configuration::{
+    AudioConfigurationOptions, AudioConfigurations, AudioFamily, AudioSettings, DecoderFormat,
+};
 use oxvif::configuration_write::ConfigurationWriteError;
 use oxvif::events::{EndpointPolicy, EventItem, QualifiedContent, QualifiedElement};
 use oxvif::media_workflow::{MediaEncoders, MediaSelection, MediaService};
@@ -803,4 +805,162 @@ async fn media1_compatible_audio_configurations_require_a_profile_token() {
     )
     .await;
     assert_fault(fault, "s:Sender", "ter:InvalidArgs", "Invalid Args");
+}
+
+// ── Audio configuration options and writes ─────────────────────────────────
+
+fn audio_on(server: &MockServer, service: MediaService) -> AudioConfigurations {
+    let path = if service == MediaService::Media1 {
+        "media"
+    } else {
+        "media2"
+    };
+    OnvifClient::new(server.device_url())
+        .audio_configurations(&format!("{}/onvif/{path}", server.base_url()), service)
+        .expect("media endpoint on the device origin")
+}
+
+/// Every configuration may use every input and every output, so the answer
+/// does not depend on the selector.
+#[tokio::test]
+async fn audio_source_and_output_options_are_device_wide() {
+    let server = MockServer::start().await.unwrap();
+    for service in [MediaService::Media1, MediaService::Media2] {
+        let audio = audio_on(&server, service);
+        assert_eq!(
+            audio
+                .options(AudioFamily::Source, Some("ASC_1"), None)
+                .await
+                .unwrap(),
+            AudioConfigurationOptions::Source {
+                inputs: vec!["AudioSrc_1".into(), "AudioSrc_2".into()],
+            },
+            "{service:?}"
+        );
+        assert_eq!(
+            audio
+                .options(AudioFamily::Output, Some("AOC_2"), Some("Profile_1"))
+                .await
+                .unwrap(),
+            AudioConfigurationOptions::Output {
+                outputs: vec!["AudioOut_1".into(), "AudioOut_2".into()],
+                send_primacies: vec![],
+                level_range: (0, 100),
+            },
+            "{service:?}"
+        );
+    }
+}
+
+/// The device decodes what it encodes: the encoder catalogue's rows, merged
+/// per codec. Media1 names the codecs, Media2 uses its encoding names.
+#[tokio::test]
+async fn audio_decoder_options_follow_the_encoder_catalogue() {
+    let server = MockServer::start().await.unwrap();
+    let format = |encoding: &str, bitrates: &[u32], sample_rates: &[u32]| DecoderFormat {
+        encoding: encoding.into(),
+        bitrates: bitrates.to_vec(),
+        sample_rates: sample_rates.to_vec(),
+    };
+    for (service, names) in [
+        (MediaService::Media1, ["AAC", "G711", "G726"]),
+        (MediaService::Media2, ["MP4A-LATM", "PCMU", "G726"]),
+    ] {
+        assert_eq!(
+            audio_on(&server, service)
+                .options(AudioFamily::Decoder, Some("ADC_2"), None)
+                .await
+                .unwrap(),
+            AudioConfigurationOptions::Decoder(vec![
+                format(names[0], &[64, 128, 256], &[16, 44, 48]),
+                format(names[1], &[64], &[8]),
+                format(names[2], &[16, 32], &[8]),
+            ]),
+            "{service:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn audio_options_refuse_an_unknown_configuration() {
+    let server = MockServer::start().await.unwrap();
+    match audio_on(&server, MediaService::Media2)
+        .options(AudioFamily::Decoder, Some("ADC_404"), None)
+        .await
+        .unwrap_err()
+    {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Configuration not found: ADC_404",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+/// The client checks a write against fresh options before sending, so these
+/// requests are raw. Every refusal leaves the stored entries as they were.
+#[tokio::test]
+async fn audio_writes_outside_the_options_are_refused() {
+    let server = MockServer::start().await.unwrap();
+    let before = serde_json::to_value(&*server.device().read()).unwrap();
+    let configuration = |token: &str, fields: &str| {
+        format!(
+            "<m:Configuration token='{token}' xmlns:tt='http://www.onvif.org/ver10/schema'>\
+             <tt:Name>refused-5401</tt:Name><tt:UseCount>0</tt:UseCount>{fields}</m:Configuration>"
+        )
+    };
+    let cases = [
+        (
+            "SetAudioOutputConfiguration",
+            configuration(
+                "AOC_2",
+                "<tt:OutputToken>AudioOut_1</tt:OutputToken><tt:OutputLevel>101</tt:OutputLevel>",
+            ),
+            "Invalid mock audio/metadata setting: OutputLevel",
+        ),
+        (
+            "SetAudioOutputConfiguration",
+            configuration(
+                "AOC_2",
+                "<tt:OutputToken>AudioOut_1</tt:OutputToken>\
+                 <tt:SendPrimacy>www.onvif.org/ver20/HalfDuplex/Server</tt:SendPrimacy>\
+                 <tt:OutputLevel>10</tt:OutputLevel>",
+            ),
+            "Invalid mock audio/metadata setting: SendPrimacy",
+        ),
+        (
+            "SetAudioOutputConfiguration",
+            configuration(
+                "AOC_2",
+                "<tt:OutputToken>AudioOut_9</tt:OutputToken><tt:OutputLevel>10</tt:OutputLevel>",
+            ),
+            "Invalid mock audio/metadata setting: OutputToken",
+        ),
+        (
+            "SetAudioSourceConfiguration",
+            configuration("ASC_2", "<tt:SourceToken>AudioSrc_9</tt:SourceToken>"),
+            "Invalid mock audio/metadata setting: SourceToken",
+        ),
+        (
+            "SetAudioDecoderConfiguration",
+            configuration("ADC_404", ""),
+            "Configuration not found: ADC_404",
+        ),
+    ];
+    for (service, ns, persistence) in [
+        ("media", M1, "<m:ForcePersistence>true</m:ForcePersistence>"),
+        ("media2", "http://www.onvif.org/ver20/media/wsdl", ""),
+    ] {
+        for (op, fields, reason) in &cases {
+            let fault =
+                raw_fault(&server, service, ns, op, &format!("{fields}{persistence}")).await;
+            assert_fault(fault, "s:Sender", "ter:InvalidArgVal", reason);
+        }
+    }
+    assert_eq!(
+        serde_json::to_value(&*server.device().read()).unwrap(),
+        before
+    );
 }

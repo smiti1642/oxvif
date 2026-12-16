@@ -156,8 +156,8 @@ synthetic 邊界檢查。
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 42 |
-| `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 48 |
+| `…/ver20/media/wsdl/` | `dispatch_media2` | 43 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | 完整 ONVIF Events／OASIS WSN port path | `dispatch_events` | 9 |
@@ -165,7 +165,7 @@ synthetic 邊界檢查。
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-分派器處理 **188 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **200 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -346,10 +346,10 @@ volatile cache。重播 literal token 的測試，成功案例應各自產生新
 | `digital_inputs` | `Vec<DigitalInputState>` | 2 筆 | 僅 REST simulator |
 | `storage` | `Vec<StorageEntry>` | 3 筆 | `SetStorageConfiguration` |
 | `audio_sources` | `Vec<AudioSourceEntry>` | 2 筆 | 唯讀 |
-| `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 筆 | 唯讀；oxvif 無 ONVIF setter |
+| `audio_source_configs` | `Vec<AudioSourceConfigEntry>` | 2 筆 | 兩種服務的 `SetAudioSourceConfiguration` |
 | `audio_encoders` | `Vec<AudioEncoderEntry>` | 2 筆 | 兩種服務的 `SetAudioEncoderConfiguration` |
-| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 筆 | 唯讀 |
-| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 筆 | 唯讀 |
+| `audio_outputs` | `Vec<AudioOutputEntry>` | 2 筆 | 兩種服務的 `SetAudioOutputConfiguration` |
+| `audio_decoders` | `Vec<AudioDecoderEntry>` | 2 筆 | 兩種服務的 `SetAudioDecoderConfiguration`（僅名稱） |
 | `metadata` | `Vec<MetadataEntry>` | 2 筆 | `SetMetadataConfiguration` |
 | `event_seq` | `u64` | runtime | 合成事件累計，溢位循環；各訂閱另有獨立序號 |
 | `event_filter` | `Option<Vec<String>>` | runtime | 保留來源相容的舊欄位；不控制存活訂閱 |
@@ -569,9 +569,9 @@ Device 共 38 項操作。裝置資訊、日期時間設定、hostname、NTP、D
 
 DeviceIO 的唯一操作是 `GetDigitalInputs`，由 REST simulator 驅動。其 endpoint 為 `{base}/onvif/deviceio`；action segment 使用小寫 `deviceio`，element namespace 則為 `…/ver10/deviceIO/wsdl`。
 
-### 7.2 Media1（42 項操作）
+### 7.2 Media1（48 項操作）
 
-Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。Audio source、output 與 decoder configuration 的單筆讀取（`GetAudioSourceConfiguration` 等）依 `ConfigurationToken` 回傳與 Media2 清單相同的項目，未知 token 會 fault；`GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` 回傳整個目錄；三個 `GetCompatibleAudio…Configurations` 要求存在的 profile，並回傳整個目錄。
+Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。Audio source、output 與 decoder configuration 的單筆讀取（`GetAudioSourceConfiguration` 等）依 `ConfigurationToken` 回傳與 Media2 清單相同的項目，未知 token 會 fault；`GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` 回傳整個目錄；三個 `GetCompatibleAudio…Configurations` 要求存在的 profile，並回傳整個目錄。三個 `GetAudio…ConfigurationOptions` 為整台裝置共用的答案：所有 input、所有 output（level 0–100，不提供 send primacy），以及由編碼器目錄合併而成的 decoder 格式；指定的 configuration 或 profile 必須存在。三個 `SetAudio…Configuration` 寫入 Media2 讀取的同一筆項目；超出 options 的值（未知 input／output、level 超出 0–100、任何 send primacy）會 fault 且不寫入，`UseCount` 為唯讀。Media2 以自己的 shape 提供同樣的 options 與 setter，decoder 格式使用 Media2 的編碼名稱。
 
 `SetSynchronizationPoint` 預設拒絕；Media1 須逐項 opt-in，僅回覆收件，不產生串流效果（§13.5）。
 
@@ -884,7 +884,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 | 清冊中的用戶端 Action 涵蓋 169 條路由 | [來源清冊](active/mock-fidelity-source-audit_zh.md)、分派器測試與 [Media2 疊加測試](../tests/media2_overlays.rs) |
 | Response 不重複 attribute | `no_response_declares_an_attribute_twice` |
 | Response 不使用未宣告 prefix | `every_response_binds_the_prefixes_it_uses` |
-| 選定的 49 組 write／read 配對可 round-trip | `tests/mock_roundtrip.rs`；不涵蓋全部 effectful 操作 |
+| 選定的 55 組 write／read 配對可 round-trip | `tests/mock_roundtrip.rs`；不涵蓋全部 effectful 操作 |
 | 每個接受 token 的操作都能區分 token，或明確宣告為 blind | `tests/mock_token_discrimination.rs` |
 | Media1 與 Media2 的共享狀態保持一致 | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor 回應確實不同 | `tests/mock_multi_sensor.rs` |
@@ -893,7 +893,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 49 組 round-trip 全數為 working，無 static 或 known-broken；47 組 token row 中 38 組可區分、9 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 55 組 round-trip 全數為 working，無 static 或 known-broken；53 組 token row 中 38 組可區分、15 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 
@@ -901,7 +901,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 ### 13.1 已宣告的 static read stub
 
-`tests/mock_roundtrip.rs` 的 49 組配對已無 `Static` row，但不涵蓋全部 `Set` 或 effectful 操作；§13.5 另列選定的拒絕與 receipt-only stub。仍為 static 的 read family 包括：
+`tests/mock_roundtrip.rs` 的 55 組配對已無 `Static` row，但不涵蓋全部 `Set` 或 effectful 操作；§13.5 另列選定的拒絕與 receipt-only stub。仍為 static 的 read family 包括：
 
 - Media2 `GetVideoSourceModes`：所有 `VideoSourceToken` 都回傳同一個 `Mode_1`。
 - 兩種 media service 的 `GetStreamUri` / `GetSnapshotUri`：所有 profile 都回傳同一 URI。

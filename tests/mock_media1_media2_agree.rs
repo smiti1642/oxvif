@@ -748,3 +748,59 @@ async fn both_services_agree_on_every_audio_configuration_family() {
         assert!(m1.len() >= 2, "one entry cannot show a drift: {m1:?}");
     }
 }
+
+/// Both services write the one stored entry, and their options answers agree.
+#[tokio::test]
+async fn an_audio_configuration_write_on_either_service_is_visible_to_the_other() {
+    use oxvif::audio_configuration::{AudioFamily, AudioSettings};
+    use oxvif::media_workflow::MediaService;
+    let server = MockServer::start().await.unwrap();
+    let client = OnvifClient::new(server.device_url());
+    let bind = |path: &str, service| {
+        client
+            .audio_configurations(&format!("{}/onvif/{path}", server.base_url()), service)
+            .expect("media endpoint on the device origin")
+    };
+    let (media1, media2) = (
+        bind("media", MediaService::Media1),
+        bind("media2", MediaService::Media2),
+    );
+
+    let output = AudioSettings::Output {
+        output_token: "AudioOut_1".into(),
+        send_primacy: None,
+        level: 60,
+    };
+    media1
+        .set("AOC_2", "agree-aoc-5301", &output, None)
+        .await
+        .unwrap();
+    let seen = media2.get(AudioFamily::Output, "AOC_2").await.unwrap();
+    assert_eq!(
+        (seen.name.as_str(), seen.settings),
+        ("agree-aoc-5301", output)
+    );
+
+    let source = AudioSettings::Source {
+        source_token: "AudioSrc_1".into(),
+    };
+    media2
+        .set("ASC_2", "agree-asc-5302", &source, None)
+        .await
+        .unwrap();
+    let seen = media1.get(AudioFamily::Source, "ASC_2").await.unwrap();
+    assert_eq!(
+        (seen.name.as_str(), seen.settings),
+        ("agree-asc-5302", source)
+    );
+
+    // Decoder options differ only in Media2's encoding names, which the
+    // scoped-client test pins; source and output options are identical.
+    for family in [AudioFamily::Source, AudioFamily::Output] {
+        assert_eq!(
+            media2.options(family, None, None).await.unwrap(),
+            media1.options(family, None, None).await.unwrap(),
+            "{family:?}"
+        );
+    }
+}
