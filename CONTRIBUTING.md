@@ -63,6 +63,14 @@ Keep changes reviewable and explain the observable contract. A pull request is
 ready when its tests pass, documentation matches behavior, new diagnostics are
 secret-safe, and unrelated formatting or generated-file churn is absent.
 
+A maintainer may integrate a pull request by re-implementing it on the main
+line, for example to fit the release's test and evidence conventions. The
+integration commit credits the author with a `Co-authored-by:` trailer, and the
+pull request is then closed with a comment citing that commit. A pull request
+closed this way was accepted, not rejected. From 0.19 on, the changelog and the
+release notes credit each integrated external pull request by GitHub handle and
+pull-request link.
+
 ## Release presentation
 
 For releases after 0.17.0, the GitHub Release body must guide ordinary CLI users

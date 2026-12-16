@@ -339,8 +339,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   numbers; Agent JSON/JSONL remains non-interactive.
   Full-screen status now uses a distinct fixed-bottom reverse-video bar with
   active pending input, position, optional context and elapsed BUSY time.
-- Additive push-notification TCP peer API and Media1/Media2 synchronization
-  requests, with contributor attribution retained.
+- Additive push-notification TCP peer API, contributed by @luca-seemann in
+  [#17](https://github.com/smiti1642/oxvif/pull/17), and Media1/Media2
+  synchronization requests, contributed by @dmm in
+  [#16](https://github.com/smiti1642/oxvif/pull/16).
 
 ### Fixed
 

@@ -52,6 +52,12 @@ Profile、清理後的命令、結束代碼、結構化錯誤代碼，以及預�
 保持變更可審查，並說明可觀察的行為契約。測試通過、文件符合行為、診斷不洩漏敏感資訊，
 且沒有無關的格式或產生檔案變動時，才具備合併條件。
 
+維護者可能以在主線重新實作的方式整合 pull request，例如為了符合該版本的測試與
+證據慣例。整合提交以 `Co-authored-by:` trailer 標示原作者，之後再關閉該 pull
+request，並留言引用這個整合提交。以這種方式關閉的 pull request 代表已被採納，
+不是被拒絕。從 0.19 起，CHANGELOG 與 release notes 會以 GitHub handle 和
+pull request 連結，列出每個被整合的外部 pull request。
+
 ## Release 呈現規範
 
 0.17.0 之後的版本，GitHub Release 本文必須引導一般 CLI 使用者找到正確下載，
