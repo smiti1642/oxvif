@@ -1051,8 +1051,9 @@ oxvif 透過 `tracing` crate 記錄日誌；應用程式未安裝 subscriber 時
 **檢視實際傳輸內容。** 需要訊息內容時，請使用明確的擷取機制，並在分享前檢查。
 `CapturingTransport`（`mock` feature）把每次交換寫入磁碟；
 `HealthCheck::with_capture`（`health` feature）保留失敗檢查的交換內容。兩者都會
-清除 WS-Security 的 password 與 nonce，但都不會移除請求本體中的密碼（例如
-`create_users`），也不會移除序號、MAC 位址或主機名稱。
+清除 WS-Security 的 password 與 nonce，以及 `create_users` 與 `set_user` 在請求
+本體中送出的明文密碼；0.18.0 及更早版本會保留該本體密碼。兩者都不會移除序號、
+MAC 位址或主機名稱。
 
 Mock（`mock` 與 `mock-server` feature）會把自身的狀態變化輸出到 stderr。
 
@@ -1167,7 +1168,8 @@ let client = OnvifClient::new("http://replay")
 let info = client.get_device_info().await?;
 ```
 
-錄製資料會移除支援格式的 WS-Security `Password`／`Nonce` 與 literal URL `user:pass@`。
+錄製資料會移除支援格式的 WS-Security `Password`／`Nonce`、`CreateUsers`／`SetUser`
+本體中的 `tt:Password`，以及 literal URL `user:pass@`。
 Canonical key 也會在 entity decoding 後清除 URL 帳密，replay 使用相同的去憑證 key。
 載入舊檔僅清理記憶體中的 key；需明確呼叫 save 才會保存修正，只有同一 key 群組內
 等價的請求採最後一筆資料。分享前仍須檢查 capture 與舊副本；這些指定格式的轉換並不保證能偵測

@@ -79,7 +79,8 @@ pub struct Fixture {
     /// The SOAP action URI this exchange answered.
     pub action: String,
     /// The request envelope as recorded, with WS-Security `Password`/`Nonce`
-    /// blanked and literal `user:pass@` URL credential pairs stripped. These
+    /// and any body `tt:Password` (`CreateUsers`, `SetUser`) blanked and
+    /// literal `user:pass@` URL credential pairs stripped. These
     /// targeted transforms are not a general secret detector; inspect captures
     /// before sharing, especially custom fields or encoded credential forms.
     pub request_raw: String,
@@ -184,8 +185,9 @@ impl FixtureStore {
     }
 
     /// Record one exchange: derive the canonical key from `request_raw`, scrub
-    /// the supported credential forms (WS-Security `Password`/`Nonce` in the
-    /// request, plus literal `user:pass@` URL pairs in either envelope), and upsert (last write
+    /// the supported credential forms (WS-Security `Password`/`Nonce` and the
+    /// body `tt:Password` in the request, plus literal `user:pass@` URL pairs
+    /// in either envelope), and upsert (last write
     /// wins only for an equivalent sanitized request within the same Action/key
     /// bucket). Distinct requests sharing the legacy projection remain stored.
     /// URL credential pairs are also stripped after canonical projection so

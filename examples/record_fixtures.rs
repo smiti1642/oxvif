@@ -12,7 +12,8 @@
 //! Network, Users) — enough to drive parser tests without the camera.
 //!
 //! Credentials do not reach the files: the WS-Security `<wsse:Password>` and
-//! `<wsse:Nonce>` are blanked in each request, and `user:pass@` is stripped
+//! `<wsse:Nonce>`, and the plaintext `<tt:Password>` of a `CreateUsers` /
+//! `SetUser` body, are blanked in each request, and `user:pass@` is stripped
 //! from URLs in each response, so the output directory is safe to commit.
 //! `CapturingTransport::with_raw_requests` / `with_raw_responses` turn that off
 //! when the credential itself is what you are debugging.

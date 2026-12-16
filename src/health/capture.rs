@@ -7,7 +7,9 @@
 //! needs to see *why* a brand rejected a call. Successful calls are not stored:
 //! it keeps the capture small and, crucially, keeps the credential-bearing
 //! happy-path requests out of the report. The request that *is* stored has its
-//! WS-Security `Password`/`Nonce` blanked ([`crate::redact::redact_credentials`]).
+//! WS-Security `Password`/`Nonce` blanked, and the plaintext account password a
+//! `CreateUsers` or `SetUser` body carries (`tt:Password`)
+//! ([`crate::redact::redact_credentials`]).
 
 use std::sync::{Arc, Mutex};
 

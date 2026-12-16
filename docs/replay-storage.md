@@ -45,8 +45,9 @@ Keep a backup before downgrade: older readers can accept this JSON but collapse
 its collision buckets, and subsequently saving can lose entries. Records already
 overwritten by older versions cannot be reconstructed by this repair.
 
-New recordings use the existing targeted WS-Security Password/Nonce and literal
-URL `user:pass@` transforms. Loading does not resanitize legacy raw envelopes.
+New recordings use the existing targeted WS-Security Password/Nonce, request
+body `tt:Password` and literal URL `user:pass@` transforms. Loading does not
+resanitize legacy raw envelopes.
 Neither operation certifies arbitrary device data as secret-free; review captures
 and old copies before sharing. Save durability/atomic replacement and a versioned
 key-format redesign are not included in this repair.

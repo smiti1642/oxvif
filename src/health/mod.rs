@@ -227,9 +227,10 @@ impl HealthCheck {
     /// transport error or a SOAP Fault) into
     /// [`HealthReport::captured`](crate::health::HealthReport). Off by default.
     ///
-    /// Stored requests have selected WS-Security `Password`/`Nonce` fields
-    /// blanked; responses, errors, usernames, URLs and custom fields can still
-    /// contain sensitive material. Review captures before sharing. Successful
+    /// Stored requests have selected WS-Security `Password`/`Nonce` fields and
+    /// the body `tt:Password` of `CreateUsers` / `SetUser` blanked; responses,
+    /// errors, usernames, URLs and custom fields can still contain sensitive
+    /// material. Review captures before sharing. Successful
     /// calls are not stored. Pair this opt-in evidence with [`CheckError`].
     pub fn with_capture(mut self, enabled: bool) -> Self {
         self.capture = enabled;

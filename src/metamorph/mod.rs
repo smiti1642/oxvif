@@ -26,7 +26,8 @@
 //! # Ok(()) }
 //! ```
 //!
-//! Recordings scrub supported WS-Security `Password`/`Nonce` fields and literal
+//! Recordings scrub supported WS-Security `Password`/`Nonce` fields, the body
+//! `tt:Password` of `CreateUsers` / `SetUser`, and literal
 //! URL `user:pass@` pairs. Canonical keys also strip decoded URL pairs. Loading
 //! legacy keys cleans them in memory, not on disk. Inspect captures and older
 //! copies before sharing: targeted redaction is not a general secret detector.

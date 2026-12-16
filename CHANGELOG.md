@@ -113,6 +113,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as `{ip}:3702`, which for IPv6 (`::1:3702`) is not a socket address, so the
   send failed silently and every IPv6 probe returned an empty list. IPv4 is
   unaffected.
+- Captures now blank the plaintext account password that `create_users` and
+  `set_user` send in the request body (`tt:Password`), not only the WS-Security
+  `Password` and `Nonce`. `CapturingTransport` (`mock`),
+  `HealthCheck::with_capture` (`health`) and metamorph recording used to write
+  it unchanged to disk or into the report. The user name is kept, and
+  `CapturingTransport::with_raw_requests` still writes the request untouched.
+  Treat a capture of either call made with 0.18.0 or earlier as holding the
+  password.
 
 ### Security
 

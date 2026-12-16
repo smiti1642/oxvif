@@ -85,8 +85,9 @@ rejected the wire shape".
 
 ## Privacy / hygiene
 
-- The legacy recorder blanks selected WS-Security Password/Nonce fields and
-  removes literal response URL `user:pass@` pairs by default. Raw opt-ins retain
+- The legacy recorder blanks selected WS-Security Password/Nonce fields and the
+  request body `tt:Password` of `CreateUsers` / `SetUser`, and removes literal
+  response URL `user:pass@` pairs by default. Raw opt-ins retain
   those values. These targeted transforms are not a general secret/PII sanitizer.
 - Keep raw device captures outside the checkout. Before sharing any fixture,
   review usernames, serial/MAC addresses, hostnames, query tokens, custom/vendor

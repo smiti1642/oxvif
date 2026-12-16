@@ -149,7 +149,8 @@
 //!   `fixtures::FixtureTransport` for recording real-camera exchanges
 //!   into `tests/fixtures/<vendor>-<model>/` and replaying them in tests
 //!   without the device (see `examples/record_fixtures.rs`). Captures are
-//!   redacted as they are written — the WS-Security `Password` / `Nonce` and
+//!   redacted as they are written — the WS-Security `Password` / `Nonce`, the
+//!   plaintext account password in a `CreateUsers` / `SetUser` body, and
 //!   literal `user:pass@` in returned URLs. Other secrets/PII can remain;
 //!   review captures before sharing and keep raw device captures outside checkout.
 //! - **`metamorph`** / **`metamorph-server`** — clone a real camera into a

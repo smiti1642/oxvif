@@ -1747,8 +1747,10 @@ request/response of every SOAP call that **fails** (a transport error or a SOAP
 Fault) into `HealthReport::captured` — the raw evidence for *why* a brand
 rejected a call, to pair with the structured `CheckError`. Off by default;
 successful (credential-bearing) requests are never stored, and stored requests
-have their WS-Security `Password`/`Nonce` blanked, so a capture carries no
-credential-derivation material. Each `CapturedExchange` keys on the SOAP action.
+have their WS-Security `Password`/`Nonce` and any plaintext account password in
+the body (`create_users`, `set_user`) blanked, so a capture carries no password
+or credential-derivation material. Each `CapturedExchange` keys on the SOAP
+action.
 
 **Structured facts (0.11+).** For building a cross-brand conformance corpus, the
 report carries machine-readable facts alongside the human-readable strings:
@@ -1918,8 +1920,9 @@ change the passwords of the accounts they cover.
 **Looking at the wire.** For the content of messages, use an explicit capture
 and review it before sharing it. `CapturingTransport` (`mock` feature) writes
 each exchange to disk; `HealthCheck::with_capture` (`health` feature) keeps the
-exchanges of failed checks. Both blank the WS-Security password and nonce.
-Neither removes a password inside a request body, such as `create_users`, nor
+exchanges of failed checks. Both blank the WS-Security password and nonce,
+and the plaintext password that `create_users` and `set_user` send in the
+request body; 0.18.0 and earlier kept that body password. Neither removes
 serial numbers, MAC addresses or host names.
 
 The mock (`mock` and `mock-server` features) prints its own state changes to
@@ -2335,7 +2338,8 @@ for v in report.failures() {
 }
 ```
 
-Recordings scrub the supported WS-Security `Password`/`Nonce` fields and literal
+Recordings scrub the supported WS-Security `Password`/`Nonce` fields, the body
+`tt:Password` of `CreateUsers` / `SetUser`, and literal
 URL `user:pass@` pairs. Canonical keys also strip URL pairs after entity decoding;
 replay uses the same credential-free key. Loading legacy keys cleans them only
 in memory; explicitly save to persist the cleanup. Only equivalent requests in
@@ -2389,7 +2393,8 @@ Everything from here down is detail. The block above is enough to use it.
 returns a `FixtureStore` — the recorded SOAP exchanges keyed by the *canonical,
 ephemera-masked request*, so `GetProfile(token=A)` and `(token=B)` stay distinct
 while per-request nonce / MessageID / timestamps never fragment the key. Recorded
-requests have supported WS-Security `Password`/`Nonce` fields scrubbed, and both
+requests have supported WS-Security `Password`/`Nonce` fields and any body
+`tt:Password` scrubbed, and both
 envelopes have literal URL `user:pass@` pairs removed. Canonical projections also
 strip decoded URL pairs. This is targeted redaction, not a guarantee that arbitrary
 recorded device data or malformed XML contains no secrets.
