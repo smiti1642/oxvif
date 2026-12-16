@@ -8,13 +8,13 @@
 
 | 分類 | 處置與證據 |
 | --- | --- |
-| 已確認 | 這是持續維護的 source inventory；checker 對照 170 路由、226 個用戶端 Action 位置（其中 35 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
+| 已確認 | 這是持續維護的 source inventory；checker 對照 172 路由、226 個用戶端 Action 位置（其中 33 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
 | 剩餘工作 | 每列 PARTIAL 是欄位／Fault／效果等稽核覆蓋，不是功能不存在。W26 整合完成不代表模擬同步效果；更廣 Media 契約由 W10／W16／W17 負責。 |
 | 下一步／完成條件 | 改路由前開啟對應 W 工作卡；完成後同步雙語 rows、checker 與精確語意測試。清冊一致不等於協定驗收。 |
 
 初始程式碼基準：`b134f73`，2026-09-10；表列含後續具名批次。本文件是專案原始碼清冊，
 不是 ONVIF schema 目錄，也不代表符合規格。它列出 **10** 個正式 sub-dispatcher
-的 **170** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
+的 **172** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
 
 先閱讀[施工檢查表](mock-fidelity-execution-checklist_zh.md)；
 政策與歷史證據保留於[主計畫](mock-fidelity-hardening-plan_zh.md)。
@@ -26,11 +26,11 @@
 | [追蹤契約](#追蹤契約) | 欄位意義及完成證據 |
 | [device](#device) | 38 個路由分支；W13 |
 | [device_io](#device-io) | 1 個路由分支；W13 |
-| [media](#media) | 33 個路由分支；W10/W26 |
+| [media](#media) | 34 個路由分支；W10/W26 |
 | [media2](#media2) | 37 個 Action；W10/W26 |
 | [ptz](#ptz) | 27 個路由分支；W11 |
 | [imaging](#imaging) | 8 個路由分支；W12 |
-| [events](#events) | 8 個路由分支；W15 |
+| [events](#events) | 9 個路由分支；W15 |
 | [recording](#recording) | 11 個路由分支；W14 |
 | [search](#search) | 5 個完整 Action；W14 |
 | [replay](#replay) | 2 個路由分支；W14 |
@@ -78,6 +78,11 @@ VS1：八項 source 讀寫／options 子群，詳見 [批次證據與限制](../
 AM1 指 [15 操作 audio／metadata 子群](../done/mock-fidelity-audio-metadata_zh.md)。
 [0.17 切點](../done/release-0.17-cut_zh.md) 的 R01–R08 選定契約驗收與全計畫 C／R／F／B／V
 完成分開；不得因發布或清冊數量相等而將 TODO／PARTIAL 列升級。
+
+R35：0.18.0 之後替出貨時沒有路由的用戶端 Action 補上的路由；在各自接上之前，
+`src/mock/dispatch.rs` 將其宣告為 `Unrouted`。每個 R35 列在 `tests/mock_scoped_clients.rs`
+都有測試，經 `MockServer` 驅動公開 client 並斷言解析出的值或確切的 Fault。這證明了路由
+與 client 讀取的結構，而非操作契約，因此 C 維持 TODO。
 
 ## device
 
@@ -157,6 +162,7 @@ profile token 政策，PA1 提供模型組裝／容量行為；這些批次仍�
 | `media.GetVideoSourceConfigurationOptions` | `media::resp_video_source_configuration_options` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |
 | `media.GetVideoEncoderConfigurations` | `media::resp_video_encoder_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.GetVideoEncoderConfiguration` | `media::resp_video_encoder_configuration` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
+| `media.GetCompatibleVideoEncoderConfigurations` | `media::resp_compatible_video_encoder_configurations` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.SetVideoEncoderConfiguration` | `media::handle_set_video_encoder_configuration` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.GetVideoEncoderConfigurationOptions` | `media::resp_video_encoder_configuration_options` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.AddVideoEncoderConfiguration` | `media::handle_add_video_encoder_configuration` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
@@ -286,6 +292,7 @@ PTZ1 指向 [scoped profile 身分](mock-fidelity-profile-preflight_zh.md#ptz-pr
 | `events.RenewRequest` | `events::lifecycle::renew` | `base, state, operation, endpoint, policy` | W15 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | EP2 |
 | `events.UnsubscribeRequest` | `events::lifecycle::unsubscribe` | `base, state, operation, endpoint, policy` | W15 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | EP2 |
 | `events.SetSynchronizationPointRequest` | `resp_empty` | `"tev", "SetSynchronizationPointResponse"` | W15 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | A2 |
+| `events.SeekRequest` | `resp_empty` | `"tev", "SeekResponse"` | W15 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## recording
 

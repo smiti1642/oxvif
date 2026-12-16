@@ -41,6 +41,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `stream_probe::talkback::InputError` stays exhaustive: its two states, `Full`
   and `Closed`, map one-to-one onto channel semantics.
 
+### Added
+
+- Mock routes for client operations that 0.18.0 shipped without one. A test that
+  drove them against the mock got `Not implemented`; they now answer:
+  - Media1 `GetCompatibleVideoEncoderConfigurations` (reached through
+    `OnvifSession::media_compatible_video_encoders`) validates the profile and
+    returns the same encoder list Media2 returns for that profile.
+  - Events `Seek` (`seek_referenced_pull_point`) is an unmodeled effect: it
+    refuses with `mock:UnmodeledEffect` unless selected with the new
+    `AckOnlyOperation::EventsSeek`, and never repositions a pull point.
+
 ### Changed
 
 - GitHub Releases attach only the CLI portable archives and Debian packages.

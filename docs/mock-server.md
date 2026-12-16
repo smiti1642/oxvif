@@ -186,16 +186,16 @@ now checked at the common synthetic boundary described below.
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 33 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 34 |
 | `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
-| Exact ONVIF Events / OASIS WSN port paths | `dispatch_events` | 8 |
+| Exact ONVIF Events / OASIS WSN port paths | `dispatch_events` | 9 |
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 5 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-The dispatcher handles **170 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **172 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -1398,7 +1398,7 @@ check whether it is pinned or incidental.
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 49 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (35 rows) | `tests/mock_token_discrimination.rs` |
+| Every token-taking operation either discriminates or is declared blind (36 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1442,7 +1442,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 49 round-trip pairs (**49** working, **0** static, 0
-known-broken) and 35 token rows (30 discriminating, 5 blind).
+known-broken) and 36 token rows (30 discriminating, 6 blind).
 
 **All 49 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both
@@ -1570,8 +1570,10 @@ Media synchronization also validates the unique scoped profile selector after
 opt-in. It never emits media or invalidates recorded reads; recorded write
 receipts are not replayed. See the [Media synchronization guide](media-synchronization.md).
 
-**Since 0.17:** thirteen classified operations refuse by default with `s:Receiver`
-and first subcode `mock:UnmodeledEffect`. For a workflow that needs only a receipt:
+**Since 0.17:** classified operations refuse by default with `s:Receiver` and
+first subcode `mock:UnmodeledEffect`. There are fourteen; `EventsSeek` joined
+after 0.18.0, when Events `Seek` gained a route. For a workflow that needs only a
+receipt:
 
 ```rust
 use oxvif::mock::{AckOnlyOperation, MockTransport};
@@ -1595,6 +1597,7 @@ let mock = MockTransport::new()
 | `Media2SynchronizationPoint` | Media2 video/metadata stream synchronization; independent of Media1/Events |
 | `EventsRenew` | Subscription lifetime extension |
 | `SearchEnd` | Search termination or expiration |
+| `EventsSeek` | Pull-point repositioning or replay of stored events |
 
 The same method is available on `MockServer::builder()`, `MetamorphTransport`
 and `AdapterTransport`. Repeated calls accumulate selected operations; transport
@@ -1640,11 +1643,12 @@ that class reached users before the tables existed.
 Routing is enforced automatically: a client method whose action has no dispatch
 arm fails `mock_handles_every_action_the_client_can_send`, or, for the clients
 that assemble their action at run time, `dynamic_actions_are_routed_as_declared`.
-The exception is 35 actions that 0.18.0 shipped without a mock route: the
+The exception is the 35 actions that 0.18.0 shipped without a mock route: the
 Analytics service, most audio configuration operations, recording export,
-timeline search, the Media1 compatible encoder list and event `Seek`. They are
-declared `Unrouted` in `src/mock/dispatch.rs` and answer `Not implemented`
-until each is wired up and removed from that list. **Payload is not** checked —
+timeline search, the Media1 compatible encoder list and event `Seek`. Each stays
+declared `Unrouted` in `src/mock/dispatch.rs`, answering `Not implemented`, until
+it is wired up and its entry is removed or marked `Routed`; that table is the
+current list. **Payload is not** checked —
 give the handler a plausible response, because nothing checks that for you.
 
 The candidate scopes `GetOSD`, PTZ `GetNode`/`GetConfiguration`, and Recording `GetRecordingJobState` selectors to their direct qualified operation fields. Duplicate or nested scalar selectors refuse; Header/extension decoys cannot supply identity. Existing missing/unknown operation faults remain. OSD and PTZ renderers escape stored strings; OSD text ordering/image nesting and recording-token escaping are corrected. This does not complete OSD writes, PTZ motion or recording lifetimes.

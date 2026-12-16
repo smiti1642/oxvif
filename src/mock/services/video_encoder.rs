@@ -192,6 +192,30 @@ pub(super) fn get(state: &SharedState, operation: &Node, m2: bool, singular: boo
     run().unwrap_or_else(|f| f)
 }
 
+/// Media1 `GetCompatibleVideoEncoderConfigurations`. The profile is required
+/// and validated. Like Media2 `GetVideoEncoderConfigurations` with a
+/// `ProfileToken`, the answer is the whole encoder catalogue: the mock does not
+/// narrow it to the configurations the profile could actually use.
+pub(super) fn compatible(state: &SharedState, operation: &Node) -> String {
+    let run = || -> Result<String, String> {
+        let (_, context) = selectors(operation, false, &["ProfileToken"])?;
+        let context = context.ok_or_else(|| RequestError::MissingField.to_fault())?;
+        let state = state.read();
+        profile(&state, Some(context))?;
+        let body = state
+            .video_encoders
+            .iter()
+            .map(|c| super::media::render_vec_body(c, "trt:Configurations"))
+            .collect::<Result<String, String>>()?;
+        Ok(response(
+            false,
+            "GetCompatibleVideoEncoderConfigurations",
+            &body,
+        ))
+    };
+    run().unwrap_or_else(|f| f)
+}
+
 struct Limits {
     high: bool,
     resolutions: Vec<(u32, u32)>,

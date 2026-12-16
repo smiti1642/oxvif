@@ -156,16 +156,16 @@ synthetic 邊界檢查。
 |---|---|---|
 | `…/ver10/device/wsdl/` | `dispatch_device` | 38 |
 | `…/ver10/deviceio/wsdl/` | `dispatch_device_io` | 1 |
-| `…/ver10/media/wsdl/` | `dispatch_media` | 33 |
+| `…/ver10/media/wsdl/` | `dispatch_media` | 34 |
 | `…/ver20/media/wsdl/` | `dispatch_media2` | 37 |
 | `…/ver20/ptz/wsdl/` | `dispatch_ptz` | 27 |
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
-| 完整 ONVIF Events／OASIS WSN port path | `dispatch_events` | 8 |
+| 完整 ONVIF Events／OASIS WSN port path | `dispatch_events` | 9 |
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 5 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-分派器處理 **170 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **172 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -890,7 +890,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 49 組 round-trip 全數為 working，無 static 或 known-broken；35 組 token row 中 30 組可區分、5 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 49 組 round-trip 全數為 working，無 static 或 known-broken；36 組 token row 中 30 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 
@@ -938,9 +938,9 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 Media synchronization 在 opt-in 後也驗證唯一且 scoped 的 profile selector，不產生
 串流、不淘汰已錄製讀取結果，也不重播已錄製的寫入回覆。`MediaSynchronizationPoint`
 與 `Media2SynchronizationPoint` 分別選擇 Media1／Media2，不受 Events 許可影響。
-目前分類共十三項；參閱[Media synchronization 指南](media-synchronization_zh.md)。
+目前分類共十四項（`EventsSeek` 於 0.18.0 之後隨 Events `Seek` 接上路由而加入）；參閱[Media synchronization 指南](media-synchronization_zh.md)。
 
-**0.17 起：**十三項已分類操作預設回傳 `s:Receiver`，第一層 subcode 為
+**0.17 起：**已分類操作預設回傳 `s:Receiver`，第一層 subcode 為
 `mock:UnmodeledEffect`。若測試流程僅需確認收件，可逐項啟用：
 
 ```rust
@@ -965,6 +965,7 @@ let mock = MockTransport::new()
 | `Media2SynchronizationPoint` | Media2 video／metadata 串流同步；與 Media1／Events 分開 |
 | `EventsRenew` | 已延長 subscription lifetime |
 | `SearchEnd` | 已終止搜尋或使其過期 |
+| `EventsSeek` | 已重新定位 pull point 或重播已儲存事件 |
 
 `MockServer::builder()`、`MetamorphTransport` 與 `AdapterTransport` 亦提供相同
 方法。重複呼叫會累加選定操作；transport clone 個別複製政策，但保留既有共用
@@ -991,7 +992,7 @@ fixture 資料，不代表服務可用或效果已完成。Capability 回應仍�
 4. 每個 `Set` 都必須在 `tests/mock_roundtrip.rs` 中宣告 `Works`、`Broken(audit §)` 或 `Static(audit §)`。
 5. 每個接受 token 的操作都必須在 `tests/mock_token_discrimination.rs` 中宣告 `Discriminates` 或 `Blind(audit §)`，並指定兩個預載值不同的 token。
 
-第 4、5 步不可省略；`Broken` 是可接受且可追蹤的狀態，缺少 row 則不可接受。路由會由 `mock_handles_every_action_the_client_can_send` 自動檢查；於執行期組出 action 的 client 則由 `dynamic_actions_are_routed_as_declared` 檢查。例外是 0.18.0 出貨時沒有 mock route 的 35 個 action：Analytics 服務、大部分音訊設定操作、錄影匯出、時間軸搜尋、Media1 相容編碼器清單與事件 `Seek`。它們在 `src/mock/dispatch.rs` 中宣告為 `Unrouted`，在逐一接上並從該清單移除之前都會回應 `Not implemented`。payload 不會自動驗證，因此新增 handler 時仍必須提供符合規範且有針對性的 response assertion。
+第 4、5 步不可省略；`Broken` 是可接受且可追蹤的狀態，缺少 row 則不可接受。路由會由 `mock_handles_every_action_the_client_can_send` 自動檢查；於執行期組出 action 的 client 則由 `dynamic_actions_are_routed_as_declared` 檢查。例外是 0.18.0 出貨時沒有 mock route 的 35 個 action：Analytics 服務、大部分音訊設定操作、錄影匯出、時間軸搜尋、Media1 相容編碼器清單與事件 `Seek`。每一個在接上路由、並將其項目移除或標為 `Routed` 之前，都在 `src/mock/dispatch.rs` 中宣告為 `Unrouted` 並回應 `Not implemented`；該表格即為目前的清單。payload 不會自動驗證，因此新增 handler 時仍必須提供符合規範且有針對性的 response assertion。
 
 候選版本的 `GetOSD`、PTZ `GetNode`／`GetConfiguration` 及 Recording `GetRecordingJobState` 只採用操作內直接且 namespace 正確的 selector。重複或巢狀 scalar 拒絕，Header／extension 誘餌不能提供身分；缺少／未知 token 的原操作 fault 保留。OSD／PTZ 輸出 escape 儲存字串，並修正 OSD 文字順序、圖片容器與 recording token escape。這不代表 OSD 寫入、PTZ 運動或錄影生命週期完成。
 

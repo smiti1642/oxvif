@@ -8,13 +8,13 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 170 routes, 226 client Action sites (35 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
+| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 172 routes, 226 client Action sites (33 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
 | Remaining | Each row keeps its W owner and fidelity axes. W26 integration completion does not make actual synchronization effects modeled; broader Media work belongs to W10/W16/W17. Do not mark all PARTIAL rows DONE because the route exists. |
 | Next step / exit criteria | Before modifying a route, open its W card; after the batch update the row and both language inventories, run [the checker](check-mock-fidelity-inventory.ps1), and link exact semantic tests. Inventory equality is a maintenance gate, not conformance acceptance. |
 
 Initial source baseline: `b134f73`, 2026-09-10; rows include subsequent named batches.
 This is a project-source inventory,
-not an ONVIF schema catalogue or a claim of conformance. It lists **170**
+not an ONVIF schema catalogue or a claim of conformance. It lists **172**
 routed Actions across **10** production sub-dispatchers. Each literal Action
 has its own row even when the dispatcher groups several Actions in one match arm.
 
@@ -28,11 +28,11 @@ Do not change a route before opening its row and the corresponding work package.
 | [Tracking contract](#tracking-contract) | Column meaning and completion evidence |
 | [device](#device) | 38 route arms; W13 |
 | [device_io](#device-io) | 1 route arms; W13 |
-| [media](#media) | 33 route arms; W10/W26 |
+| [media](#media) | 34 route arms; W10/W26 |
 | [media2](#media2) | 37 routed Actions; W10/W26 |
 | [ptz](#ptz) | 27 route arms; W11 |
 | [imaging](#imaging) | 8 route arms; W12 |
-| [events](#events) | 8 route arms; W15 |
+| [events](#events) | 9 route arms; W15 |
 | [recording](#recording) | 11 route arms; W14 |
 | [search](#search) | 5 routed Actions; W14 |
 | [replay](#replay) | 2 route arms; W14 |
@@ -87,6 +87,13 @@ AM1 identifies the [15-operation audio/metadata subgroup](../done/mock-fidelity-
 The [0.17 cut](../done/release-0.17-cut.md) accepts selected R01–R08 contracts separately
 from whole-programme C/R/F/B/V completion; no TODO/PARTIAL row is promoted by a
 release or by matching inventory counts.
+
+R35: routes added after 0.18.0 for the client Actions that shipped without one,
+which `src/mock/dispatch.rs` declared `Unrouted` until each was wired. Every R35
+row has a test in `tests/mock_scoped_clients.rs` that drives the public client
+through `MockServer` and asserts the parsed value or the exact fault. That proves
+the route and the shape the client reads, not the operation contract, so C stays
+TODO.
 
 ## device
 
@@ -167,6 +174,7 @@ modeled assembly/capacity behavior. These slices remain partial operation accept
 | `media.GetVideoSourceConfigurationOptions` | `media::resp_video_source_configuration_options` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |
 | `media.GetVideoEncoderConfigurations` | `media::resp_video_encoder_configurations` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.GetVideoEncoderConfiguration` | `media::resp_video_encoder_configuration` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
+| `media.GetCompatibleVideoEncoderConfigurations` | `media::resp_compatible_video_encoder_configurations` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `media.SetVideoEncoderConfiguration` | `media::handle_set_video_encoder_configuration` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.GetVideoEncoderConfigurationOptions` | `media::resp_video_encoder_configuration_options` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VE1 |
 | `media.AddVideoEncoderConfiguration` | `media::handle_add_video_encoder_configuration` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
@@ -296,6 +304,7 @@ not complete operation acceptance; all other fields and full Fault policy remain
 | `events.RenewRequest` | `events::lifecycle::renew` | `base, state, operation, endpoint, policy` | W15 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | EP2 |
 | `events.UnsubscribeRequest` | `events::lifecycle::unsubscribe` | `base, state, operation, endpoint, policy` | W15 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | EP2 |
 | `events.SetSynchronizationPointRequest` | `resp_empty` | `"tev", "SetSynchronizationPointResponse"` | W15 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | A2 |
+| `events.SeekRequest` | `resp_empty` | `"tev", "SeekResponse"` | W15 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## recording
 

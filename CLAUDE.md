@@ -610,8 +610,9 @@ they catch a class the missing/fault pair cannot:
     and `src/session.rs` were scanned. Analytics, audio configuration, recording
     export, timeline search, the Media1 compatible encoder list in
     `media_workflow` and event `Seek` shipped with **35 actions and no mock
-    route**. They are now declared `Unrouted` (`UNROUTED_CLIENT_ACTIONS`, and
-    `DYNAMIC_ACTIONS` rows). Both arms are asserted, like `Expect::Broken`
+    route**. Each stays declared `Unrouted` (`UNROUTED_CLIENT_ACTIONS`, and
+    `DYNAMIC_ACTIONS` rows) until it is wired, so that table is the current
+    list. Both arms are asserted, like `Expect::Broken`
     in 5c: routing one turns the test red until its entry is removed or marked
     `Routed`. An `Unrouted` entry is a known gap, not a permitted state for a
     new operation. It asserts *routing*, not payload: give the handler a

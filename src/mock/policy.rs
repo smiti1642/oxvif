@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 /// explicitly disables that effect and endpoint validation.
 /// Opting in permits a response shape for workflow tests; it does **not** reset a
 /// device, execute auxiliary commands, reboot/upgrade/restore, manage subscription
-/// or search lifetimes, generate events or prove a hardware effect. Upload URIs,
+/// or search lifetimes, reposition a pull point, generate events or prove a
+/// hardware effect. Upload URIs,
 /// subscription references and timestamps in these responses are fixture data.
 /// Most selections only apply common XML/Action/body identity checks, not full
 /// field or subscription validation. Media synchronization additionally validates
@@ -50,6 +51,8 @@ pub enum AckOnlyOperation {
     EventsRenew,
     /// Search `EndSearch`; does not terminate or expire a search session.
     SearchEnd,
+    /// Events `Seek`; does not reposition a pull point or replay stored events.
+    EventsSeek,
 }
 
 impl AckOnlyOperation {
@@ -89,6 +92,9 @@ impl AckOnlyOperation {
                 "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest"
             }
             Self::SearchEnd => "http://www.onvif.org/ver10/search/wsdl/EndSearch",
+            Self::EventsSeek => {
+                "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SeekRequest"
+            }
         }
     }
 
@@ -107,6 +113,7 @@ impl AckOnlyOperation {
             Self::EventsSubscribe,
             Self::EventsRenew,
             Self::SearchEnd,
+            Self::EventsSeek,
         ]
         .into_iter()
         .find(|operation| operation.action() == action)

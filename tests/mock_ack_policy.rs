@@ -11,7 +11,7 @@ use std::sync::{
 };
 
 const REFUSAL: &str = "This mock does not model the requested effect; explicitly opt in to acknowledgment-only behavior";
-const CASES: [(&str, &str, &str); 11] = [
+const CASES: [(&str, &str, &str); 12] = [
     (
         "http://www.onvif.org/ver10/device/wsdl/SetSystemFactoryDefault",
         "<tds:SetSystemFactoryDefault><tds:FactoryDefault>Soft</tds:FactoryDefault></tds:SetSystemFactoryDefault>",
@@ -67,8 +67,13 @@ const CASES: [(&str, &str, &str); 11] = [
         "<tse:EndSearch><tse:SearchToken>search_mock_001</tse:SearchToken></tse:EndSearch>",
         "EndSearchResponse",
     ),
+    (
+        "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SeekRequest",
+        "<tev:Seek><tev:UtcTime>2026-12-16T08:00:00Z</tev:UtcTime></tev:Seek>",
+        "SeekResponse",
+    ),
 ];
-const OPERATIONS: [AckOnlyOperation; 11] = [
+const OPERATIONS: [AckOnlyOperation; 12] = [
     AckOnlyOperation::DeviceFactoryDefault,
     AckOnlyOperation::EventsUnsubscribe,
     AckOnlyOperation::EventsSynchronizationPoint,
@@ -80,8 +85,9 @@ const OPERATIONS: [AckOnlyOperation; 11] = [
     AckOnlyOperation::EventsSubscribe,
     AckOnlyOperation::EventsRenew,
     AckOnlyOperation::SearchEnd,
+    AckOnlyOperation::EventsSeek,
 ];
-const NAMESPACES: [&str; 11] = [
+const NAMESPACES: [&str; 12] = [
     "http://www.onvif.org/ver10/device/wsdl",
     "http://docs.oasis-open.org/wsn/b-2",
     "http://www.onvif.org/ver10/events/wsdl",
@@ -93,6 +99,7 @@ const NAMESPACES: [&str; 11] = [
     "http://docs.oasis-open.org/wsn/b-2",
     "http://docs.oasis-open.org/wsn/b-2",
     "http://www.onvif.org/ver10/search/wsdl",
+    "http://www.onvif.org/ver10/events/wsdl",
 ];
 
 fn timestamp() -> String {
@@ -150,6 +157,7 @@ fn assert_ack(xml: &str, index: usize, base: &str, earliest: &str) {
             assert_eq!(value("TerminationTime"), value("CurrentTime"));
         }
         10 => check_time(value("Endpoint")),
+        11 => assert!(response.children.is_empty()),
         _ => panic!("unreviewed receipt case"),
     }
     let mut reader = NsReader::from_str(xml);

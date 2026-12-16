@@ -125,7 +125,7 @@ impl<'a> Route<'a> {
             "http://www.onvif.org/ver10/events/wsdl/PullPointSubscription"
                 if matches!(
                     operation,
-                    "PullMessagesRequest" | "SetSynchronizationPointRequest"
+                    "PullMessagesRequest" | "SetSynchronizationPointRequest" | "SeekRequest"
                 ) =>
             {
                 (
@@ -254,6 +254,9 @@ fn dispatch_media(
             media::resp_video_encoder_configurations(state, operation)
         }
         "GetVideoEncoderConfiguration" => media::resp_video_encoder_configuration(state, operation),
+        "GetCompatibleVideoEncoderConfigurations" => {
+            media::resp_compatible_video_encoder_configurations(state, operation)
+        }
         // Was `resp_empty` — success with no write, while the Media2 arm below
         // wrote state. One catalogue, so both must write.
         "SetVideoEncoderConfiguration" => {
@@ -461,6 +464,7 @@ fn dispatch_events(
             events::lifecycle::unsubscribe(base, state, operation, endpoint, policy)
         }
         "SetSynchronizationPointRequest" => resp_empty("tev", "SetSynchronizationPointResponse"),
+        "SeekRequest" => resp_empty("tev", "SeekResponse"),
         _ => return None,
     })
 }
@@ -613,8 +617,7 @@ mod tests {
     /// Actions a `CLIENT_SOURCES` file names that the mock does not route yet.
     /// Both directions are asserted: routing one turns the test red until it
     /// is removed from here.
-    const UNROUTED_CLIENT_ACTIONS: &[&str] =
-        &["http://www.onvif.org/ver10/media/wsdl/GetCompatibleVideoEncoderConfigurations"];
+    const UNROUTED_CLIENT_ACTIONS: &[&str] = &[];
 
     /// Extract every quoted ONVIF / OASIS URI from a Rust source.
     ///
@@ -760,7 +763,7 @@ mod tests {
         ("recording/timeline.rs", NS_SEARCH, "GetEventSearchResults", Unrouted),
         ("recording/timeline.rs", NS_SEARCH, "EndSearch", Routed),
         // events: commands addressed to a referenced pull point.
-        ("events.rs", NS_PULL_POINT, "SeekRequest", Unrouted),
+        ("events.rs", NS_PULL_POINT, "SeekRequest", Routed),
         ("events.rs", NS_PULL_POINT, "SetSynchronizationPointRequest", Routed),
     ];
 

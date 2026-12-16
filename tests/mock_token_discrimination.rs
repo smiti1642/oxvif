@@ -133,6 +133,7 @@ const ROWS: &[Row] = rows![
     "media1/stream-uri"           => Expect::Blind("audit §5 — one canned RTSP URL"), ("Profile_1", "Profile_3"), m1_stream_uri;
     "media1/snapshot-uri"         => Expect::Blind("audit §5 — one canned URL"), ("Profile_1", "Profile_3"), m1_snapshot_uri;
     "media1/osd-options"          => Expect::Blind("audit §5 — static"), ("VSC_1", "VSC_2"), m1_osd_options;
+    "media1/compatible-encoders"  => Expect::Blind("R35 — the whole catalogue, as Media2 answers"), ("Profile_1", "Profile_3"), m1_compatible_encoders;
 
     // ── Media2 ──────────────────────────────────────────────────────────────
     "media2/profile-selection"    => Expect::Discriminates, ("Profile_1", "Profile_3"), m2_profile_selection;
@@ -200,6 +201,34 @@ async fn m2_profile_selection(d: &Dev, t: &str) -> String {
     assert_eq!(profiles.len(), 1);
     assert_eq!(profiles[0].attr("token"), Some(t));
     format!("{profiles:?}")
+}
+
+// The public path is `OnvifSession::media_compatible_video_encoders`, which
+// needs a catalogue handle rather than a token, so this row posts the request.
+async fn m1_compatible_encoders(d: &Dev, t: &str) -> String {
+    use oxvif::transport::{HttpTransport, Transport};
+    let ns = "http://www.onvif.org/ver10/media/wsdl";
+    let body = format!(
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:m='{ns}'><s:Body><m:GetCompatibleVideoEncoderConfigurations><m:ProfileToken>{t}</m:ProfileToken></m:GetCompatibleVideoEncoderConfigurations></s:Body></s:Envelope>"
+    );
+    let xml = HttpTransport::new()
+        .soap_post(
+            &d.url("media"),
+            &format!("{ns}/GetCompatibleVideoEncoderConfigurations"),
+            body,
+        )
+        .await
+        .unwrap();
+    let body = oxvif::soap::parse_soap_body(&xml).unwrap();
+    let response =
+        oxvif::soap::find_response(&body, "GetCompatibleVideoEncoderConfigurationsResponse")
+            .unwrap();
+    let tokens: Vec<_> = response
+        .children_named("Configurations")
+        .map(|c| c.attr("token").unwrap_or_default().to_owned())
+        .collect();
+    assert!(!tokens.is_empty(), "{t}: no configurations");
+    format!("{tokens:?}")
 }
 
 // ── Media1 probes ────────────────────────────────────────────────────────────
@@ -482,7 +511,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (35, 30),
+        (36, 30),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \

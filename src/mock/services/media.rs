@@ -1030,6 +1030,15 @@ pub fn resp_video_encoder_configurations(
     super::video_encoder::get(state, operation, false, false)
 }
 
+/// `GetCompatibleVideoEncoderConfigurations` — the profile must exist; the list
+/// is the same catalogue Media2 answers for a profile-scoped read.
+pub fn resp_compatible_video_encoder_configurations(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+) -> String {
+    super::video_encoder::compatible(state, operation)
+}
+
 pub fn resp_audio_sources(state: &SharedState, operation: &crate::mock::request::Node) -> String {
     super::audio_metadata::get(state, operation, false, "GetAudioSources")
 }
