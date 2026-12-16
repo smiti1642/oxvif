@@ -34,7 +34,7 @@ def main():
             'keyring4 = { package = "keyring", version = "=4.2.0", default-features = false, features = ["v1"] }', '',
         ])
         (root / 'Cargo.toml').write_bytes(manifest.encode())
-        return subprocess.call(['rtk', 'proxy', 'cargo', 'run', '--manifest-path', str(root / 'Cargo.toml')])
+        return subprocess.call(['cargo', 'run', '--manifest-path', str(root / 'Cargo.toml')])
 
 
 if __name__ == '__main__':
