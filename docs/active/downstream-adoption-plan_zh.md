@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：IN PROGRESS — 2026-12-16 撰寫；A1 已於 2026-12-16 交付（`6b6f1c3`），A2–A6 未完成。程式走訪基準為 `master`
+狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含修正 `8a3c8d5`）與 A6（`713e64a`）。A4、A5 未完成。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -101,12 +101,12 @@
 
 完成條件：
 
-- [ ] README 範例的內容與 `src/lib.rs` 的 `no_run` doctest 一致，因此每次都會被編譯。
-- [ ] 正向測試：對 mock 使用 `Auto` 選到 Media2，並斷言 `catalogue.service` 與 token。
-- [ ] 負向測試：Media2 未宣告時退回 Media1，斷言 `attempts` 內容；
+- [x] README 範例的內容與 `src/lib.rs` 的 `no_run` doctest 一致，因此每次都會被編譯。
+- [x] 正向測試：對 mock 使用 `Auto` 選到 Media2，並斷言 `catalogue.service` 與 token。
+- [x] 負向測試：Media2 未宣告時退回 Media1，斷言 `attempts` 內容；
       認證失敗時停止選擇，斷言錯誤的具體 payload，不能只斷言 `is_err()`。
       若 `tests/interoperability/media.rs` 已涵蓋其中一項，引用該處並補足缺的部分，不重寫。
-- [ ] `?` 轉換後的 `OnvifError` 保留原始錯誤，有測試斷言其具體 payload。
+- [x] `?` 轉換後的 `OnvifError` 保留原始錯誤，有測試斷言其具體 payload。
 
 ### A3 — 多主機單播探測（additive）
 
@@ -125,11 +125,11 @@
 
 完成條件：
 
-- [ ] 正向測試：loopback 上兩個 responder，兩個都被找到；同一個 endpoint 回兩次只算一台。
-- [ ] 負向測試：沒有回應的目標回傳空結果，且不超過總時限；綁定失敗時 `_result` 回傳
+- [x] 正向測試：loopback 上兩個 responder，兩個都被找到；同一個 endpoint 回兩次只算一台。
+- [x] 負向測試：沒有回應的目標回傳空結果，且不超過總時限；綁定失敗時 `_result` 回傳
       `Err`，並斷言錯誤種類。
-- [ ] 速率上限有測試：以送出時間戳或計數斷言，不靠睡眠時間猜測。
-- [ ] [OPERATIONS.md](../../OPERATIONS.md) 及其中文版、`LIBRARY_GUIDE` 雙語都已更新。
+- [x] 速率上限有測試：以送出時間戳或計數斷言，不靠睡眠時間猜測。
+- [x] [OPERATIONS.md](../../OPERATIONS.md) 及其中文版、`LIBRARY_GUIDE` 雙語都已更新。
 
 ### A4 — 把 0.18 已交付的能力寫到使用者會看的地方（文件）
 
@@ -188,8 +188,8 @@
 
 完成條件：
 
-- [ ] CHANGELOG 0.17.0 的條目列出兩位貢獻者並附連結。
-- [ ] CONTRIBUTING 雙語同步。
+- [x] CHANGELOG 0.17.0 的條目列出兩位貢獻者並附連結。
+- [x] CONTRIBUTING 雙語同步。
 - 是否在 GitHub 上加 label，屬於對外操作，見 [D5](#決策點)。
 
 ## 交付順序
@@ -268,3 +268,65 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   `_ =>` 後 `cargo check --all-targets` 通過，且這是唯一的破壞。oxdm 已還原，未提交
   任何變更；oxdm 升級到 0.19 時需要加上這一行。
 - 留待發版：`Cargo.toml` 升到 0.19.0，以及逐 feature 的 warning sweep。
+
+### A2 — `ae59894`（2026-12-16）
+
+- 依 D2 新增 `impl From<Box<MediaCatalogueError>> for OnvifError`：回傳 `cause`，
+  捨棄 `attempts`。未新增挑選 profile 的 helper；範例取用
+  `catalogue.profiles.first()`，並說明多感測器攝影機的第一個 profile 只是一路串流。
+  `media_catalogue` 新增 `# Errors` 小節。
+- `README.md`、`README_zh.md`、兩份 `LIBRARY_GUIDE` 與 `src/lib.rs` 首頁的快速開始
+  改用 `media_catalogue(MediaSelection::Auto)` 與 `media_stream_uri`。README 範例
+  本體已與 doctest 本體逐行比對，內容一致。舊範例中的
+  `ptz_get_status(&profiles[0].token)` 已移除，因為 Media2 token 不保證是 PTZ 可用的
+  profile token。`OnvifClient` 範例與 `get_profiles` / `get_stream_uri` 均未變更。
+- 測試：`quick_start_auto_selects_media2`（`tests/mock_workflow.rs`）斷言 service 為
+  Media2、恰有一筆 Succeeded attempt、token 為 `Profile_1`，以及 Media2 的 URI。
+  `question_mark_keeps_the_original_error_and_auth_failure_stops_auto`
+  （`tests/interoperability/media.rs`）斷言 `?` 之後的錯誤正是 `HttpStatus { 401,
+  "fixture-status-body" }`，且從未詢問 Media1。帶 attempts 的退回情境已由
+  `auto_falls_back_only_after_missing_or_qualified_unsupported` 涵蓋，未重寫。
+- 擾動驗證，每項都讓預期的測試變紅：`From` 回傳其他錯誤；Auto 先試 Media1；Auto 在
+  attempt 失敗後不停止。
+- 完整關卡全部 exit 0：全 feature 1592 個通過、無 feature 1437 個通過，以及在
+  `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。
+
+### A3 — `bc6fe4d`，另含 `8a3c8d5`（2026-12-16）
+
+- `8a3c8d5` 修正閱讀程式時發現的既有缺陷：`probe_unicast` 把 IPv6 目標寫成
+  `::1:3702`，因此所有 IPv6 探測都靜默地回傳空結果。此修正獨立成一個提交，並在
+  CHANGELOG 的 Fixed 列出。
+- 新增 `probe_unicast_targets(targets, &UnicastProbeOptions)` 與
+  `probe_unicast_result(ip, timeout)`。選項依 D3 設計：送出間隔、回覆等待時間與總時限，
+  預設分別為 20 ms、2 s 與 30 s。回覆來源位址放在包裝型別 `UnicastProbeMatch`，
+  不放進 `DiscoveredDevice`。
+- 兩項超出計畫文字的選擇。`UnicastProbeReport` 另外帶有 `send_failures`：若清單中
+  某個位址（例如廣播位址）拒絕送出就中止整次掃描，比回報該位址更糟。兩個新的輸出型別
+  標記 `#[non_exhaustive]`；範圍外的那一項是指下游以 struct literal 建構的既有
+  struct，而這兩個型別不由呼叫端建構。
+- 屬於 ICMP「port unreachable」的接收錯誤（Windows 以 connection reset 回報）會被
+  略過，因為某個連接埠關閉不代表其他目標的狀況。其他接收錯誤與綁定錯誤回傳 `Err`。
+- 九個使用 loopback responder 的測試，其中包括以計數驗證送出速率（10 個位址、
+  100 ms 間隔、250 ms 時限：最多探測三個，其餘列在 `not_probed` 且沒有收到任何
+  datagram），以及綁定 192.0.2.1 失敗並斷言 `AddrNotAvailable`。綁定測試驅動兩個
+  `_result` 形式共用的引擎，因為公開函式綁定的是未指定位址。
+- 九項擾動驗證，每項只讓預期的測試變紅。九個測試連續五次執行皆通過。
+- 檢查：fmt、兩條 clippy、`--lib discovery`（56 個通過）、有無 feature 的
+  discovery doc test，以及在 `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。
+  CLI 未變更。
+
+### A6 — `713e64a`（2026-12-16）
+
+- CHANGELOG 0.17.0 列出 @luca-seemann（[#17](https://github.com/smiti1642/oxvif/pull/17)）
+  與 @dmm（[#16](https://github.com/smiti1642/oxvif/pull/16)）；作者與已關閉狀態
+  已用 `gh pr view` 重新確認。
+- `CONTRIBUTING.md` 與 `CONTRIBUTING_zh.md` 說明以重新實作整合、以
+  `Co-authored-by:` 標示作者、關閉時留言引用整合提交，以及自 0.19 起以 handle 與
+  連結列出貢獻。
+- 僅修改文字，未執行 cargo。未在 GitHub 新增 label 或留言（D5）。
+
+### 工作包以外
+
+- `4365866`（已推送到 `develop`）：因應 0.18.0 之後才公布的 RUSTSEC-2026-0592、
+  -0649、-0650 與 -0659 更新 lockfile；這些公告曾讓 CI 的 `cargo audit` 失敗。CI 在
+  該提交通過。

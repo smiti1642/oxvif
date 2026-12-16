@@ -2,7 +2,8 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-Status: IN PROGRESS — written 2026-12-16; A1 delivered 2026-12-16 (`6b6f1c3`), A2–A6 open.
+Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
+(`ae59894`), A3 (`bc6fe4d`, with the fix `8a3c8d5`) and A6 (`713e64a`). A4 and A5 open.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -113,14 +114,14 @@ Goal: the most-used path gets Media2-first, Media1-fallback selection by default
 
 Completion:
 
-- [ ] The README example matches a `no_run` doctest in `src/lib.rs`, so it is compiled every run.
-- [ ] Positive test: `Auto` against the mock selects Media2, asserting `catalogue.service` and the token.
-- [ ] Negative tests: fallback to Media1 when Media2 is not advertised,
+- [x] The README example matches a `no_run` doctest in `src/lib.rs`, so it is compiled every run.
+- [x] Positive test: `Auto` against the mock selects Media2, asserting `catalogue.service` and the token.
+- [x] Negative tests: fallback to Media1 when Media2 is not advertised,
       asserting `attempts`; selection stops on an authentication failure,
       asserting the concrete error payload, not `is_err()`. Where
       `tests/interoperability/media.rs` already covers one of these, cite it
       and fill only what is missing; do not rewrite it.
-- [ ] The `OnvifError` produced by `?` keeps the original error, with a test asserting its concrete payload.
+- [x] The `OnvifError` produced by `?` keeps the original error, with a test asserting its concrete payload.
 
 ### A3 — Multi-target unicast probe (additive)
 
@@ -140,11 +141,11 @@ Goal: a bounded, error-reporting multi-target probe that replaces downstream per
 
 Completion:
 
-- [ ] Positive test: two loopback responders are both found; one endpoint answering twice counts once.
-- [ ] Negative tests: a silent target yields an empty result within the total
+- [x] Positive test: two loopback responders are both found; one endpoint answering twice counts once.
+- [x] Negative tests: a silent target yields an empty result within the total
       deadline; a bind failure makes `_result` return `Err`, asserting its kind.
-- [ ] The send-rate bound is tested by asserting send timestamps or counts, not by guessing sleep times.
-- [ ] [OPERATIONS.md](../../OPERATIONS.md), its Chinese counterpart and both `LIBRARY_GUIDE`s are updated.
+- [x] The send-rate bound is tested by asserting send timestamps or counts, not by guessing sleep times.
+- [x] [OPERATIONS.md](../../OPERATIONS.md), its Chinese counterpart and both `LIBRARY_GUIDE`s are updated.
 
 ### A4 — Put 0.18's delivered capability where users look (documentation)
 
@@ -208,8 +209,8 @@ Goal: make it visible in the repository that external contributions were accepte
 
 Completion:
 
-- [ ] The CHANGELOG 0.17.0 entry names both contributors with links.
-- [ ] CONTRIBUTING is synchronized in both languages.
+- [x] The CHANGELOG 0.17.0 entry names both contributors with links.
+- [x] CONTRIBUTING is synchronized in both languages.
 - Adding GitHub labels is an outward-facing action; see [D5](#decisions).
 
 ## Delivery order
@@ -305,3 +306,74 @@ Publishing still needs its own authorization, as stated at the top of this plan.
   line when it moves to 0.19.
 - Left for the release: the `Cargo.toml` bump to 0.19.0 and the per-feature
   warning sweep.
+
+### A2 — `ae59894` (2026-12-16)
+
+- `impl From<Box<MediaCatalogueError>> for OnvifError` returns `cause` and drops
+  `attempts`, per D2. No profile-choosing helper was added; the examples take
+  `catalogue.profiles.first()` and say a multi-sensor camera's first profile is
+  one stream. `media_catalogue` gained an `# Errors` section.
+- The quick start in `README.md`, `README_zh.md`, both `LIBRARY_GUIDE`s and the
+  `src/lib.rs` front page uses `media_catalogue(MediaSelection::Auto)` and
+  `media_stream_uri`. The README body was compared line by line with the
+  doctest body: identical. The old example's `ptz_get_status(&profiles[0].token)`
+  was dropped, since a Media2 token is not guaranteed to be a PTZ profile token.
+  The `OnvifClient` example and `get_profiles` / `get_stream_uri` are unchanged.
+- Tests: `quick_start_auto_selects_media2` (`tests/mock_workflow.rs`) asserts
+  service Media2, one Succeeded attempt, token `Profile_1` and the Media2 URI.
+  `question_mark_keeps_the_original_error_and_auth_failure_stops_auto`
+  (`tests/interoperability/media.rs`) asserts the exact `HttpStatus { 401,
+  "fixture-status-body" }` after `?` and that Media1 was never asked. The
+  fallback-with-attempts case was already covered by
+  `auto_falls_back_only_after_missing_or_qualified_unsupported` and was not
+  rewritten.
+- Perturbations, each red on the intended test: `From` returning another error;
+  Auto trying Media1 first; Auto not stopping on a failed attempt.
+- Full gate, all exit 0: 1592 passed with all features, 1437 without, and both
+  `cargo doc` forms under `RUSTDOCFLAGS="-D warnings"`.
+
+### A3 — `bc6fe4d`, with `8a3c8d5` (2026-12-16)
+
+- `8a3c8d5` fixes an older defect found while reading the code: `probe_unicast`
+  wrote an IPv6 target as `::1:3702`, so every IPv6 probe silently returned
+  nothing. Its own commit and CHANGELOG Fixed entry.
+- `probe_unicast_targets(targets, &UnicastProbeOptions)` and
+  `probe_unicast_result(ip, timeout)`. Options follow D3: send interval, reply
+  timeout and a total deadline, with defaults of 20 ms, 2 s and 30 s. The
+  responder addresses are in the wrapper `UnicastProbeMatch`, not in
+  `DiscoveredDevice`.
+- Two choices beyond the plan's text. `UnicastProbeReport` also carries
+  `send_failures`: aborting a whole scan because one listed address (say a
+  broadcast address) refuses a send would be worse than reporting it. The two
+  new output types are `#[non_exhaustive]`; the out-of-scope item concerns
+  existing structs that downstream builds with literals, and these are never
+  built by callers.
+- A receive error that is an ICMP "port unreachable" (Windows delivers it as a
+  connection reset) is skipped, as a closed port says nothing about other
+  targets. Other receive errors and bind errors return `Err`.
+- Nine tests over loopback responders, including the send rate measured by
+  counts (10 addresses, 100 ms interval, 250 ms deadline: at most three probed,
+  the rest in `not_probed` and receiving nothing) and a bind failure on
+  192.0.2.1 asserting `AddrNotAvailable`. The bind test drives the engine both
+  `_result` forms share, since the public functions bind the unspecified address.
+- Nine perturbations, each red on its intended tests only. The nine tests
+  passed five consecutive runs.
+- Checks: fmt, both clippy lines, `--lib discovery` (56 passed), discovery doc
+  tests with and without features, both `cargo doc` forms under
+  `RUSTDOCFLAGS="-D warnings"`. No CLI change.
+
+### A6 — `713e64a` (2026-12-16)
+
+- CHANGELOG 0.17.0 names @luca-seemann ([#17](https://github.com/smiti1642/oxvif/pull/17))
+  and @dmm ([#16](https://github.com/smiti1642/oxvif/pull/16)); authors and
+  closed state re-checked with `gh pr view`.
+- `CONTRIBUTING.md` and `CONTRIBUTING_zh.md` describe integration by
+  re-implementation, the `Co-authored-by:` credit, the closing comment citing
+  the commit, and crediting by handle and link from 0.19 on.
+- Prose only; no cargo command. No labels or comments were added on GitHub (D5).
+
+### Outside the work packages
+
+- `4365866` (pushed to `develop`): lockfile moves for RUSTSEC-2026-0592, -0649,
+  -0650 and -0659, published after 0.18.0, which failed CI's `cargo audit`. CI
+  passed at that commit.
