@@ -1,0 +1,272 @@
+# Downstream adoption plan (candidate 0.19)
+
+[English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
+
+Status: PLANNED — written 2026-12-16; implementation is not yet authorized.
+Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
+This plan authorizes no version change, publication, push, or comment or issue
+on another project's repository.
+
+An external usage survey shows that downstream projects re-implement several
+things 0.18 already ships, but they sit on 0.8, 0.12 or 0.17 and cannot reach
+them. The main line of this release is therefore **letting existing users
+upgrade and reach what is already delivered**, not adding ONVIF services.
+
+| Section | Purpose |
+| --- | --- |
+| [Evidence and limits](#evidence-and-limits) | Survey source and what this plan verified itself |
+| [Downstream observations and current state](#downstream-observations-and-current-state) | Each observation against 0.18 source |
+| [Work packages](#work-packages) | A1–A6 direction and completion criteria |
+| [Delivery order](#delivery-order) | Dependencies and version number |
+| [Decisions](#decisions) | Items the maintainer must decide |
+| [Out of scope](#out-of-scope) | Deliberate omissions and why |
+| [Acceptance](#acceptance) | Quality gate and perturbation checks |
+| [Relation to existing plans](#relation-to-existing-plans) | No rescheduling of delivered work |
+
+## Evidence and limits
+
+- **Survey**: GitHub public code search by another Agent on 2026-12-16. It found
+  11 external projects using oxvif in code, forks excluded, on versions 0.8 to
+  0.18. crates.io downloads: 13,490 total, 7,386 in the last 90 days.
+- **Verified by this plan**:
+  - `dmm/exopticon` pins oxvif 0.17.0 in both `Cargo.toml` and `Cargo.lock`;
+    `exopticon/src/api/cameras/onvif_probe.rs` disables oxvif logging with
+    `NoSubscriber` and a comment giving the reason.
+  - The state of PRs #16 and #17 and their integration commits.
+  - Every `path:line` in the "0.18 state" column below, at the baseline above.
+- **Not verified**: the other projects' usage details and counts such as
+  "about 7 projects use the main flow"; these are quoted from the survey.
+- **Limits of the survey itself**: it sees only the default branch of public
+  repositories; downloads include CI and mirrors; GitHub's Dependents page
+  lists fewer projects than actually exist.
+
+## Downstream observations and current state
+
+| # | Downstream observation (survey) | 0.18 state (verified) | Gap |
+| --- | --- | --- | --- |
+| U1 | The main flow is `OnvifSession` → `get_profiles` → `get_stream_uri`, about 7 projects | The README quick start ([README.md:73](../../README.md), [README_zh.md:71](../../README_zh.md)) and the crate front page ([src/lib.rs:209](../../src/lib.rs)) both teach this path; [session.rs:674](../../src/session.rs) and `:704` use the Media1 URL only | The most-used path does not go through automatic selection |
+| U2 | Hand-written "try Media2, fall back to Media1" (dmm, loren2018tw) | [media_workflow.rs:323](../../src/media_workflow.rs) `media_catalogue(MediaSelection::Auto)` already ships. But `select(None)` at `:153` accepts exactly one profile only, and `MediaCatalogueError` at `:184` is returned boxed with no `From` conversion to `OnvifError`, so `?` does not work | Ergonomics |
+| U3 | Hand-written event renewal and rebuild (nevi-me, irisd, jthope) | [events/managed.rs:328](../../src/events/managed.rs) `managed_events_recovering()` already ships, but is documented only in [releases/0.18.0.md:110](../releases/0.18.0.md); [LIBRARY_GUIDE.md:1221](../../LIBRARY_GUIDE.md) shows only `managed_events` | Documentation visibility |
+| U4 | Calling `probe_unicast` per IP to scan a subnet (dmm, ArgusCapture, jthope) | [discovery.rs:265](../../src/discovery.rs) accepts one IP; `:371` binds a new socket per call; any I/O error becomes an empty `Vec` | A real gap |
+| U5 | Turning off oxvif logs with `NoSubscriber` so camera traffic stays out of logs (dmm, 0.17.0) | The code that writes whole SOAP requests and responses to `trace` (`cd8c6f7`) first shipped in v0.10.0; 0.18.0's `bfe82a4` logs metadata only ([client/mod.rs:297](../../src/client/mod.rs)) | Fixed, but downstream does not know |
+| U6 | Mapping `OnvifError`'s 401, HTTP errors and SOAP Faults into its own error type (jthope) | `OnvifError` ([error.rs:39](../../src/error.rs)), `SoapError` ([soap/error.rs:32](../../src/soap/error.rs)) and `TransportError` ([transport.rs:63](../../src/transport.rs)) are not `#[non_exhaustive]`. Their variants did not change from 0.12 to 0.17; 0.18 added four at once: `RecordingSearchIncomplete`, `ResourceLimit`, `Deadline`, `ResponseTooLarge` | The next new variant is still a breaking change |
+| U7 | Pinned to `=0.12.0` because of a single maintainer, bus factor 1 (TOTHTOT); another project is still on 0.8 | [SECURITY.md](../../SECURITY.md) states 0.15 and older receive no security fixes; [docs/releases/](../releases/) starts at 0.15.0 | No migration guide spanning several releases |
+| U8 | The survey says PRs #16 and #17 were "closed without merging" | Both were integrated: #16 (dmm) as `f9448e5`, #17 (luca-seemann) as `563bbcf`, both released in 0.17.0. [CHANGELOG.md:255](../../CHANGELOG.md) says only "contributor attribution retained" without naming anyone | How it looks from outside |
+| U9 | Building a runtime and calling through `block_on` (jthope) | No synchronous API | Not doing; see [Out of scope](#out-of-scope) |
+| U10 | A custom `Transport` adding its own TLS certificate checks (irisd) | The `soap_post` signature at [transport.rs:126](../../src/transport.rs) is unchanged from 0.12 to 0.18, and every added method has a default | None; keep it that way |
+
+## Work packages
+
+### A1 — The last break for error enums (required, breaking)
+
+Goal: future error variants no longer break downstream exhaustive `match`es (U6).
+
+- Add `#[non_exhaustive]` to `OnvifError`, `SoapError` and `TransportError`.
+  The other public enums that are still exhaustive go to [D1](#decisions):
+  - `HttpTransportBuildError` ([transport.rs:88](../../src/transport.rs), new in 0.18)
+  - `health::ErrorClass` ([health/report.rs:91](../../src/health/report.rs))
+  - `stream_probe::talkback::InputError` ([talkback.rs:59](../../src/stream_probe/talkback.rs))
+- Mark the enum only. Variant construction and `match`es inside the crate are unaffected.
+- Fix the exhaustive `match`es in the workspace that stop compiling, across
+  `crates/oxvif-cli`, `tests/` and `examples/`. Each gets an explicit wildcard
+  arm and keeps the arms it already lists; no drive-by behaviour change.
+- Each enum's `///` states that minor releases may add variants; the CHANGELOG
+  migration section shows the one-line fix: downstream adds a `_ =>` arm.
+
+Completion:
+
+- [ ] The three core enums carry the attribute, plus the enums D1 selects.
+- [ ] Each marked enum has a `compile_fail` doctest containing an exhaustive
+      `match`. Doctests compile as an external crate, so this is a standing
+      proof that the attribute is present.
+- [ ] Perturbation: removing one attribute turns its `compile_fail` doctest red;
+      restoring it turns it green.
+- [ ] oxdm builds against a temporary path dependency; nothing is committed in
+      the oxdm repository.
+
+### A2 — Automatic selection on the main flow (additive)
+
+Goal: the most-used path gets Media2-first, Media1-fallback selection by default (U1, U2).
+
+- Remove `media_catalogue`'s two friction points as [D2](#decisions) decides:
+  1. Let `Box<MediaCatalogueError>` convert into `OnvifError` with `?`. The
+     recommended form is `impl From<Box<MediaCatalogueError>> for OnvifError`,
+     taking `cause`. Callers who need the attempt record can match before `?`.
+  2. Taking the first of several profiles: `profiles` and
+     `NativeMediaProfile::handle()` are already public, so
+     `catalogue.profiles.first().map(NativeMediaProfile::handle)` already works.
+     The recommendation is documentation, not a new API. If D2 adds a helper,
+     its name must say that it makes a choice, per the multi-sensor rule: a
+     caller must not read profile 0 as the whole device.
+- Change the quick-start example to `session.media_catalogue(MediaSelection::Auto)`
+  plus `session.media_stream_uri(&profile, StreamRequest::Rtsp)`, in all of:
+  - `README.md` and `README_zh.md`
+  - the `//!` front page in `src/lib.rs`
+  - `LIBRARY_GUIDE.md` and `LIBRARY_GUIDE_zh.md`
+
+  The direct `OnvifClient` example stays on Media1, because that is the
+  protocol-level interface.
+- Do not change the semantics of `OnvifSession::get_profiles` or
+  `get_stream_uri`. Changing them is a silent behaviour change with no benefit
+  to code that already works.
+
+Completion:
+
+- [ ] The README example matches a `no_run` doctest in `src/lib.rs`, so it is compiled every run.
+- [ ] Positive test: `Auto` against the mock selects Media2, asserting `catalogue.service` and the token.
+- [ ] Negative tests: fallback to Media1 when Media2 is not advertised,
+      asserting `attempts`; selection stops on an authentication failure,
+      asserting the concrete error payload, not `is_err()`. Where
+      `tests/interoperability/media.rs` already covers one of these, cite it
+      and fill only what is missing; do not rewrite it.
+- [ ] The `OnvifError` produced by `?` keeps the original error, with a test asserting its concrete payload.
+
+### A3 — Multi-target unicast probe (additive)
+
+Goal: a bounded, error-reporting multi-target probe that replaces downstream per-IP loops (U4).
+
+- Add:
+  - `discovery::probe_unicast_result(ip, timeout) -> io::Result<Vec<DiscoveredDevice>>`
+  - a multi-target form taking an explicit `IpAddr` list, its exact shape per [D3](#decisions).
+- Contract:
+  - Probe only targets the caller lists. **Do not derive a subnet from the
+    interfaces**; the caller decides the scan's scope.
+  - One socket per address family; a bounded send rate; a total deadline.
+  - Deduplicate by endpoint, using the rule the existing `probe_unicast` uses.
+  - The `_result` forms return I/O errors instead of an empty list.
+- The existing `probe_unicast` is unchanged.
+- No CLI change; a CLI subnet scan is a separate item if wanted later.
+
+Completion:
+
+- [ ] Positive test: two loopback responders are both found; one endpoint answering twice counts once.
+- [ ] Negative tests: a silent target yields an empty result within the total
+      deadline; a bind failure makes `_result` return `Err`, asserting its kind.
+- [ ] The send-rate bound is tested by asserting send timestamps or counts, not by guessing sleep times.
+- [ ] [OPERATIONS.md](../../OPERATIONS.md), its Chinese counterpart and both `LIBRARY_GUIDE`s are updated.
+
+### A4 — Put 0.18's delivered capability where users look (documentation)
+
+Goal: U3, U5 and U9 need no new code, only visibility.
+
+- `LIBRARY_GUIDE` (both languages): a `managed_events_recovering()` section
+  covering recovery behaviour, how possible event gaps are reported, and cleanup.
+- `LIBRARY_GUIDE` (both languages): a "Logging and privacy" section:
+  - Since 0.18 the client logs only operation, timing, byte counts and error class.
+  - 0.10–0.17 logged whole SOAP messages at `trace` level, including the
+    WS-Security header and URLs the camera returned.
+  - For wire content, use explicit captures and review them before sharing.
+- How this is disclosed follows [D4](#decisions).
+- `LIBRARY_GUIDE` (both languages): a short "Calling from synchronous code"
+  example: build a runtime and use `block_on`, stating that this is the
+  recommended way and why the project has no synchronous API.
+
+Completion:
+
+- [ ] All three sections are synchronized in English and Chinese, and both quick-navigation tables are updated.
+- [ ] Every code block has a matching `no_run` doctest or example that compiles.
+
+### A5 — Cumulative migration guide (documentation)
+
+Goal: projects on 0.8, 0.12 or 0.17 learn what an upgrade changes and which of
+their own workarounds they can delete (U7).
+
+- Add `docs/migration.md` and `docs/migration_zh.md`. These are public docs that
+  ship with the package; link them from the README documentation table.
+- Organize by API area, not by release chronology:
+  - error handling
+  - Media2 frame rate becoming `f32` (0.17)
+  - network interface configuration
+  - events
+  - logging
+  - recording search
+- Add a section "You wrote X; now use Y":
+  - Media fallback → A2
+  - event reconnection → `managed_events_recovering`
+  - subnet scanning → A3
+
+Completion:
+
+- [ ] Every CHANGELOG item from 0.9.0 to 0.19 that says "source-breaking",
+      "exhaustive" or "migration" has a section in the guide, or is marked
+      "does not affect ordinary users" with the reason. The inventory method
+      and result are recorded in this plan's delivery evidence.
+- [ ] Every "after upgrade" code block in the guide compiles.
+
+### A6 — How external contributions look (documentation and process)
+
+Goal: make it visible in the repository that external contributions were accepted (U8).
+
+- Add the contributors to the CHANGELOG 0.17.0 entry: #16 by @dmm, #17 by
+  @luca-seemann, with PR links.
+- From 0.19 on, integrated external PRs are credited by handle and PR link in
+  the CHANGELOG and release notes.
+- `CONTRIBUTING.md` and its Chinese counterpart explain that a PR integrated by
+  re-implementation is closed with a comment citing the integration commit,
+  and that closing it does not mean it was rejected.
+
+Completion:
+
+- [ ] The CHANGELOG 0.17.0 entry names both contributors with links.
+- [ ] CONTRIBUTING is synchronized in both languages.
+- Adding GitHub labels is an outward-facing action; see [D5](#decisions).
+
+## Delivery order
+
+1. **A1** first: it is the only breaking change, and the other packages' examples are final only after it.
+2. **A2** after A1: the new `From` impl and error examples build on `non_exhaustive`.
+3. **A3** and **A6** are independent of the first two and can run in parallel.
+4. **A4** and **A5** last: they describe the final API from A1–A3.
+
+A1 is breaking, so the version is **0.19.0**. Each work package is its own
+commit, following CLAUDE.md's commit discipline and five-line quality gate.
+
+## Decisions
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| D1 | Besides the three core error enums, which get `#[non_exhaustive]`? | `HttpTransportBuildError` yes: new in 0.18 and likely to gain validations. `health::ErrorClass` yes: a classification that keeps growing. `InputError` no: its two states, `Full` and `Closed`, map one-to-one onto channel semantics. |
+| D2 | How far do `media_catalogue` ergonomics go? | Add only `From<Box<MediaCatalogueError>> for OnvifError`; document taking the first profile instead of adding a helper. |
+| D3 | Shape of the multi-target unicast API | Accept `IntoIterator<Item = IpAddr>` and an options struct (per-target timeout, total deadline, send rate). Return the responder address? `DiscoveredDevice` is not `non_exhaustive`, so adding a field breaks downstream struct literals; prefer a wrapper type. |
+| D4 | How to disclose what 0.10–0.17 wrote to `trace` | At minimum, state it in the migration guide and LIBRARY_GUIDE. Whether to publish a GitHub Security Advisory is the maintainer's call: the output appears only when a user enables `trace`, but includes WS-Security digests that can be replayed within their validity window. |
+| D5 | Notify downstream proactively, e.g. tell exopticon the trace is fixed, or TOTHTOT the current support window? | Outward-facing speech; each message needs the maintainer's explicit consent. This plan does not act on it. |
+
+## Out of scope
+
+- **Synchronous API** (U9): a parallel API is a second surface to maintain;
+  `block_on` takes three lines and A4's documentation covers it.
+- **Changing `OnvifSession::get_profiles` semantics**: a silent behaviour change; see A2.
+- **`#[non_exhaustive]` on public structs**: it stops downstream from building
+  them with struct literals, e.g. `NetworkInterfaceConfig`. Decide that
+  separately before 1.0.
+- **A 1.0 commitment**: this plan is one of its preconditions but does not make that decision.
+- **CLI subnet scanning**: the CLI is a read-only diagnostic tool; active
+  subnet scanning needs its own safety boundary.
+- **Mock fidelity F01–F07**: continues under its own plans but is not a 0.19
+  precondition. In the survey, external users use `MockTransport` or
+  `mock-server` only for simple tests.
+
+## Acceptance
+
+- Every commit passes CLAUDE.md's five-line gate (`fmt`, two `clippy`, two `test`).
+- A1 affects every feature combination: run the per-feature warning sweep
+  before release; every feature must report 0.
+- When intra-doc links are added, `cargo doc --no-deps --all-features` and
+  `cargo doc --no-deps` both pass under `RUSTDOCFLAGS="-D warnings"`.
+- Negative tests assert payloads (CLAUDE.md "No hollow tests"), and each new
+  assertion is perturbation-checked first.
+- When items complete, record delivery evidence at the end of this document:
+  commit hashes, gates actually run, perturbation results, and what was
+  deliberately left out. Move the whole file to `docs/done/` once complete.
+
+## Relation to existing plans
+
+- I01–I10 of the [ONVIF interoperability plan](onvif-interoperability-plan.md)
+  delivered `media_catalogue`, managed event subscriptions and authentication
+  selection. This plan **does not redo** them; it handles their ergonomics,
+  documentation visibility and upgrade path.
+- F01–F15 in the [post-0.17 backlog](post-0.17-backlog.md) keep their
+  dispositions. This plan is a separate, downstream-user-centred line; it
+  neither closes nor replaces any of them.
+- P5 hardware acceptance in the [next-version plan](next-version-plan.md) is
+  still waiting for evidence and is unrelated to this plan.

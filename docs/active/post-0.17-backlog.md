@@ -18,6 +18,11 @@ dispositions. The plan does not complete those families or resume the autonomous
 acceptance remains WAITING FOR EVIDENCE. Do not reschedule the delivered runtime,
 corpus or six-Action comparison foundations as unimplemented work.
 
+2026-12-16: the [downstream adoption plan](downstream-adoption-plan.md)
+([繁體中文](downstream-adoption-plan_zh.md)) proposes a candidate 0.19 centred on
+existing downstream users. It is a separate line; it does not close or replace
+any F01–F15 disposition.
+
 | Section | Purpose |
 | --- | --- |
 | [Calibrated work ownership](#calibrated-work-ownership) | Current disposition, owner and exit criteria |

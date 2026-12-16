@@ -1,0 +1,242 @@
+# 下游採用計畫（候選 0.19）
+
+[English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
+
+狀態：PLANNED — 2026-12-16 撰寫，尚未授權實作。程式走訪基準為 `master`
+`13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
+變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
+
+外部使用調查顯示，下游專案自行重寫的幾項功能，0.18 其實已經內建，但它們停在
+0.8、0.12、0.17 等舊版而用不到。所以本版的主線是**讓現有使用者升級得上來、
+用得到已交付的能力**，不新增 ONVIF 服務。
+
+| 章節 | 用途 |
+| --- | --- |
+| [證據來源與限制](#證據來源與限制) | 調查來源、本計畫自行查證的範圍 |
+| [下游觀察與現況](#下游觀察與現況) | 每項觀察對照 0.18 原始碼 |
+| [工作包](#工作包) | A1–A6 修改方向與完成條件 |
+| [交付順序](#交付順序) | 相依關係與版本號 |
+| [決策點](#決策點) | 需要維護者決定的項目 |
+| [範圍外](#範圍外) | 刻意不做的事與原因 |
+| [驗收](#驗收) | 品質關卡與擾動驗證 |
+| [與既有計畫的關係](#與既有計畫的關係) | 不重排已交付工作 |
+
+## 證據來源與限制
+
+- **調查**：2026-12-16 由另一個 Agent 以 GitHub 公開程式碼搜尋完成。共找到 11 個
+  外部專案在程式碼中使用 oxvif，fork 不計入；使用版本從 0.8 到 0.18。
+  crates.io 下載數 13,490，近 90 天 7,386。
+- **本計畫自行查證的部分**：
+  - `dmm/exopticon` 的 `Cargo.toml` 與 `Cargo.lock` 都是 `oxvif` 0.17.0；
+    `exopticon/src/api/cameras/onvif_probe.rs` 以 `NoSubscriber` 關閉 oxvif 日誌，
+    並附註解說明理由。
+  - PR #16、#17 的狀態與整合提交。
+  - 下表「0.18 現況」一欄的每個 `path:line`，基準都是上述提交。
+- **未查證**：其餘專案的用法細節，以及「約 7 個專案走主流程」等數字，都沿用調查原文。
+- **調查本身的限制**：只看得到公開 repository 的預設分支；下載數包含 CI 與鏡像站；
+  GitHub Dependents 頁面列出的專案少於實際數量。
+
+## 下游觀察與現況
+
+| # | 下游觀察（調查） | 0.18 現況（已查證） | 缺口 |
+| --- | --- | --- | --- |
+| U1 | 主流程是 `OnvifSession` → `get_profiles` → `get_stream_uri`，約 7 個專案 | README 快速上手（[README.md:73](../../README.md)、[README_zh.md:71](../../README_zh.md)）與 crate 首頁（[src/lib.rs:209](../../src/lib.rs)）都示範這條路；[session.rs:674](../../src/session.rs) 與 `:704` 只走 Media1 URL | 最多人走的路徑不經過自動選擇 |
+| U2 | 自行實作「先試 Media2、失敗退回 Media1」（dmm、loren2018tw） | [media_workflow.rs:323](../../src/media_workflow.rs) `media_catalogue(MediaSelection::Auto)` 已提供。但 `:153` 的 `select(None)` 只接受「剛好一個 profile」；`:184` 的 `MediaCatalogueError` 回傳時包成 `Box`，且沒有 `From` 可轉成 `OnvifError`，無法直接用 `?` | 易用性 |
+| U3 | 自行實作事件續訂與重建（nevi-me、irisd、jthope） | [events/managed.rs:328](../../src/events/managed.rs) `managed_events_recovering()` 已提供，但只寫在 [releases/0.18.0.md:110](../releases/0.18.0.md)；[LIBRARY_GUIDE.md:1221](../../LIBRARY_GUIDE.md) 只示範 `managed_events` | 文件可見度 |
+| U4 | 逐一 IP 呼叫 `probe_unicast` 掃描網段（dmm、ArgusCapture、jthope） | [discovery.rs:265](../../src/discovery.rs) 一次只接受一個 IP；`:371` 每次呼叫綁一個新 socket；任何 I/O 錯誤都回傳空 `Vec` | 真正的缺口 |
+| U5 | 用 `NoSubscriber` 關掉 oxvif 日誌，怕攝影機流量進到 log（dmm，0.17.0） | 將整個 SOAP 請求與回應寫入 `trace` 的程式（`cd8c6f7`）最早出現在 v0.10.0；0.18.0 的 `bfe82a4` 改成只記 metadata（[client/mod.rs:297](../../src/client/mod.rs)） | 已修，但下游不知道 |
+| U6 | 把 `OnvifError` 的 401、HTTP 錯誤、SOAP Fault 轉成自己的錯誤型別（jthope） | `OnvifError`（[error.rs:39](../../src/error.rs)）、`SoapError`（[soap/error.rs:32](../../src/soap/error.rs)）、`TransportError`（[transport.rs:63](../../src/transport.rs)）都沒標 `#[non_exhaustive]`。0.12–0.17 變體完全沒變，0.18 一次新增 4 個：`RecordingSearchIncomplete`、`ResourceLimit`、`Deadline`、`ResponseTooLarge` | 下次新增變體仍是破壞性變更 |
+| U7 | 鎖定 `=0.12.0`，理由是單人維護、bus factor = 1（TOTHTOT）；另有專案停在 0.8 | [SECURITY.md](../../SECURITY.md) 寫明 0.15 以前不再提供安全修補；[docs/releases/](../releases/) 只從 0.15.0 開始 | 沒有跨多版的遷移指南 |
+| U8 | 調查認為 PR #16、#17「未合併就關閉」 | 兩者都已整合：#16（dmm）為 `f9448e5`、#17（luca-seemann）為 `563bbcf`，皆於 0.17.0 發布；但 [CHANGELOG.md:255](../../CHANGELOG.md) 只寫「保留貢獻者署名」，沒有列出名字 | 外界看到的呈現 |
+| U9 | 自建 runtime 並用 `block_on` 呼叫（jthope） | 沒有同步 API | 不做，見[範圍外](#範圍外) |
+| U10 | 自訂 `Transport`，加入自己的 TLS 憑證檢查（irisd） | [transport.rs:126](../../src/transport.rs) 的 `soap_post` 簽名從 0.12 到 0.18 不變，新增的方法都有預設實作 | 無；維持現狀 |
+
+## 工作包
+
+### A1 — 錯誤 enum 的最後一次破壞（必要，破壞性）
+
+目的：之後新增錯誤種類不再破壞下游的窮舉 `match`，對應 U6。
+
+- 為 `OnvifError`、`SoapError`、`TransportError` 加上 `#[non_exhaustive]`。
+  其他目前仍是窮舉的公開 enum 列入 [D1](#決策點)：
+  - `HttpTransportBuildError`（[transport.rs:88](../../src/transport.rs)，0.18 新增）
+  - `health::ErrorClass`（[health/report.rs:91](../../src/health/report.rs)）
+  - `stream_probe::talkback::InputError`（[talkback.rs:59](../../src/stream_probe/talkback.rs)）
+- 只標 enum 本身。變體的建構方式與 crate 內部的 `match` 都不受影響。
+- 修正 workspace 內因此無法編譯的窮舉 `match`，範圍包括 `crates/oxvif-cli`、`tests/`
+  與 `examples/`。全部改為明確的萬用分支，並保留原本已列出的分支，不得順手改動行為。
+- 每個 enum 的 `///` 註明「次版本可能新增變體」；CHANGELOG 的遷移段落提供一行範例：
+  下游需新增 `_ =>` 分支。
+
+完成條件：
+
+- [ ] 三個核心 enum 加上屬性，D1 選定的 enum 也一併加上。
+- [ ] 每個標記的 enum 各有一個 `compile_fail` doctest，內容為窮舉 `match`。
+      doctest 以外部 crate 身分編譯，所以這是屬性確實存在的常駐證明。
+- [ ] 擾動驗證：移除其中一個屬性後，對應的 `compile_fail` doctest 必須變紅；還原後轉綠。
+- [ ] oxdm 暫時改成 path 依賴可以編譯；oxdm repository 不提交任何變更。
+
+### A2 — 主流程預設走自動選擇（additive）
+
+目的：最多人走的那條路徑，預設就能用到 Media2 優先、Media1 退回，對應 U1、U2。
+
+- 依 [D2](#決策點) 移除 `media_catalogue` 的兩個摩擦點：
+  1. 讓 `Box<MediaCatalogueError>` 能用 `?` 轉成 `OnvifError`。建議做法是
+     `impl From<Box<MediaCatalogueError>> for OnvifError`，取出 `cause`。
+     需要嘗試紀錄的呼叫端，可以在 `?` 之前自行 match。
+  2. 多 profile 時取第一個：`profiles` 與 `NativeMediaProfile::handle()` 都已公開，
+     `catalogue.profiles.first().map(NativeMediaProfile::handle)` 已經可行。
+     建議只寫進文件，不新增 API；若 D2 決定新增 helper，名稱必須表明「這是一個選擇」，
+     遵守多鏡頭規則：不能讓呼叫端以為 profile 0 就代表整台裝置。
+- 快速上手範例改用 `session.media_catalogue(MediaSelection::Auto)` 加
+  `session.media_stream_uri(&profile, StreamRequest::Rtsp)`，同步修改以下各處：
+  - `README.md` 與 `README_zh.md`
+  - `src/lib.rs` 的 `//!` 首頁
+  - `LIBRARY_GUIDE.md` 與 `LIBRARY_GUIDE_zh.md`
+
+  直接呼叫 `OnvifClient` 的範例維持 Media1，因為那是協定層級的介面。
+- 不改變 `OnvifSession::get_profiles` 與 `get_stream_uri` 的語意。改了是無聲的行為
+  變更，對已經能用的程式沒有好處。
+
+完成條件：
+
+- [ ] README 範例的內容與 `src/lib.rs` 的 `no_run` doctest 一致，因此每次都會被編譯。
+- [ ] 正向測試：對 mock 使用 `Auto` 選到 Media2，並斷言 `catalogue.service` 與 token。
+- [ ] 負向測試：Media2 未宣告時退回 Media1，斷言 `attempts` 內容；
+      認證失敗時停止選擇，斷言錯誤的具體 payload，不能只斷言 `is_err()`。
+      若 `tests/interoperability/media.rs` 已涵蓋其中一項，引用該處並補足缺的部分，不重寫。
+- [ ] `?` 轉換後的 `OnvifError` 保留原始錯誤，有測試斷言其具體 payload。
+
+### A3 — 多主機單播探測（additive）
+
+目的：提供一個有上限、可回報錯誤的多目標探測，取代下游各自寫的逐 IP 迴圈，對應 U4。
+
+- 新增：
+  - `discovery::probe_unicast_result(ip, timeout) -> io::Result<Vec<DiscoveredDevice>>`
+  - 多目標版本，接受明確的 `IpAddr` 清單，具體形狀依 [D3](#決策點) 決定。
+- 契約：
+  - 只探測呼叫端明確列出的目標，**不從網卡推算網段**。掃描範圍由呼叫端決定。
+  - 每個位址族共用一個 socket；送出速率有上限；有總時限。
+  - 依 endpoint 去重，規則與現有的 `probe_unicast` 相同。
+  - I/O 錯誤由 `_result` 版本回傳，不轉成空清單。
+- 既有 `probe_unicast` 保持不變。
+- 不修改 CLI；若 CLI 之後要掃描網段，另立項目處理。
+
+完成條件：
+
+- [ ] 正向測試：loopback 上兩個 responder，兩個都被找到；同一個 endpoint 回兩次只算一台。
+- [ ] 負向測試：沒有回應的目標回傳空結果，且不超過總時限；綁定失敗時 `_result` 回傳
+      `Err`，並斷言錯誤種類。
+- [ ] 速率上限有測試：以送出時間戳或計數斷言，不靠睡眠時間猜測。
+- [ ] [OPERATIONS.md](../../OPERATIONS.md) 及其中文版、`LIBRARY_GUIDE` 雙語都已更新。
+
+### A4 — 把 0.18 已交付的能力寫到使用者會看的地方（文件）
+
+目的：U3、U5、U9 不需要新程式，需要的是讓使用者看得到。
+
+- `LIBRARY_GUIDE`（雙語）新增 `managed_events_recovering()` 小節，內容包括恢復行為、
+  可能遺漏事件的回報方式，以及清理方式。
+- `LIBRARY_GUIDE`（雙語）新增「日誌與隱私」小節：
+  - 0.18 起 client 只記錄 operation、耗時、位元組數與錯誤類別。
+  - 0.10–0.17 在 `trace` 層級會記錄完整 SOAP，內容包括 WS-Security 標頭與攝影機
+    回傳的網址。
+  - 需要查看線上內容時，改用明確的 capture，分享前要先人工審閱。
+- 揭露方式依 [D4](#決策點) 決定。
+- `LIBRARY_GUIDE`（雙語）新增「從同步程式呼叫」短範例：自建 runtime 加 `block_on`，
+  說明這是建議做法，以及本專案不提供同步 API 的原因。
+
+完成條件：
+
+- [ ] 三個小節的中英文內容同步，雙語頁首的快速導覽表都已更新。
+- [ ] 每段程式碼都有對應的 `no_run` doctest 或 example，能夠被編譯。
+
+### A5 — 累積遷移指南（文件）
+
+目的：讓停在 0.8、0.12、0.17 的專案知道升級要改什麼，以及哪些自行實作的部分
+可以換掉，對應 U7。
+
+- 新增 `docs/migration.md` 與 `docs/migration_zh.md`，屬於公開文件，會隨套件發布；
+  從 README 的文件表連結過去。
+- 依 API 領域編排，不依版本流水帳：
+  - 錯誤處理
+  - Media2 frame rate 改為 `f32`（0.17）
+  - 網路介面設定
+  - 事件
+  - 日誌
+  - 錄影搜尋
+- 另設一節「你自己寫的 X，現在可以換成 Y」：
+  - Media 退回 → A2
+  - 事件重連 → `managed_events_recovering`
+  - 網段掃描 → A3
+
+完成條件：
+
+- [ ] 從 0.9.0 到 0.19 的 CHANGELOG，凡是寫有「source-breaking」「exhaustive」
+      「migration」的項目，在指南中各有一節，或明確標註「不影響一般使用者」並附理由。
+      清點方法與結果記錄在本計畫的交付證據中。
+- [ ] 指南中所有「升級後」的程式碼都能編譯。
+
+### A6 — 外部貢獻的呈現（文件與流程）
+
+目的：外部貢獻被採納這件事，在 repository 裡看得出來，對應 U8。
+
+- CHANGELOG 0.17.0 補上貢獻者：#16 為 @dmm，#17 為 @luca-seemann，附 PR 連結。
+- 0.19 起，整合的外部 PR 在 CHANGELOG 與 release notes 中列出 handle 與 PR 連結。
+- `CONTRIBUTING.md` 及其中文版說明：PR 以重新實作的方式整合時會關閉，並在 PR 留言中
+  附上整合提交；這不代表被拒絕。
+
+完成條件：
+
+- [ ] CHANGELOG 0.17.0 的條目列出兩位貢獻者並附連結。
+- [ ] CONTRIBUTING 雙語同步。
+- 是否在 GitHub 上加 label，屬於對外操作，見 [D5](#決策點)。
+
+## 交付順序
+
+1. **A1** 先做：它是唯一的破壞性變更，其他工作包的範例都要在它之後才能定稿。
+2. **A2** 在 A1 之後：新的 `From` 實作與錯誤範例要建立在 non_exhaustive 之上。
+3. **A3**、**A6** 與前兩項互不相依，可以並行。
+4. **A4**、**A5** 最後做：要描述的是 A1–A3 的最終 API。
+
+A1 屬於破壞性變更，版本號為 **0.19.0**。每個工作包單獨成一個提交，遵守
+CLAUDE.md 的提交紀律與五行品質關卡。
+
+## 決策點
+
+| # | 問題 | 建議 |
+| --- | --- | --- |
+| D1 | 除了三個核心錯誤 enum，還有哪些加 `#[non_exhaustive]`？ | `HttpTransportBuildError` 要加：它是 0.18 新增的，日後很可能再增加驗證項目。`health::ErrorClass` 要加：它是會持續擴充的分類。`InputError` 不加：它只有 `Full`、`Closed` 兩個狀態，與 channel 語意一一對應。 |
+| D2 | `media_catalogue` 的易用性要改到什麼程度？ | 只加 `From<Box<MediaCatalogueError>> for OnvifError`；取第一個 profile 寫進文件，不新增 helper。 |
+| D3 | 多目標單播 API 的形狀 | 接受 `IntoIterator<Item = IpAddr>` 與一個選項結構（每個目標的時限、總時限、送出速率）。是否回傳回應者的位址？`DiscoveredDevice` 沒有標 non_exhaustive，加欄位會破壞以 struct literal 建構的下游，建議另用包裝型別回傳。 |
+| D4 | 0.10–0.17 的 trace 內容要如何揭露？ | 至少在遷移指南與 LIBRARY_GUIDE 寫明。是否發 GitHub Security Advisory 由維護者判斷：內容只在使用者主動開啟 `trace` 時才會輸出，但包含可重放期間內的 WS-Security digest。 |
+| D5 | 是否主動通知下游，例如告訴 exopticon trace 已修、告訴 TOTHTOT 目前的支援範圍？ | 屬於對外發言，每一則都需要維護者明確同意。本計畫不代為執行。 |
+
+## 範圍外
+
+- **同步 API**（U9）：多一套平行 API 就要多維護一份；`block_on` 只需三行，由 A4 的文件處理。
+- **改變 `OnvifSession::get_profiles` 的語意**：無聲的行為變更，見 A2。
+- **公開 struct 加 `#[non_exhaustive]`**：會讓下游無法用 struct literal 建構，例如
+  `NetworkInterfaceConfig`。這需要在 1.0 前另行決定。
+- **1.0 承諾**：本計畫是 1.0 的前置條件之一，但不做這個決定。
+- **CLI 掃描網段**：CLI 是唯讀的診斷工具，主動掃描網段需要另外設計安全邊界。
+- **Mock 保真度 F01–F07**：繼續由各自的計畫負責，但不列為 0.19 的前置條件。
+  調查中，外部使用者只拿 `MockTransport` 或 `mock-server` 做簡單測試。
+
+## 驗收
+
+- 每個提交都通過 CLAUDE.md 的五行關卡（`fmt`、兩行 `clippy`、兩行 `test`）。
+- A1 影響所有 feature 組合，發布前要跑 per-feature warning sweep，每個 feature 都必須是 0。
+- 新增 intra-doc link 時，`cargo doc --no-deps --all-features` 與 `cargo doc --no-deps`
+  都要在 `RUSTDOCFLAGS="-D warnings"` 下通過。
+- 負向測試要斷言 payload（CLAUDE.md〈No hollow tests〉），新增的斷言要先做過擾動驗證。
+- 本計畫的項目完成後，在本文件末尾記錄交付證據：提交雜湊、實際執行的關卡、
+  擾動結果，以及刻意未做的事。整份完成後移到 `docs/done/`。
+
+## 與既有計畫的關係
+
+- [ONVIF 互通性實作計畫](onvif-interoperability-plan_zh.md) 的 I01–I10 已交付
+  `media_catalogue`、受管事件訂閱與認證選擇。本計畫**不重做**這些功能，只處理它們的
+  易用性、文件可見度與升級路徑。
+- [post-0.17 backlog](post-0.17-backlog_zh.md) 的 F01–F15 維持原本的處置。
+  本計畫是另一條以下游使用者為中心的主線，不關閉、也不取代其中任何一項。
+- [下一版實作計畫](next-version-plan_zh.md) 的 P5 實機驗收仍在等待證據，與本計畫無關。

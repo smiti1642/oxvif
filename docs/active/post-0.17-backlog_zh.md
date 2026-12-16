@@ -15,6 +15,10 @@
 2026-11-10：P0–P6 本地實作／驗證完成；P5 實機驗收維持 WAITING FOR EVIDENCE。
 不要將已交付 runtime、corpus、六個 Action 比較基礎重新排為尚未實作。
 
+2026-12-16：[下游採用計畫](downstream-adoption-plan_zh.md)
+（[English](downstream-adoption-plan.md)）提出以現有下游使用者為中心的候選 0.19。
+這是另一條主線，不關閉、也不取代 F01–F15 的任何處置。
+
 | 章節 | 用途 |
 | --- | --- |
 | [校準後的工作歸屬](#校準後的工作歸屬) | 目前處置、唯一負責計畫及完成條件 |
