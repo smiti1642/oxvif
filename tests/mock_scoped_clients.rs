@@ -9,14 +9,19 @@
 
 use std::time::Duration;
 
-use oxvif::events::EndpointPolicy;
+use oxvif::events::{EndpointPolicy, EventItem, QualifiedContent, QualifiedElement};
 use oxvif::media_workflow::{MediaEncoders, MediaSelection};
 use oxvif::mock::{AckOnlyOperation, MockServer};
+use oxvif::recording::{
+    EventSearchReport, EventSearchRequest, RecordingScope, RecordingSearchOptions,
+    RecordingTimeline, RecordingTimestamp,
+};
 use oxvif::soap::SoapError;
 use oxvif::transport::{HttpTransport, Transport};
 use oxvif::{OnvifClient, OnvifError, OnvifSession};
 
 const M1: &str = "http://www.onvif.org/ver10/media/wsdl";
+const SEARCH: &str = "http://www.onvif.org/ver10/search/wsdl";
 const REFUSAL: &str = "This mock does not model the requested effect; explicitly opt in to acknowledgment-only behavior";
 
 async fn session(server: &MockServer) -> OnvifSession {
@@ -24,6 +29,21 @@ async fn session(server: &MockServer) -> OnvifSession {
         .build()
         .await
         .expect("session against the mock")
+}
+
+/// Post one operation with `fields` as its body and return the response XML.
+async fn post(server: &MockServer, service: &str, ns: &str, op: &str, fields: &str) -> String {
+    let body = format!(
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:m='{ns}'><s:Body><m:{op}>{fields}</m:{op}></s:Body></s:Envelope>"
+    );
+    HttpTransport::new()
+        .soap_post(
+            &format!("{}/onvif/{service}", server.base_url()),
+            &format!("{ns}/{op}"),
+            body,
+        )
+        .await
+        .expect("HTTP exchange")
 }
 
 /// Post one operation and return the parsed fault, panicking on success.
@@ -34,17 +54,7 @@ async fn raw_fault(
     op: &str,
     fields: &str,
 ) -> SoapError {
-    let body = format!(
-        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:m='{ns}'><s:Body><m:{op}>{fields}</m:{op}></s:Body></s:Envelope>"
-    );
-    let xml = HttpTransport::new()
-        .soap_post(
-            &format!("{}/onvif/{service}", server.base_url()),
-            &format!("{ns}/{op}"),
-            body,
-        )
-        .await
-        .expect("HTTP exchange");
+    let xml = post(server, service, ns, op, fields).await;
     let envelope = oxvif::soap::parse_soap_body(&xml).expect("SOAP body");
     oxvif::soap::find_response(&envelope, "unused").expect_err("a fault")
 }
@@ -200,4 +210,304 @@ async fn seek_is_acknowledged_once_selected() {
         .await
         .unwrap();
     seek(&server).await.unwrap();
+}
+
+// ── Search: recording timeline ──────────────────────────────────────────────
+//
+// The fixture holds two recordings: `Rec_001` (one video track, stopped,
+// 2026-01-01 to 2026-04-01) and `Rec_002` (no tracks, still recording,
+// 2026-05-01 to 2026-06-01).
+
+fn timeline(server: &MockServer) -> RecordingTimeline {
+    OnvifClient::new(server.device_url())
+        .recording_timeline(&format!("{}/onvif/search", server.base_url()))
+        .expect("search endpoint on the device origin")
+}
+
+fn at(wire: &str) -> RecordingTimestamp {
+    wire.parse().expect("valid timestamp")
+}
+
+fn elements(node: &QualifiedElement) -> impl Iterator<Item = &QualifiedElement> {
+    node.content().iter().filter_map(|c| match c {
+        QualifiedContent::Element(e) => Some(e),
+        _ => None,
+    })
+}
+
+fn text(node: &QualifiedElement) -> String {
+    node.content()
+        .iter()
+        .filter_map(|c| match c {
+            QualifiedContent::Text(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The text of `name` under each `parent` child of `node`, in order.
+fn texts(node: &QualifiedElement, parent: &str, name: &str) -> Vec<String> {
+    elements(node)
+        .filter(|e| e.local_name() == parent)
+        .flat_map(|e| elements(e).filter(|c| c.local_name() == name).map(text))
+        .collect()
+}
+
+#[tokio::test]
+async fn timeline_summary_spans_every_recording() {
+    let server = MockServer::start().await.unwrap();
+    let summary = timeline(&server).summary().await.unwrap();
+    assert_eq!(summary.from.as_str(), "2026-01-01T00:00:00Z");
+    assert_eq!(summary.until.as_str(), "2026-06-01T00:00:00Z");
+    assert_eq!(summary.count, 2);
+}
+
+/// `DataFrom` and `DataUntil` are required; with no recorded data there is
+/// nothing to put in them, so the mock faults rather than invent a range.
+#[tokio::test]
+async fn timeline_summary_faults_without_recorded_data() {
+    let mut device = oxvif::mock::MockState::new().read().clone();
+    device.recording.recordings.clear();
+    let server = MockServer::builder()
+        .initial_state(device)
+        .start()
+        .await
+        .unwrap();
+    match timeline(&server).summary().await.unwrap_err() {
+        OnvifError::Soap(SoapError::Fault {
+            code,
+            subcode,
+            reason,
+            ..
+        }) => {
+            assert_eq!(code, "s:Receiver");
+            assert_eq!(subcode, None);
+            assert_eq!(reason, "No recorded data on the mock device");
+        }
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn timeline_information_reports_source_and_tracks() {
+    let server = MockServer::start().await.unwrap();
+    let recording = timeline(&server).information("Rec_001").await.unwrap();
+    let info = &recording.information;
+    assert_eq!(info.recording_token, "Rec_001");
+    assert_eq!(info.source_name, "MockCamera");
+    assert_eq!(info.recording_status, "Stopped");
+    assert_eq!(
+        info.earliest_recording.as_deref(),
+        Some("2026-01-01T00:00:00Z")
+    );
+    assert_eq!(texts(&recording.xml, "Track", "TrackToken"), ["VIDEO001"]);
+    assert_eq!(
+        texts(&recording.xml, "Track", "DataTo"),
+        ["2026-04-01T00:00:00Z"]
+    );
+}
+
+#[tokio::test]
+async fn timeline_information_refuses_an_unknown_recording() {
+    let server = MockServer::start().await.unwrap();
+    match timeline(&server)
+        .information("absent-5308")
+        .await
+        .unwrap_err()
+    {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Recording not found: absent-5308",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn timeline_media_attributes_follow_the_requested_time() {
+    let server = MockServer::start().await.unwrap();
+    let timeline = timeline(&server);
+    let inside = timeline
+        .media_attributes(&["Rec_001".into()], &at("2026-02-01T00:00:00Z"))
+        .await
+        .unwrap();
+    assert_eq!(inside.len(), 1);
+    assert_eq!(inside[0].recording_token, "Rec_001");
+    assert_eq!(inside[0].from.as_str(), "2026-01-01T00:00:00Z");
+    assert_eq!(inside[0].until.as_str(), "2026-04-01T00:00:00Z");
+    assert_eq!(
+        texts(&inside[0].tracks[0], "TrackInformation", "TrackType"),
+        ["Video"]
+    );
+    assert_eq!(inside[0].tracks.len(), 1);
+    // Rec_001 has stopped by mid-April; Rec_002 has not started.
+    let gap = timeline
+        .media_attributes(&["Rec_001".into()], &at("2026-04-15T00:00:00Z"))
+        .await
+        .unwrap();
+    assert!(gap.is_empty(), "{gap:?}");
+    let any = timeline
+        .media_attributes(&[], &at("2026-05-15T00:00:00Z"))
+        .await
+        .unwrap();
+    let tokens: Vec<_> = any.iter().map(|a| a.recording_token.as_str()).collect();
+    assert_eq!(tokens, ["Rec_002"]);
+}
+
+#[tokio::test]
+async fn timeline_media_attributes_refuse_an_unknown_recording() {
+    let server = MockServer::start().await.unwrap();
+    let error = timeline(&server)
+        .media_attributes(&["absent-5309".into()], &at("2026-02-01T00:00:00Z"))
+        .await
+        .unwrap_err();
+    match error {
+        OnvifError::Soap(fault) => assert_fault(
+            fault,
+            "s:Sender",
+            "{http://www.onvif.org/ver10/error}InvalidArgVal",
+            "Recording not found: absent-5309",
+        ),
+        other => panic!("expected a SOAP fault, got {other:?}"),
+    }
+}
+
+// ── Search: recorded events ─────────────────────────────────────────────────
+
+fn request(start: &str, end: Option<&str>, include_start_state: bool) -> EventSearchRequest {
+    EventSearchRequest {
+        start: at(start),
+        end: end.map(at),
+        scope: RecordingScope::default(),
+        topic: None,
+        include_start_state,
+    }
+}
+
+/// `(recording, time, IsRecording, start state)` for each event, in order.
+fn summarize(report: &EventSearchReport) -> Vec<(String, String, String, bool)> {
+    report
+        .events()
+        .iter()
+        .map(|e| {
+            let on = e.notification.data.iter().find_map(|item| match item {
+                EventItem::Simple { name, value } if name == "IsRecording" => Some(value.clone()),
+                _ => None,
+            });
+            (
+                e.recording_token.clone().unwrap_or_default(),
+                e.time.as_str().to_owned(),
+                on.unwrap_or_default(),
+                e.start_state,
+            )
+        })
+        .collect()
+}
+
+fn row(recording: &str, time: &str, on: &str, start: bool) -> (String, String, String, bool) {
+    (recording.into(), time.into(), on.into(), start)
+}
+
+async fn search(server: &MockServer, request: EventSearchRequest) -> EventSearchReport {
+    timeline(server)
+        .event_search(request, RecordingSearchOptions::default())
+        .unwrap()
+        .run()
+        .await
+        .unwrap()
+}
+
+/// The mock keeps no event history; it derives `RecordingHistory/Recording/State`
+/// from each recording's stored range.
+#[tokio::test]
+async fn event_search_reports_recording_state_changes_in_order() {
+    let server = MockServer::start().await.unwrap();
+    let forward = search(
+        &server,
+        request("2026-01-01T00:00:00Z", Some("2026-12-31T00:00:00Z"), false),
+    )
+    .await;
+    assert_eq!(
+        summarize(&forward),
+        [
+            row("Rec_001", "2026-01-01T00:00:00Z", "true", false),
+            row("Rec_001", "2026-04-01T00:00:00Z", "false", false),
+            row("Rec_002", "2026-05-01T00:00:00Z", "true", false),
+        ]
+    );
+    let event = &forward.events()[0];
+    assert_eq!(event.track_token, None);
+    assert_eq!(event.notification.property_operation, "Changed");
+    // An EndPoint before the StartPoint searches backwards.
+    let backward = search(
+        &server,
+        request("2026-12-31T00:00:00Z", Some("2026-02-01T00:00:00Z"), false),
+    )
+    .await;
+    assert_eq!(
+        summarize(&backward),
+        [
+            row("Rec_002", "2026-05-01T00:00:00Z", "true", false),
+            row("Rec_001", "2026-04-01T00:00:00Z", "false", false),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn event_search_reports_start_state_first() {
+    let server = MockServer::start().await.unwrap();
+    let report = search(
+        &server,
+        request("2026-02-01T00:00:00Z", Some("2026-04-30T00:00:00Z"), true),
+    )
+    .await;
+    assert_eq!(
+        summarize(&report),
+        [
+            row("Rec_001", "2026-02-01T00:00:00Z", "true", true),
+            row("Rec_002", "2026-02-01T00:00:00Z", "false", true),
+            row("Rec_001", "2026-04-01T00:00:00Z", "false", false),
+        ]
+    );
+    assert_eq!(
+        report.events()[0].notification.property_operation,
+        "Initialized"
+    );
+}
+
+/// A token from one kind of search is not a cursor for the other.
+#[tokio::test]
+async fn event_results_refuse_a_recording_search_token() {
+    let server = MockServer::start().await.unwrap();
+    let xml = post(
+        &server,
+        "search",
+        SEARCH,
+        "FindRecordings",
+        "<m:Scope/><m:KeepAliveTime>PT10S</m:KeepAliveTime>",
+    )
+    .await;
+    let body = oxvif::soap::parse_soap_body(&xml).unwrap();
+    let token = oxvif::soap::find_response(&body, "FindRecordingsResponse")
+        .unwrap()
+        .child("SearchToken")
+        .unwrap()
+        .text()
+        .to_owned();
+    let fault = raw_fault(
+        &server,
+        "search",
+        SEARCH,
+        "GetEventSearchResults",
+        &format!("<m:SearchToken>{token}</m:SearchToken>"),
+    )
+    .await;
+    assert_fault(
+        fault,
+        "s:Sender",
+        "ter:InvalidArgVal",
+        "Search token belongs to a different kind of search",
+    );
 }

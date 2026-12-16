@@ -8,13 +8,13 @@
 
 | 分類 | 處置與證據 |
 | --- | --- |
-| 已確認 | 這是持續維護的 source inventory；checker 對照 172 路由、226 個用戶端 Action 位置（其中 33 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
+| 已確認 | 這是持續維護的 source inventory；checker 對照 177 路由、226 個用戶端 Action 位置（其中 28 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
 | 剩餘工作 | 每列 PARTIAL 是欄位／Fault／效果等稽核覆蓋，不是功能不存在。W26 整合完成不代表模擬同步效果；更廣 Media 契約由 W10／W16／W17 負責。 |
 | 下一步／完成條件 | 改路由前開啟對應 W 工作卡；完成後同步雙語 rows、checker 與精確語意測試。清冊一致不等於協定驗收。 |
 
 初始程式碼基準：`b134f73`，2026-09-10；表列含後續具名批次。本文件是專案原始碼清冊，
 不是 ONVIF schema 目錄，也不代表符合規格。它列出 **10** 個正式 sub-dispatcher
-的 **172** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
+的 **177** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
 
 先閱讀[施工檢查表](mock-fidelity-execution-checklist_zh.md)；
 政策與歷史證據保留於[主計畫](mock-fidelity-hardening-plan_zh.md)。
@@ -32,7 +32,7 @@
 | [imaging](#imaging) | 8 個路由分支；W12 |
 | [events](#events) | 9 個路由分支；W15 |
 | [recording](#recording) | 11 個路由分支；W14 |
-| [search](#search) | 5 個完整 Action；W14 |
+| [search](#search) | 10 個完整 Action；W14 |
 | [replay](#replay) | 2 個路由分支；W14 |
 | [維護方式](#維護方式) | 程式碼差異及變更流程 |
 
@@ -321,8 +321,13 @@ PTZ1 指向 [scoped profile 身分](mock-fidelity-profile-preflight_zh.md#ptz-pr
 | `search.GetServiceCapabilities` | `recording::resp_search_service_capabilities` | `` | W14 | TODO | TODO | TODO | TODO | TODO | - |
 | `search.FindRecordings` | `recording::search::handle` | `op, state, operation, policy` | W14 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | I10 |
 | `search.GetRecordingSearchResults` | `recording::search::handle` | `op, state, operation, policy` | W14 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | I10 |
+| `search.FindEvents` | `recording::search::handle` | `op, state, operation, policy` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `search.GetEventSearchResults` | `recording::search::handle` | `op, state, operation, policy` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 | `search.GetSearchState` | `recording::search::handle` | `op, state, operation, policy` | W14 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | I10 |
 | `search.EndSearch` | `recording::search::handle` | `op, state, operation, policy` | W14 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | A3, I10 |
+| `search.GetRecordingSummary` | `recording::search::handle` | `op, state, operation, policy` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `search.GetRecordingInformation` | `recording::search::handle` | `op, state, operation, policy` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `search.GetMediaAttributes` | `recording::search::handle` | `op, state, operation, policy` | W14 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## replay
 

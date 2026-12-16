@@ -192,10 +192,10 @@ now checked at the common synthetic boundary described below.
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | Exact ONVIF Events / OASIS WSN port paths | `dispatch_events` | 9 |
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
-| `…/ver10/search/wsdl/` | `dispatch_search` | 5 |
+| `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-The dispatcher handles **172 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **177 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -896,7 +896,7 @@ addresses no head at all — §6.4.
 | `RenewRequest`, `UnsubscribeRequest` | ● | Set expiry or remove only the addressed live pull point. Explicit receipt opt-ins disable these effects (§13.5). |
 | `SubscribeRequest`, `SetSynchronizationPointRequest`, `SeekRequest` | — | Refuse by default; explicit receipt-only opt-ins do not deliver push or synchronization events, or reposition a pull point (§13.5). |
 
-### 7.7 Recording / Search / Replay — 18 operations
+### 7.7 Recording / Search / Replay — 23 operations
 
 | Operation | | Notes |
 |---|---|---|
@@ -905,6 +905,10 @@ addresses no head at all — §6.4.
 | `GetRecordingSearchResults` / `GetSearchState` | ● | Snapshot cursor and lease per token. |
 | `GetReplayUri` | ● **T** | Faults on a token naming no recording. |
 | `FindRecordings` | ● | Bounded snapshot and live token. |
+| `GetRecordingSummary` | ● | Earliest and latest stored range over every recording, and the recording count. Faults when no recording holds a range. |
+| `GetRecordingInformation` | ● **T** | Same rendering as a FindRecordings result, tracks included. Unknown token faults. |
+| `GetMediaAttributes` | ● **T** | Recordings with data at `Time`; each track reports `TrackInformation` only. Unknown token faults. |
+| `FindEvents` / `GetEventSearchResults` | ● | `RecordingHistory/Recording/State` changes derived from each recording's stored range; see §13.3. Each kind of search reads only its own tokens. |
 | Three × `GetServiceCapabilities` | ○ | Static capability fixtures. |
 | `EndSearch` | ● | Releases a live token. The explicit receipt-only mode leaves the token live (§13.5). |
 
@@ -1399,7 +1403,7 @@ check whether it is pinned or incidental.
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 49 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (36 rows) | `tests/mock_token_discrimination.rs` |
+| Every token-taking operation either discriminates or is declared blind (38 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1443,7 +1447,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 49 round-trip pairs (**49** working, **0** static, 0
-known-broken) and 36 token rows (30 discriminating, 6 blind).
+known-broken) and 38 token rows (32 discriminating, 6 blind).
 
 **All 49 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both
@@ -1506,9 +1510,16 @@ Audit §6.
 - **Recording search scope.** FindRecordings snapshots all recordings or an
   IncludedRecordings subset. The mock advances a cursor and refreshes its lease
   on a successful poll. Results are available immediately. A completed snapshot
-  stays available to EndSearch until lease expiry. Event/metadata searches and
-  actual recordings have separate evidence. Search state is transient and does
-  not fire DeviceState persistence hooks.
+  stays available to EndSearch until lease expiry. Search state is transient and
+  does not fire DeviceState persistence hooks.
+- **Recorded events are derived, not stored.** The mock keeps no event
+  history, so FindEvents reports `RecordingHistory/Recording/State`: on at each
+  recording's `earliest`, off at its `latest` unless it is still recording, and
+  an `Initialized` start-state event per recording when `IncludeStartState` is
+  set. A non-empty `SearchFilter` is refused, as are `IncludedSources`, because
+  the mock holds no topic set or source index to match. `GetMediaAttributes`
+  omits Video/Audio/MetadataAttributes: no codec or resolution is stored per
+  track. Metadata searches and actual recordings remain separate work.
 - **Source crops only support zero origin.** Nonzero `Bounds/@x` or `@y` now
   faults; positive sizes may be clamped to the selected sensor. See §6.2.1.
 - **Media1 `SetAudioEncoderConfiguration` refuses a body without `Multicast` or

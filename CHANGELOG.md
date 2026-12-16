@@ -51,6 +51,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Events `Seek` (`seek_referenced_pull_point`) is an unmodeled effect: it
     refuses with `mock:UnmodeledEffect` unless selected with the new
     `AckOnlyOperation::EventsSeek`, and never repositions a pull point.
+  - The `recording_timeline` reads answer from the stored recordings:
+    `summary`, `information` (tracks included, as `FindRecordings` results now
+    also carry them) and `media_attributes`. `event_search` reports
+    `RecordingHistory/Recording/State` changes derived from each recording's
+    range, since the mock keeps no event history; it refuses a topic filter.
 
 ### Changed
 

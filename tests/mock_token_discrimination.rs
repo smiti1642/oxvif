@@ -179,6 +179,12 @@ const ROWS: &[Row] = rows![
     // ── Recording — audit §4.2, no state at all ─────────────────────────────
     "recording/replay-uri"        => Expect::Discriminates, ("Rec_001", "Rec_002"), rec_replay_uri;
     "recording/job-state"         => Expect::Discriminates, ("Job_001", "Job_002"), rec_job_state;
+
+    // ── Search timeline — per recording ─────────────────────────────────────
+    "search/recording-information" => Expect::Discriminates, ("Rec_001", "Rec_002"), search_information;
+    // At 2026-05-15 only Rec_002 holds data. A handler that ignored the
+    // requested token would answer Rec_002 for both.
+    "search/media-attributes"     => Expect::Discriminates, ("Rec_001", "Rec_002"), search_media_attributes;
 ];
 
 // ── Raw Media2 selector probe ─────────────────────────────────────────────────
@@ -496,6 +502,32 @@ async fn rec_job_state(d: &Dev, t: &str) -> String {
     )
 }
 
+// ── Search timeline probes ───────────────────────────────────────────────────
+
+fn search_timeline(d: &Dev) -> oxvif::recording::RecordingTimeline {
+    d.client.recording_timeline(&d.url("search")).unwrap()
+}
+
+async fn search_information(d: &Dev, t: &str) -> String {
+    // Unwrapped: the client refuses an answer for a different recording, and a
+    // refusal would otherwise count as discrimination.
+    let recording = search_timeline(d).information(t).await.unwrap();
+    format!("{:?}", recording.information)
+}
+
+async fn search_media_attributes(d: &Dev, t: &str) -> String {
+    let at = "2026-05-15T00:00:00Z".parse().unwrap();
+    let attributes = search_timeline(d)
+        .media_attributes(&[t.to_owned()], &at)
+        .await
+        .unwrap();
+    let rows: Vec<_> = attributes
+        .iter()
+        .map(|a| (&a.recording_token, a.from.as_str(), a.until.as_str()))
+        .collect();
+    format!("{rows:?}")
+}
+
 // ── The test ─────────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -511,7 +543,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (36, 30),
+        (38, 32),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \

@@ -510,9 +510,15 @@ fn dispatch_search(
 ) -> Option<String> {
     Some(match op {
         "GetServiceCapabilities" => recording::resp_search_service_capabilities(),
-        "FindRecordings" | "GetRecordingSearchResults" | "GetSearchState" | "EndSearch" => {
-            recording::search::handle(op, state, operation, policy)
-        }
+        "FindRecordings"
+        | "GetRecordingSearchResults"
+        | "FindEvents"
+        | "GetEventSearchResults"
+        | "GetSearchState"
+        | "EndSearch"
+        | "GetRecordingSummary"
+        | "GetRecordingInformation"
+        | "GetMediaAttributes" => recording::search::handle(op, state, operation, policy),
         _ => return None,
     })
 }
@@ -756,11 +762,11 @@ mod tests {
         ("recording/export.rs", NS_RECORDING, "StopExportRecordedData", Unrouted),
         ("recording/export.rs", NS_RECORDING, "GetExportRecordedDataState", Unrouted),
         // recording::timeline
-        ("recording/timeline.rs", NS_SEARCH, "GetRecordingSummary", Unrouted),
-        ("recording/timeline.rs", NS_SEARCH, "GetRecordingInformation", Unrouted),
-        ("recording/timeline.rs", NS_SEARCH, "GetMediaAttributes", Unrouted),
-        ("recording/timeline.rs", NS_SEARCH, "FindEvents", Unrouted),
-        ("recording/timeline.rs", NS_SEARCH, "GetEventSearchResults", Unrouted),
+        ("recording/timeline.rs", NS_SEARCH, "GetRecordingSummary", Routed),
+        ("recording/timeline.rs", NS_SEARCH, "GetRecordingInformation", Routed),
+        ("recording/timeline.rs", NS_SEARCH, "GetMediaAttributes", Routed),
+        ("recording/timeline.rs", NS_SEARCH, "FindEvents", Routed),
+        ("recording/timeline.rs", NS_SEARCH, "GetEventSearchResults", Routed),
         ("recording/timeline.rs", NS_SEARCH, "EndSearch", Routed),
         // events: commands addressed to a referenced pull point.
         ("events.rs", NS_PULL_POINT, "SeekRequest", Routed),

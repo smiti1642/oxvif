@@ -162,10 +162,10 @@ synthetic 邊界檢查。
 | `…/ver20/imaging/wsdl/` | `dispatch_imaging` | 8 |
 | 完整 ONVIF Events／OASIS WSN port path | `dispatch_events` | 9 |
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 11 |
-| `…/ver10/search/wsdl/` | `dispatch_search` | 5 |
+| `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
 
-分派器處理 **172 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **177 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -607,6 +607,8 @@ Configuration／preset／tour token、座標解析、完整 Fault policy、repla
 - Events 建立最多四筆各有 endpoint／filter／queue／expiry 的訂閱；Pull／Renew／Unsubscribe 以回傳的存活 URL 操作。Subscribe／SetSynchronizationPoint／Seek 仍預設拒絕；逐項 receipt opt-in 不產生生命週期、推送／同步效果，也不重新定位 pull point（§13.5）。Capability 不再宣稱 policy／push producer 支援。
 - Recording 的 recording、track 與 job 操作均由狀態支援；刪除 recording 會一併刪除所屬 job。
 - `FindRecordings` 建立有界快照與有效 token，`GetRecordingSearchResults` 依 cursor 分頁，`GetSearchState` 讀取目前狀態。
+- `GetRecordingSummary` 回報所有錄影儲存範圍的最早與最晚時間及錄影數；沒有任何錄影具備範圍時會 fault。`GetRecordingInformation` 與 FindRecordings 結果使用同一渲染（含 track），未知 token 會 fault。`GetMediaAttributes` 回報在 `Time` 有資料的錄影，每個 track 只含 `TrackInformation`。
+- `FindEvents`／`GetEventSearchResults` 回報由各錄影儲存範圍推導的 `RecordingHistory/Recording/State` 變化（§13.3）；兩種搜尋只讀取各自的 token。
 - `EndSearch` 會釋放有效 token。明確啟用 receipt-only 時保留搜尋（§13.5）。
 - `GetReplayUri` 依 recording token 回答，未知 token 會 fault。
 
@@ -890,7 +892,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 49 組 round-trip 全數為 working，無 static 或 known-broken；36 組 token row 中 30 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 49 組 round-trip 全數為 working，無 static 或 known-broken；38 組 token row 中 32 組可區分、6 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 
@@ -914,8 +916,14 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 - 不模擬移動時間；PTZ move 立即更新 position，`MoveStatus` 固定為 `IDLE`。Monostable relay 也不會自動還原，請使用 REST pulse hook。
 - FindRecordings 支援全部錄影或 IncludedRecordings 子集。快照結果立即可用，
-  成功讀取會推進 cursor 並續租，完成後在期限內可 EndSearch。錄影事件、metadata
-  搜尋及實際錄影另有驗收範圍。搜尋 runtime 不觸發 DeviceState 持久化 hook。
+  成功讀取會推進 cursor 並續租，完成後在期限內可 EndSearch。搜尋 runtime 不觸發
+  DeviceState 持久化 hook。
+- 錄影事件為推導而非儲存。mock 不保存事件歷史，因此 FindEvents 回報
+  `RecordingHistory/Recording/State`：在各錄影的 `earliest` 開啟，在 `latest` 關閉
+  （仍在錄影者除外）；設定 `IncludeStartState` 時，每筆錄影另有一個 `Initialized`
+  起始狀態事件。非空的 `SearchFilter` 與 `IncludedSources` 會被拒絕，因為 mock 沒有可比對的
+  topic set 或來源索引。`GetMediaAttributes` 省略 Video／Audio／MetadataAttributes，因為
+  track 未儲存 codec 或解析度。metadata 搜尋與實際錄影仍為獨立工作。
 - Source crop 僅支援零原點；非零 `Bounds/@x`／`@y` 現在回 Fault，正值尺寸可 clamp 至所選 sensor 範圍，詳見 §6.2.1。
 - Media1 audio encoder request 缺少 required `Multicast` 或 `SessionTimeout` 時會回傳通用 request fault（`s:Sender` / `ter:InvalidArgs`，reason 為 `Invalid Args`）。
 - Media2 `SetAudioEncoderConfiguration` 無法表示 `SessionTimeout`，所以會保留原值；省略可選 `Multicast` 時保留共用設定，提供完整 block 時才更新。

@@ -1754,7 +1754,7 @@ the last arm above does.
 
 ## Testing without a real camera
 
-A built-in mock ONVIF device routes 172 SOAP actions. Modeled
+A built-in mock ONVIF device routes 177 SOAP actions. Modeled
 writes persist and corresponding getters reflect them; routing coverage does not
 mean every effect is modeled. Classified reset, auxiliary, maintenance,
 subscription/synchronization and search-ending stubs require individual
