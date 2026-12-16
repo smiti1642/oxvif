@@ -153,7 +153,8 @@ Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/
 
 `GetCapabilities` and `GetServices` return these, relative to the server's base
 (`src/mock/services/device.rs`). Events is advertised only by `GetCapabilities`
-(`GetServices` has no Events entry), and Media2 only by `GetServices`:
+(`GetServices` has no Events entry), and Media2 only by `GetServices`.
+Analytics is advertised by both:
 
 | Service | XAddr |
 |---|---|
@@ -167,11 +168,12 @@ Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/
 | Recording | `{base}/onvif/recording` |
 | Search | `{base}/onvif/search` |
 | Replay | `{base}/onvif/replay` |
+| Analytics | `{base}/onvif/analytics` |
 
 ### 2.3 Namespace → dispatcher
 
 `dispatch()` in `src/mock/dispatch.rs` selects a sub-dispatcher by action
-namespace, **not** by the operation name — nine services share the operation
+namespace, **not** by the operation name — ten services share the operation
 name `GetServiceCapabilities`, which is the whole reason:
 
 Synthetic dispatch now matches the complete supported Action URI, including
@@ -194,8 +196,9 @@ now checked at the common synthetic boundary described below.
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 14 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
+| `…/ver20/analytics/wsdl/` | `dispatch_analytics` | 5 |
 
-The dispatcher handles **200 Actions**, including Media2 OSD and privacy masks
+The dispatcher handles **205 Actions**, including Media2 OSD and privacy masks
 and Search `GetSearchState`. The `deviceio` Action prefix follows the spelling
 in `deviceio.wsdl`, and its elements are in `…/ver10/deviceIO/wsdl`.
 
@@ -923,6 +926,22 @@ addresses no head at all — §6.4.
 | Three × `GetServiceCapabilities` | ○ | Static capability fixtures. |
 | `EndSearch` | ● | Releases a live token. The explicit receipt-only mode leaves the token live (§13.5). |
 
+### 7.8 Analytics — 5 operations
+
+A static catalogue in `src/mock/services/analytics.rs`, not part of
+`DeviceState`: two video analytics configurations, `VAC_1` and `VAC_2`. Each
+holds one `tt:FieldDetector` rule and one `tt:CellMotionEngine` module, with
+different names, fields and sensitivities. `MyFieldDetectorRule` in `VAC_1` is
+the rule the pull point reports. The mock models no
+`VideoAnalyticsConfiguration` in Media, so no profile references these tokens,
+and nothing can change them: rule and module writes are not routed.
+
+| Operation | | Notes |
+|---|---|---|
+| `GetServiceCapabilities` | ○ | Rule and module support `true`; rule and module options `false`; `SupportedMetadata` omitted. |
+| `GetRules`, `GetAnalyticsModules` | ○ **T** | The configuration's own rule or module. Unknown token faults `ter:NoConfig`; a missing token faults. |
+| `GetSupportedRules`, `GetSupportedAnalyticsModules` | ○ | One engine serves both configurations: the same catalogue (rule limit 4, module limit 2) for any existing token. |
+
 ---
 
 ## 8. Worked examples
@@ -1414,7 +1433,7 @@ check whether it is pinned or incidental.
 | No response repeats an attribute | `no_response_declares_an_attribute_twice` |
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 55 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
-| Every token-taking operation either discriminates or is declared blind (53 rows) | `tests/mock_token_discrimination.rs` |
+| Every token-taking operation either discriminates or is declared blind (57 rows) | `tests/mock_token_discrimination.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1458,7 +1477,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 55 round-trip pairs (**55** working, **0** static, 0
-known-broken) and 53 token rows (38 discriminating, 15 blind).
+known-broken) and 57 token rows (40 discriminating, 17 blind).
 
 **All 55 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both

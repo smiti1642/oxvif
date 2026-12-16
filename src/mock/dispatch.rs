@@ -1,6 +1,8 @@
 use crate::mock::effect::Effect;
 use crate::mock::helpers::{resp_empty, resp_soap_fault};
-use crate::mock::services::{device, events, imaging, media, media2, osd, ptz, recording};
+use crate::mock::services::{
+    analytics, device, events, imaging, media, media2, osd, ptz, recording,
+};
 use crate::mock::state::SharedState;
 use crate::scoped_rpc::MEDIA2;
 
@@ -56,6 +58,7 @@ pub(crate) fn respond_at_with_effect(
         Service::Recording => dispatch_recording(op, state, body, operation),
         Service::Search => dispatch_search(op, state, operation, policy),
         Service::Replay => dispatch_replay(op, state, body),
+        Service::Analytics => dispatch_analytics(op, operation),
     };
 
     let xml = response.unwrap_or_else(|| unhandled(action));
@@ -78,6 +81,7 @@ enum Service {
     Recording,
     Search,
     Replay,
+    Analytics,
 }
 
 /// One source-derived routing identity, shared by body checking and dispatch.
@@ -108,6 +112,7 @@ impl<'a> Route<'a> {
             "http://www.onvif.org/ver10/recording/wsdl" => (Service::Recording, path, operation),
             "http://www.onvif.org/ver10/search/wsdl" => (Service::Search, path, operation),
             "http://www.onvif.org/ver10/replay/wsdl" => (Service::Replay, path, operation),
+            "http://www.onvif.org/ver20/analytics/wsdl" => (Service::Analytics, path, operation),
             "http://www.onvif.org/ver10/events/wsdl/EventPortType"
                 if matches!(
                     operation,
@@ -584,6 +589,17 @@ fn dispatch_replay(op: &str, state: &SharedState, body: &str) -> Option<String> 
     })
 }
 
+fn dispatch_analytics(op: &str, operation: &crate::mock::request::Node) -> Option<String> {
+    Some(match op {
+        "GetServiceCapabilities" => analytics::resp_service_capabilities(),
+        "GetRules" => analytics::handle(op, operation),
+        "GetAnalyticsModules" => analytics::handle(op, operation),
+        "GetSupportedRules" => analytics::handle(op, operation),
+        "GetSupportedAnalyticsModules" => analytics::handle(op, operation),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,7 +607,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// Every service's `GetServiceCapabilities` action URI. The `op` segment is
-    /// identical across all nine — that is the whole reason routing has to key
+    /// identical across all ten — that is the whole reason routing has to key
     /// on the namespace prefix and not on `op`.
     const CAPS: &[(&str, &str)] = &[
         (
@@ -632,6 +648,10 @@ mod tests {
         (
             "replay",
             "http://www.onvif.org/ver10/replay/wsdl/GetServiceCapabilities",
+        ),
+        (
+            "analytics",
+            "http://www.onvif.org/ver20/analytics/wsdl/GetServiceCapabilities",
         ),
     ];
 
@@ -743,6 +763,11 @@ mod tests {
         /// Sent by a client, not modelled by the mock yet. Asserted like
         /// `Routed`: wiring a handler up turns the test red until the row says
         /// `Routed`.
+        ///
+        /// **No row uses this today**: the last five, the Analytics reads,
+        /// were routed after 0.18.0. Kept so a gap found later is declared
+        /// here with both arms asserted, rather than left silent.
+        #[allow(dead_code)]
         Unrouted,
     }
     use Routing::{Routed, Unrouted};
@@ -765,11 +790,11 @@ mod tests {
     #[rustfmt::skip]
     const DYNAMIC_ACTIONS: &[(&str, &str, &str, Routing)] = &[
         // analytics: the mock has no Analytics service at all.
-        ("analytics.rs", NS_ANALYTICS, "GetServiceCapabilities", Unrouted),
-        ("analytics.rs", NS_ANALYTICS, "GetRules", Unrouted),
-        ("analytics.rs", NS_ANALYTICS, "GetAnalyticsModules", Unrouted),
-        ("analytics.rs", NS_ANALYTICS, "GetSupportedRules", Unrouted),
-        ("analytics.rs", NS_ANALYTICS, "GetSupportedAnalyticsModules", Unrouted),
+        ("analytics.rs", NS_ANALYTICS, "GetServiceCapabilities", Routed),
+        ("analytics.rs", NS_ANALYTICS, "GetRules", Routed),
+        ("analytics.rs", NS_ANALYTICS, "GetAnalyticsModules", Routed),
+        ("analytics.rs", NS_ANALYTICS, "GetSupportedRules", Routed),
+        ("analytics.rs", NS_ANALYTICS, "GetSupportedAnalyticsModules", Routed),
         // audio_configuration on Media1: get, list, compatible list, options
         // and set for each family.
         ("audio_configuration.rs", NS_MEDIA1, "GetAudioSourceConfiguration", Routed),
@@ -1235,7 +1260,7 @@ mod tests {
         );
     }
 
-    /// All nine answer, and none of them falls through to the
+    /// All ten answer, and none of them falls through to the
     /// "Not implemented" fault. This is the test that would have failed before
     /// recording/search/replay were split into three dispatchers.
     #[test]

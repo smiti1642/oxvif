@@ -126,7 +126,7 @@ Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/
 
 ### 2.2 公告的 service URL
 
-`GetCapabilities` 與 `GetServices` 會回傳以下相對於 server base URL 的位址（`src/mock/services/device.rs`）。Events 僅由 `GetCapabilities` 公告（`GetServices` 未列出 Events），Media2 則僅由 `GetServices` 公告：
+`GetCapabilities` 與 `GetServices` 會回傳以下相對於 server base URL 的位址（`src/mock/services/device.rs`）。Events 僅由 `GetCapabilities` 公告（`GetServices` 未列出 Events），Media2 則僅由 `GetServices` 公告；Analytics 由兩者公告：
 
 | Service | XAddr |
 |---|---|
@@ -140,10 +140,11 @@ Content-Type: application/soap+xml; charset=utf-8; action="http://www.onvif.org/
 | Recording | `{base}/onvif/recording` |
 | Search | `{base}/onvif/search` |
 | Replay | `{base}/onvif/replay` |
+| Analytics | `{base}/onvif/analytics` |
 
 ### 2.3 Namespace 與 dispatcher
 
-`src/mock/dispatch.rs` 的 `dispatch()` 依 action namespace 選擇 dispatcher，而不是依 operation name；原因是九項服務都包含 `GetServiceCapabilities`。
+`src/mock/dispatch.rs` 的 `dispatch()` 依 action namespace 選擇 dispatcher，而不是依 operation name；原因是十項服務都包含 `GetServiceCapabilities`。
 
 Synthetic dispatch 現在比對完整的受支援 Action URI，包含 Events 的 port
 segment。下表的縮寫 prefix 僅為概覽，不代表子字串匹配規則。錯誤主機、插入的
@@ -164,8 +165,9 @@ synthetic 邊界檢查。
 | `…/ver10/recording/wsdl/` | `dispatch_recording` | 14 |
 | `…/ver10/search/wsdl/` | `dispatch_search` | 10 |
 | `…/ver10/replay/wsdl/` | `dispatch_replay` | 2 |
+| `…/ver20/analytics/wsdl/` | `dispatch_analytics` | 5 |
 
-分派器處理 **200 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
+分派器處理 **205 個 Action**，包含 Media2 OSD、隱私遮罩及 Search 的
 `GetSearchState`。`deviceio` Action prefix 採用 `deviceio.wsdl` 的拼法，
 其元素位於 `…/ver10/deviceIO/wsdl`。Events Action URI 包含 portType segment
 與 `Request` suffix，例如 `GetServiceCapabilitiesRequest` 和 `PullMessagesRequest`。
@@ -613,6 +615,14 @@ Configuration／preset／tour token、座標解析、完整 Fault policy、repla
 - `ExportRecordedData` 預設拒絕，選擇 `RecordingExport` 後才接受（§13.5）：檢查 scope 中的錄影與 storage token，不寫入任何檔案，並登錄每個錄影各一個檔案的 job。`GetExportRecordedDataState`／`StopExportRecordedData` 回報該 job 的檔案皆已完成；Stop 之後即遺忘該 job，未知的 operation token 會 fault。
 - `GetReplayUri` 依 recording token 回答，未知 token 會 fault。
 
+### 7.6 Analytics（5 項操作）
+
+`src/mock/services/analytics.rs` 中的 static 目錄，不屬於 `DeviceState`：兩個 video analytics configuration，`VAC_1` 與 `VAC_2`。各含一個 `tt:FieldDetector` rule 與一個 `tt:CellMotionEngine` module，名稱、field 與 sensitivity 皆不同；`VAC_1` 的 `MyFieldDetectorRule` 即 pull point 回報的 rule。mock 在 Media 中未建模 `VideoAnalyticsConfiguration`，因此沒有 profile 參照這些 token，也無法修改：rule 與 module 的寫入操作沒有路由。
+
+- `GetServiceCapabilities`：rule 與 module support 為 `true`，rule 與 module options 為 `false`，省略 `SupportedMetadata`。
+- `GetRules`／`GetAnalyticsModules` 回傳該 configuration 自己的 rule 或 module；未知 token 回傳 `ter:NoConfig`，缺少 token 會 fault。
+- `GetSupportedRules`／`GetSupportedAnalyticsModules`：兩個 configuration 由同一 engine 服務，任何存在的 token 都回傳相同目錄（rule 上限 4、module 上限 2）。
+
 ---
 
 ## 8. 實作範例
@@ -893,7 +903,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 55 組 round-trip 全數為 working，無 static 或 known-broken；53 組 token row 中 38 組可區分、15 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 55 組 round-trip 全數為 working，無 static 或 known-broken；57 組 token row 中 40 組可區分、17 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 

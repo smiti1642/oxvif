@@ -8,14 +8,14 @@ Source baseline: `001c787`. Use this section as the current work entry; older da
 
 | Category | Disposition and evidence |
 | --- | --- |
-| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 200 routes, 226 client Action sites (5 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
+| Confirmed | Maintained inventory, not a standalone implementation backlog. The standing checker reconciles 205 routes, 226 client Action sites (0 of them declared Unrouted in `src/mock/dispatch.rs`) and the reader index. The two B16 routes are implemented; their PARTIAL columns describe broader field/fault/effect audit coverage. |
 | Remaining | Each row keeps its W owner and fidelity axes. W26 integration completion does not make actual synchronization effects modeled; broader Media work belongs to W10/W16/W17. Do not mark all PARTIAL rows DONE because the route exists. |
 | Next step / exit criteria | Before modifying a route, open its W card; after the batch update the row and both language inventories, run [the checker](check-mock-fidelity-inventory.ps1), and link exact semantic tests. Inventory equality is a maintenance gate, not conformance acceptance. |
 
 Initial source baseline: `b134f73`, 2026-09-10; rows include subsequent named batches.
 This is a project-source inventory,
-not an ONVIF schema catalogue or a claim of conformance. It lists **200**
-routed Actions across **10** production sub-dispatchers. Each literal Action
+not an ONVIF schema catalogue or a claim of conformance. It lists **205**
+routed Actions across **11** production sub-dispatchers. Each literal Action
 has its own row even when the dispatcher groups several Actions in one match arm.
 
 Start with the [execution checklist](mock-fidelity-execution-checklist.md);
@@ -36,6 +36,7 @@ Do not change a route before opening its row and the corresponding work package.
 | [recording](#recording) | 14 route arms; W14 |
 | [search](#search) | 10 routed Actions; W14 |
 | [replay](#replay) | 2 route arms; W14 |
+| [analytics](#analytics) | 5 route arms; R35 |
 | [Maintenance](#maintenance) | Source drift and change protocol |
 
 ## Tracking contract
@@ -372,6 +373,21 @@ not complete operation acceptance; all other fields and full Fault policy remain
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `replay.GetServiceCapabilities` | `recording::resp_replay_service_capabilities` | `` | W14 | TODO | TODO | TODO | TODO | TODO | - |
 | `replay.GetReplayUri` | `recording::resp_replay_uri` | `state, body` | W14 | TODO | TODO | TODO | TODO | TODO | - |
+
+## analytics
+
+[dispatch_analytics](../../src/mock/dispatch.rs) · [services/analytics.rs](../../src/mock/services/analytics.rs)
+
+No work package in the execution checklist covers the Analytics service, so
+Work is `-` and R35 is the only evidence.
+
+| ID | Handler | Arguments | Work | C | R | F | B | V | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `analytics.GetServiceCapabilities` | `analytics::resp_service_capabilities` | `` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetRules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetAnalyticsModules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetSupportedRules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetSupportedAnalyticsModules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## Maintenance
 

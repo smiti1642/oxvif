@@ -146,6 +146,10 @@ const ROWS: &[Row] = rows![
     "media2/audio-source-options"  => Expect::Blind("R35 — device-wide options"), ("ASC_1", "ASC_2"), m2_audio_source_options;
     "media2/audio-output-options"  => Expect::Blind("R35 — device-wide options"), ("AOC_1", "AOC_2"), m2_audio_output_options;
     "media2/audio-decoder-options" => Expect::Blind("R35 — device-wide options"), ("ADC_1", "ADC_2"), m2_audio_decoder_options;
+    "analytics/rules"             => Expect::Discriminates, ("VAC_1", "VAC_2"), analytics_rules;
+    "analytics/modules"           => Expect::Discriminates, ("VAC_1", "VAC_2"), analytics_modules;
+    "analytics/supported-rules"   => Expect::Blind("R35 — one engine serves every configuration"), ("VAC_1", "VAC_2"), analytics_supported_rules;
+    "analytics/supported-modules" => Expect::Blind("R35 — one engine serves every configuration"), ("VAC_1", "VAC_2"), analytics_supported_modules;
 
     // ── Media2 ──────────────────────────────────────────────────────────────
     "media2/profile-selection"    => Expect::Discriminates, ("Profile_1", "Profile_3"), m2_profile_selection;
@@ -329,6 +333,30 @@ async fn m2_audio_output_options(d: &Dev, t: &str) -> String {
 async fn m2_audio_decoder_options(d: &Dev, t: &str) -> String {
     use oxvif::{audio_configuration::AudioFamily, media_workflow::MediaService};
     audio_options(d, MediaService::Media2, AudioFamily::Decoder, t).await
+}
+
+fn analytics(d: &Dev) -> oxvif::analytics::AnalyticsService {
+    d.client.analytics(&d.url("analytics")).unwrap()
+}
+
+async fn analytics_rules(d: &Dev, t: &str) -> String {
+    let kind = oxvif::analytics::AnalyticsKind::Rule;
+    format!("{:?}", analytics(d).configurations(kind, t).await.unwrap())
+}
+
+async fn analytics_modules(d: &Dev, t: &str) -> String {
+    let kind = oxvif::analytics::AnalyticsKind::Module;
+    format!("{:?}", analytics(d).configurations(kind, t).await.unwrap())
+}
+
+async fn analytics_supported_rules(d: &Dev, t: &str) -> String {
+    let kind = oxvif::analytics::AnalyticsKind::Rule;
+    format!("{:?}", analytics(d).supported(kind, t).await.unwrap())
+}
+
+async fn analytics_supported_modules(d: &Dev, t: &str) -> String {
+    let kind = oxvif::analytics::AnalyticsKind::Module;
+    format!("{:?}", analytics(d).supported(kind, t).await.unwrap())
 }
 
 async fn m1_compatible_encoders(d: &Dev, t: &str) -> String {
@@ -723,7 +751,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (53, 38),
+        (57, 40),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \

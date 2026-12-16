@@ -1,3 +1,4 @@
+pub(crate) mod analytics;
 pub(crate) mod audio_metadata;
 pub mod device;
 pub mod events;

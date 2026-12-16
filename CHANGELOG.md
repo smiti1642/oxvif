@@ -69,6 +69,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     input, every output with a level range of 0–100 and no send primacy, and
     decoder formats taken from the encoder catalogue. A write stores what
     either service then reads; one outside those options faults.
+  - The Analytics service (`OnvifClient::analytics`, `OnvifSession::analytics`)
+    is advertised by `GetCapabilities` and `GetServices` at `/onvif/analytics`.
+    It answers from a static catalogue of two configurations, `VAC_1` and
+    `VAC_2`, each with one field-detector rule and one cell-motion module, and
+    refuses any other configuration token. The device's `GetServices` list now
+    has ten entries, so a test that counted nine sees ten.
 
 ### Changed
 

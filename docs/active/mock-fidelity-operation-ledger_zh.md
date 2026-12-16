@@ -8,13 +8,13 @@
 
 | 分類 | 處置與證據 |
 | --- | --- |
-| 已確認 | 這是持續維護的 source inventory；checker 對照 200 路由、226 個用戶端 Action 位置（其中 5 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
+| 已確認 | 這是持續維護的 source inventory；checker 對照 205 路由、226 個用戶端 Action 位置（其中 0 個在 `src/mock/dispatch.rs` 宣告為 Unrouted）與 reader index。B16 兩個路由已實作。 |
 | 剩餘工作 | 每列 PARTIAL 是欄位／Fault／效果等稽核覆蓋，不是功能不存在。W26 整合完成不代表模擬同步效果；更廣 Media 契約由 W10／W16／W17 負責。 |
 | 下一步／完成條件 | 改路由前開啟對應 W 工作卡；完成後同步雙語 rows、checker 與精確語意測試。清冊一致不等於協定驗收。 |
 
 初始程式碼基準：`b134f73`，2026-09-10；表列含後續具名批次。本文件是專案原始碼清冊，
-不是 ONVIF schema 目錄，也不代表符合規格。它列出 **10** 個正式 sub-dispatcher
-的 **200** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
+不是 ONVIF schema 目錄，也不代表符合規格。它列出 **11** 個正式 sub-dispatcher
+的 **205** 個 Action。同一個 match 分支涵蓋多個 Action 時，每個 Action 各列一筆。
 
 先閱讀[施工檢查表](mock-fidelity-execution-checklist_zh.md)；
 政策與歷史證據保留於[主計畫](mock-fidelity-hardening-plan_zh.md)。
@@ -34,6 +34,7 @@
 | [recording](#recording) | 14 個路由分支；W14 |
 | [search](#search) | 10 個完整 Action；W14 |
 | [replay](#replay) | 2 個路由分支；W14 |
+| [analytics](#analytics) | 5 個路由分支；R35 |
 | [維護方式](#維護方式) | 程式碼差異及變更流程 |
 
 ## 追蹤契約
@@ -360,6 +361,21 @@ PTZ1 指向 [scoped profile 身分](mock-fidelity-profile-preflight_zh.md#ptz-pr
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `replay.GetServiceCapabilities` | `recording::resp_replay_service_capabilities` | `` | W14 | TODO | TODO | TODO | TODO | TODO | - |
 | `replay.GetReplayUri` | `recording::resp_replay_uri` | `state, body` | W14 | TODO | TODO | TODO | TODO | TODO | - |
+
+## analytics
+
+[dispatch_analytics](../../src/mock/dispatch.rs) · [services/analytics.rs](../../src/mock/services/analytics.rs)
+
+施工檢查表中沒有涵蓋 Analytics 服務的工作項目，因此 Work 欄為 `-`，
+唯一的證據是 R35。
+
+| ID | Handler | Arguments | Work | C | R | F | B | V | Evidence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `analytics.GetServiceCapabilities` | `analytics::resp_service_capabilities` | `` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetRules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetAnalyticsModules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetSupportedRules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
+| `analytics.GetSupportedAnalyticsModules` | `analytics::handle` | `op, operation` | - | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | R35 |
 
 ## 維護方式
 

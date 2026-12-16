@@ -413,6 +413,11 @@ pub fn resp_capabilities(base: &str) -> String {
         &format!(
             r#"<tds:GetCapabilitiesResponse>
           <tds:Capabilities>
+            <tt:Analytics>
+              <tt:XAddr>{base}/onvif/analytics</tt:XAddr>
+              <tt:RuleSupport>true</tt:RuleSupport>
+              <tt:AnalyticsModuleSupport>true</tt:AnalyticsModuleSupport>
+            </tt:Analytics>
             <tt:Device>
               <tt:XAddr>{base}/onvif/device</tt:XAddr>
               <tt:Network>
@@ -597,6 +602,7 @@ pub fn resp_services(base: &str) -> String {
           <tds:Service><tds:Namespace>http://www.onvif.org/ver10/recording/wsdl</tds:Namespace><tds:XAddr>{base}/onvif/recording</tds:XAddr><tds:Version><tt:Major>2</tt:Major><tt:Minor>0</tt:Minor></tds:Version></tds:Service>
           <tds:Service><tds:Namespace>http://www.onvif.org/ver10/search/wsdl</tds:Namespace><tds:XAddr>{base}/onvif/search</tds:XAddr><tds:Version><tt:Major>2</tt:Major><tt:Minor>0</tt:Minor></tds:Version></tds:Service>
           <tds:Service><tds:Namespace>http://www.onvif.org/ver10/replay/wsdl</tds:Namespace><tds:XAddr>{base}/onvif/replay</tds:XAddr><tds:Version><tt:Major>2</tt:Major><tt:Minor>0</tt:Minor></tds:Version></tds:Service>
+          <tds:Service><tds:Namespace>http://www.onvif.org/ver20/analytics/wsdl</tds:Namespace><tds:XAddr>{base}/onvif/analytics</tds:XAddr><tds:Version><tt:Major>2</tt:Major><tt:Minor>0</tt:Minor></tds:Version></tds:Service>
         </tds:GetServicesResponse>"#
         ),
     )

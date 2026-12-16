@@ -9,6 +9,10 @@
 
 use std::time::Duration;
 
+use oxvif::analytics::{
+    AnalyticsConfiguration, AnalyticsKind, AnalyticsName, AnalyticsParameter,
+    AnalyticsParameterDescription, AnalyticsService,
+};
 use oxvif::audio_configuration::{
     AudioConfigurationOptions, AudioConfigurations, AudioFamily, AudioSettings, DecoderFormat,
 };
@@ -963,4 +967,215 @@ async fn audio_writes_outside_the_options_are_refused() {
         serde_json::to_value(&*server.device().read()).unwrap(),
         before
     );
+}
+
+// ── Analytics ───────────────────────────────────────────────────────────────
+
+const ANALYTICS: &str = "http://www.onvif.org/ver20/analytics/wsdl";
+const TT: &str = "http://www.onvif.org/ver10/schema";
+
+fn analytics(server: &MockServer) -> AnalyticsService {
+    OnvifClient::new(server.device_url())
+        .analytics(&format!("{}/onvif/analytics", server.base_url()))
+        .expect("analytics endpoint on the device origin")
+}
+
+fn qname(namespace: &str, local_name: &str) -> AnalyticsName {
+    AnalyticsName {
+        namespace: namespace.into(),
+        local_name: local_name.into(),
+    }
+}
+
+fn attribute(node: &QualifiedElement, name: &str) -> String {
+    node.attributes()
+        .iter()
+        .find(|a| a.local_name() == name)
+        .map(|a| a.value().to_string())
+        .unwrap_or_default()
+}
+
+/// The vertices of a field-detector rule's `Field` polygon, as `(x, y)`.
+fn field(rule: &AnalyticsConfiguration) -> Vec<(String, String)> {
+    let [AnalyticsParameter::Value(EventItem::Element(item))] = rule.parameters.as_slice() else {
+        panic!("expected one ElementItem, got {:?}", rule.parameters);
+    };
+    assert_eq!(attribute(item, "Name"), "Field");
+    elements(item)
+        .filter(|e| e.local_name() == "Polygon")
+        .flat_map(elements)
+        .map(|point| (attribute(point, "x"), attribute(point, "y")))
+        .collect()
+}
+
+/// GetCapabilities and GetServices name the same endpoint, and the session
+/// resolves a service that answers there.
+#[tokio::test]
+async fn analytics_is_advertised_by_both_discovery_paths() {
+    let server = MockServer::start().await.unwrap();
+    let session = session(&server).await;
+    let url = format!("{}/onvif/analytics", server.base_url());
+    let caps = &session.capabilities().analytics;
+    assert_eq!(
+        (
+            caps.url.as_deref(),
+            caps.rule_support,
+            caps.analytics_module_support
+        ),
+        (Some(url.as_str()), true, true)
+    );
+    let listed: Vec<String> = session
+        .get_services()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.namespace == ANALYTICS)
+        .map(|s| s.url)
+        .collect();
+    assert_eq!(listed, [url]);
+    let support = session.analytics().await.unwrap().capabilities().await;
+    assert_eq!(support.unwrap().rules, Some(true));
+}
+
+/// The option reads and supported metadata are not routed: two flags say so
+/// and one is left absent, so "said no" and "did not say" both reach a test.
+#[tokio::test]
+async fn analytics_capabilities_say_which_reads_are_supported() {
+    let server = MockServer::start().await.unwrap();
+    let support = analytics(&server).capabilities().await.unwrap();
+    assert_eq!(
+        (
+            support.rules,
+            support.modules,
+            support.rule_options,
+            support.module_options,
+            support.supported_metadata
+        ),
+        (Some(true), Some(true), Some(false), Some(false), None)
+    );
+}
+
+#[tokio::test]
+async fn analytics_configurations_read_the_requested_configuration() {
+    let server = MockServer::start().await.unwrap();
+    let service = analytics(&server);
+    let rules = service
+        .configurations(AnalyticsKind::Rule, "VAC_1")
+        .await
+        .unwrap();
+    let [rule] = rules.as_slice() else {
+        panic!("expected one rule, got {rules:?}");
+    };
+    assert_eq!(
+        (rule.name.as_str(), &rule.kind),
+        ("MyFieldDetectorRule", &qname(TT, "FieldDetector"))
+    );
+    assert_eq!(
+        field(rule),
+        [("-0.5", "-0.5"), ("0.5", "-0.5"), ("0.5", "0.5")].map(|(x, y)| (x.into(), y.into()))
+    );
+
+    let modules = service
+        .configurations(AnalyticsKind::Module, "VAC_2")
+        .await
+        .unwrap();
+    let [module] = modules.as_slice() else {
+        panic!("expected one module, got {modules:?}");
+    };
+    assert_eq!(
+        (module.name.as_str(), &module.kind),
+        ("MyCellMotionModule2", &qname(TT, "CellMotionEngine"))
+    );
+    assert_eq!(
+        module.parameters,
+        [AnalyticsParameter::Value(EventItem::Simple {
+            name: "Sensitivity".into(),
+            value: "80".into(),
+        })]
+    );
+}
+
+/// One engine serves both configurations, so the catalogue is the same for
+/// either token. The QNames resolve through the prefixes the response binds.
+#[tokio::test]
+async fn analytics_supported_catalogues_describe_one_engine() {
+    let server = MockServer::start().await.unwrap();
+    let service = analytics(&server);
+    let item = |name: &str, value_type, element| AnalyticsParameterDescription::Item {
+        name: name.into(),
+        value_type,
+        element,
+    };
+
+    let rules = service
+        .supported(AnalyticsKind::Rule, "VAC_2")
+        .await
+        .unwrap();
+    assert_eq!(rules.limit, Some(4));
+    assert!(rules.schema_locations.is_empty() && rules.extensions.is_empty());
+    let [rule] = rules.descriptions.as_slice() else {
+        panic!("expected one rule type, got {:?}", rules.descriptions);
+    };
+    assert_eq!(rule.kind, qname(TT, "FieldDetector"));
+    assert_eq!(rule.parameters, [item("Field", qname(TT, "Polygon"), true)]);
+
+    let modules = service
+        .supported(AnalyticsKind::Module, "VAC_1")
+        .await
+        .unwrap();
+    assert_eq!(modules.limit, Some(2));
+    let [module] = modules.descriptions.as_slice() else {
+        panic!("expected one module type, got {:?}", modules.descriptions);
+    };
+    assert_eq!(module.kind, qname(TT, "CellMotionEngine"));
+    assert_eq!(
+        module.parameters,
+        [item(
+            "Sensitivity",
+            qname("http://www.w3.org/2001/XMLSchema", "integer"),
+            false
+        )]
+    );
+}
+
+#[tokio::test]
+async fn analytics_refuses_an_unknown_configuration() {
+    let server = MockServer::start().await.unwrap();
+    let service = analytics(&server);
+    let errors = [
+        service
+            .configurations(AnalyticsKind::Rule, "VAC_404")
+            .await
+            .unwrap_err(),
+        service
+            .supported(AnalyticsKind::Module, "VAC_404")
+            .await
+            .unwrap_err(),
+    ];
+    for error in errors {
+        match error {
+            OnvifError::Soap(fault) => assert_fault(
+                fault,
+                "s:Sender",
+                "{http://www.onvif.org/ver10/error}InvalidArgVal",
+                "Analytics configuration not found: VAC_404",
+            ),
+            other => panic!("expected a SOAP fault, got {other:?}"),
+        }
+    }
+}
+
+/// The client refuses an empty token before sending, so these requests are raw.
+#[tokio::test]
+async fn analytics_reads_require_a_configuration_token() {
+    let server = MockServer::start().await.unwrap();
+    for op in [
+        "GetRules",
+        "GetAnalyticsModules",
+        "GetSupportedRules",
+        "GetSupportedAnalyticsModules",
+    ] {
+        let fault = raw_fault(&server, "analytics", ANALYTICS, op, "").await;
+        assert_fault(fault, "s:Sender", "ter:InvalidArgs", "Invalid Args");
+    }
 }
