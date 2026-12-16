@@ -201,23 +201,32 @@
 //!
 //! [`OnvifSession`] calls `GetCapabilities` once at construction and caches all
 //! service URLs. No URL parameters needed for individual methods.
+//! `media_catalogue` reads profiles from Media2 when the device advertises it and
+//! falls back to Media1 otherwise; its error converts into [`OnvifError`] with `?`.
 //!
 //! ```no_run
-//! use oxvif::{OnvifSession, OnvifError};
+//! use oxvif::media_workflow::{MediaSelection, StreamRequest};
+//! use oxvif::{OnvifError, OnvifSession};
 //!
 //! async fn run() -> Result<(), OnvifError> {
-//!     let session = OnvifSession::builder("http://192.168.1.100/onvif/device_service")
-//!         .with_credentials("admin", "password")
-//!         .with_clock_sync()  // syncs WS-Security timestamp with device clock
-//!         .build()
+//!     let session = OnvifSession::builder(
+//!         "http://192.168.1.100/onvif/device_service",
+//!     )
+//!     .with_credentials("admin", "password")
+//!     .with_clock_sync()
+//!     .build()
+//!     .await?;
+//!
+//!     let catalogue = session.media_catalogue(MediaSelection::Auto).await?;
+//!     // A multi-sensor camera lists every lens's profiles: the first profile
+//!     // is one stream, not the whole device.
+//!     let Some(profile) = catalogue.profiles.first() else {
+//!         return Ok(()); // the device reports no media profile
+//!     };
+//!     let uri = session
+//!         .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
 //!         .await?;
-//!
-//!     let profiles = session.get_profiles().await?;
-//!     let uri = session.get_stream_uri(&profiles[0].token).await?;
-//!     println!("RTSP stream: {}", uri.uri);
-//!
-//!     let status = session.ptz_get_status(&profiles[0].token).await?;
-//!     println!("Pan: {:?}  Tilt: {:?}", status.pan, status.tilt);
+//!     println!("RTSP: {}", uri.uri());
 //!     Ok(())
 //! }
 //! ```

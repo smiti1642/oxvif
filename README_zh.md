@@ -53,9 +53,12 @@ cargo add tokio --features rt-multi-thread,macros
 
 ### `OnvifSession` — 探索並快取 service URL
 
-`OnvifSession` 會在建立 session 時探索並快取 service URL：
+`OnvifSession` 會在建立 session 時探索並快取 service URL。
+`media_catalogue` 在裝置有公告 Media2 時從 Media2 讀取 profile，否則退回 Media1，
+因此同一段程式在兩種裝置上都能使用：
 
 ```rust
+use oxvif::media_workflow::{MediaSelection, StreamRequest};
 use oxvif::{OnvifError, OnvifSession};
 
 #[tokio::main]
@@ -68,9 +71,16 @@ async fn main() -> Result<(), OnvifError> {
     .build()
     .await?;
 
-    let profiles = session.get_profiles().await?;
-    let uri = session.get_stream_uri(&profiles[0].token).await?;
-    println!("RTSP: {}", uri.uri);
+    let catalogue = session.media_catalogue(MediaSelection::Auto).await?;
+    // 多鏡頭攝影機會列出每個鏡頭的 profile：第一個 profile
+    // 只是其中一路串流，不代表整台裝置。
+    let Some(profile) = catalogue.profiles.first() else {
+        return Ok(()); // 裝置沒有回報任何 media profile
+    };
+    let uri = session
+        .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
+        .await?;
+    println!("RTSP: {}", uri.uri());
     Ok(())
 }
 ```

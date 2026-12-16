@@ -189,6 +189,33 @@ async fn auto_does_not_treat_auth_parse_or_origin_errors_as_unsupported() {
     assert_eq!(failure.attempts.len(), 1);
 }
 
+/// `?` turns the boxed catalogue error into the original `OnvifError`, and an
+/// authentication failure on Media2 stops `Auto` before Media1 is tried.
+#[tokio::test]
+async fn question_mark_keeps_the_original_error_and_auth_failure_stops_auto() {
+    async fn first_stream_uri(session: &OnvifSession) -> Result<String, OnvifError> {
+        let catalogue = session.media_catalogue(MediaSelection::Auto).await?;
+        let Some(profile) = catalogue.profiles.first() else {
+            return Ok(String::new());
+        };
+        let uri = session
+            .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
+            .await?;
+        Ok(uri.uri().to_owned())
+    }
+
+    let mut steps = initialize(true, Some(M2_URL));
+    steps.push((M2_PROFILES, Reply::Status(401)));
+    let script = Script::new(steps);
+    let error = first_stream_uri(&session(&script).await).await.unwrap_err();
+    assert!(
+        matches!(&error, OnvifError::Transport(TransportError::HttpStatus { status: 401, body }) if body == "fixture-status-body"),
+        "{error:?}"
+    );
+    assert!(!script.calls().iter().any(|call| call.action == M1_PROFILES));
+    script.assert_done();
+}
+
 #[tokio::test]
 async fn compatible_encoder_queries_keep_service_and_capability_provenance() {
     use oxvif::media_workflow::{MediaEncoders, StreamCapabilities};

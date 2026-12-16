@@ -68,7 +68,12 @@ oxvif 提供兩種主要使用方式，請依路由控制需求選擇。
 
 ### `OnvifSession`：自動快取 service URL
 
+`media_catalogue(MediaSelection::Auto)` 在裝置有公告 Media2 時從 Media2 讀取
+profile，否則退回 Media1。它的錯誤可以用 `?` 轉成 `OnvifError`；需要各 service
+的 `attempts` 時，先比對錯誤再使用 `?`。
+
 ```rust
+use oxvif::media_workflow::{MediaSelection, StreamRequest};
 use oxvif::{OnvifSession, OnvifError};
 
 #[tokio::main]
@@ -79,9 +84,16 @@ async fn main() -> Result<(), OnvifError> {
         .build()
         .await?;
 
-    let profiles = session.get_profiles().await?;
-    let uri = session.get_stream_uri(&profiles[0].token).await?;
-    println!("RTSP: {}", uri.uri);
+    let catalogue = session.media_catalogue(MediaSelection::Auto).await?;
+    // 多鏡頭攝影機會列出每個鏡頭的 profile：第一個 profile
+    // 只是其中一路串流，不代表整台裝置。
+    let Some(profile) = catalogue.profiles.first() else {
+        return Ok(()); // 裝置沒有回報任何 media profile
+    };
+    let uri = session
+        .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
+        .await?;
+    println!("RTSP: {}", uri.uri());
     Ok(())
 }
 ```

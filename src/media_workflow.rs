@@ -189,6 +189,17 @@ pub struct MediaCatalogueError {
     pub attempts: Vec<MediaAttempt>,
 }
 
+/// Keep the original error and drop the attempt record, so `?` works on
+/// [`OnvifSession::media_catalogue`] in a function returning [`OnvifError`].
+///
+/// Match the error before `?` when the per-service
+/// [`attempts`](MediaCatalogueError::attempts) matter.
+impl From<Box<MediaCatalogueError>> for OnvifError {
+    fn from(error: Box<MediaCatalogueError>) -> Self {
+        error.cause
+    }
+}
+
 /// Transport requested in a stream URI query.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum StreamRequest {
@@ -320,6 +331,17 @@ impl OnvifSession {
     }
 
     /// Read profiles using explicit service selection and same-origin routing.
+    ///
+    /// [`MediaSelection::Auto`] tries Media2 first when the device advertises it,
+    /// and Media1 only when Media2 is absent or reports the operation as
+    /// unsupported. Any other Media2 failure, such as an authentication error,
+    /// stops the selection.
+    ///
+    /// # Errors
+    ///
+    /// [`MediaCatalogueError`] carries the failure as `cause` and every service
+    /// tried as `attempts`. `?` converts it into [`OnvifError`], keeping `cause`
+    /// and dropping `attempts`.
     pub async fn media_catalogue(
         &self,
         selection: MediaSelection,

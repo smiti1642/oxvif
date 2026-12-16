@@ -73,7 +73,12 @@ Two ways to use oxvif — pick whichever suits your workflow.
 
 ### `OnvifSession` — URL caching handled for you
 
+`media_catalogue(MediaSelection::Auto)` reads profiles from Media2 when the
+device advertises it and falls back to Media1 otherwise. Its error converts into
+`OnvifError` with `?`; match it first when you need the per-service `attempts`.
+
 ```rust
+use oxvif::media_workflow::{MediaSelection, StreamRequest};
 use oxvif::{OnvifSession, OnvifError};
 
 #[tokio::main]
@@ -84,9 +89,16 @@ async fn main() -> Result<(), OnvifError> {
         .build()
         .await?;
 
-    let profiles = session.get_profiles().await?;
-    let uri = session.get_stream_uri(&profiles[0].token).await?;
-    println!("RTSP: {}", uri.uri);
+    let catalogue = session.media_catalogue(MediaSelection::Auto).await?;
+    // A multi-sensor camera lists every lens's profiles: the first profile
+    // is one stream, not the whole device.
+    let Some(profile) = catalogue.profiles.first() else {
+        return Ok(()); // the device reports no media profile
+    };
+    let uri = session
+        .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
+        .await?;
+    println!("RTSP: {}", uri.uri());
     Ok(())
 }
 ```

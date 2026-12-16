@@ -46,6 +46,32 @@ async fn setup() -> (MockServer, OnvifSession) {
     (server, session)
 }
 
+/// The README quick start against the mock. The mock advertises Media1 and
+/// Media2, so `Auto` must pick Media2 and the URI must be Media2's, which the
+/// mock answers differently from Media1's.
+#[tokio::test]
+async fn quick_start_auto_selects_media2() -> Result<(), oxvif::OnvifError> {
+    use oxvif::media_workflow::{MediaAttemptOutcome, MediaSelection, MediaService, StreamRequest};
+
+    let (_srv, s) = setup().await;
+    let catalogue = s.media_catalogue(MediaSelection::Auto).await?;
+    assert_eq!(catalogue.service, MediaService::Media2);
+    assert_eq!(catalogue.attempts.len(), 1);
+    assert_eq!(catalogue.attempts[0].service, MediaService::Media2);
+    assert_eq!(
+        catalogue.attempts[0].outcome,
+        MediaAttemptOutcome::Succeeded
+    );
+    let profile = catalogue.profiles.first().expect("the mock has profiles");
+    assert_eq!(profile.token(), "Profile_1");
+    let uri = s
+        .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
+        .await?;
+    assert_eq!(uri.service(), MediaService::Media2);
+    assert_eq!(uri.uri(), "rtsp://127.0.0.1:554/mock/h265");
+    Ok(())
+}
+
 #[tokio::test]
 async fn device_commands() {
     let (_srv, s) = setup().await;

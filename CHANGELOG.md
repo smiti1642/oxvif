@@ -43,6 +43,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `From<Box<MediaCatalogueError>> for OnvifError`, so `?` works on
+  `OnvifSession::media_catalogue` in a function that returns `OnvifError`. The
+  conversion keeps the original error (`cause`) and drops `attempts`; match the
+  error before `?` when you need the record of which services were tried.
 - Mock routes for all 35 client operations that 0.18.0 shipped without one. A
   test that drove them against the mock got `Not implemented`; they now answer:
   - Media1 `GetCompatibleVideoEncoderConfigurations` (reached through
@@ -78,6 +82,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The `OnvifSession` quick start in the README, the crate front page and the
+  library guide now reads profiles with `media_catalogue(MediaSelection::Auto)`
+  and asks for the stream with `media_stream_uri`. It works on a device that
+  offers only Media2, which the previous `get_profiles` / `get_stream_uri`
+  example did not. Those two methods are unchanged and still use Media1.
 - GitHub Releases attach only the CLI portable archives and Debian packages.
   Checksum files, SPDX inventories, build-tool records, the Homebrew formula and
   its bottles remain artifacts of the release workflow run. The 0.18.0 Release
