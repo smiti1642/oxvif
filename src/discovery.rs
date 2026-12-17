@@ -207,6 +207,17 @@ pub struct UnicastProbeReport {
 ///
 /// Returns an empty `Vec` on any I/O error — treat failures as "no devices
 /// found" rather than hard errors.
+///
+/// # Empty results
+///
+/// An empty result does not prove that no device answered. A host firewall
+/// that denies new inbound traffic, such as ufw's default, drops the replies:
+/// each comes from a camera's own address, which connection tracking does not
+/// match to a send addressed to the multicast group. Inside WSL2 in its
+/// default NAT mode, a probe found no device while the Windows host on the
+/// same LAN found them. When you know the addresses,
+/// [`probe_unicast_targets`] gets past the firewall case, because each reply
+/// comes from the address the probe was sent to.
 pub async fn probe(timeout_dur: Duration) -> Vec<DiscoveredDevice> {
     probe_inner(1, timeout_dur, Duration::ZERO, WSD_MULTICAST)
         .await
@@ -217,6 +228,9 @@ pub async fn probe(timeout_dur: Duration) -> Vec<DiscoveredDevice> {
 ///
 /// This is the automation-oriented counterpart to [`probe`], whose legacy
 /// contract intentionally converts failures to an empty vector.
+///
+/// `Ok` with an empty list is also what filtered replies look like; see
+/// [`probe`'s empty results](probe#empty-results).
 pub async fn probe_result(timeout_dur: Duration) -> std::io::Result<Vec<DiscoveredDevice>> {
     probe_inner(1, timeout_dur, Duration::ZERO, WSD_MULTICAST).await
 }
@@ -248,6 +262,9 @@ pub fn discovery_interfaces() -> std::io::Result<Vec<DiscoveryInterface>> {
 }
 
 /// Send one WS-Discovery round only through the selected local IPv4 addresses.
+///
+/// `Ok` with an empty list is also what filtered replies look like; see
+/// [`probe`'s empty results](probe#empty-results).
 pub async fn probe_result_on(
     timeout_dur: Duration,
     interfaces: &[Ipv4Addr],
@@ -281,7 +298,9 @@ pub async fn probe_result_on(
 /// - `rounds = 1` is equivalent to [`probe`] (`interval` is ignored).
 ///
 /// Returns an empty `Vec` on any I/O error — treat failures as "no devices
-/// found" rather than hard errors.
+/// found" rather than hard errors. An empty result can also mean the replies
+/// were filtered, which more rounds do not fix; see
+/// [`probe`'s empty results](probe#empty-results).
 ///
 /// # Example
 ///

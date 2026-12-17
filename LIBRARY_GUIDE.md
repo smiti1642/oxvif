@@ -483,6 +483,37 @@ from in `responders`. Addresses the deadline cut off are in
 broadcast address, is in `report.send_failures`, and the scan carries on. A
 socket that cannot be bound, or a receive failure, returns `Err`.
 
+### When multicast discovery finds nothing
+
+An empty result from `probe` or `probe_rounds`, or `Ok` with an empty list from
+`probe_result`, does not prove that no camera answered. Two cases were measured
+on Ubuntu 20.04 under WSL2, the first against a stand-in camera (oxvif's mock
+discovery responder) in a separate network namespace:
+
+- **A host firewall that denies new inbound traffic.** With ufw active and its
+  default `deny incoming`, `probe_result` returned `Ok` with no devices. The
+  stand-in did answer: its reply reached the host, and the kernel logged a
+  `UFW BLOCK` line for it with source port 3702. A reply to a multicast probe
+  comes from the camera's own address, and connection tracking does not match
+  it to a send addressed to the multicast group, so the firewall treats it as
+  new inbound traffic. Admitting UDP from source port 3702 on the camera
+  subnet fixed it. As root, with `10.77.0.0/24` replaced by your camera
+  subnet:
+
+  ```sh
+  ufw allow proto udp from 10.77.0.0/24 port 3702
+  ```
+
+  Without that rule, `probe_unicast_targets` (above) still found the stand-in,
+  because a reply to a unicast probe comes from the address the probe was sent
+  to, and connection tracking matches it.
+- **WSL2 in its default NAT mode.** `probe_result` inside WSL returned `Ok`
+  with no devices, while the same call on the Windows host, on the same LAN,
+  found 181. Run discovery on the Windows host. Whether unicast probes get
+  through the WSL2 NAT was not measured.
+
+Docker networks, firewalld and hand-written nftables rules were not measured.
+
 ---
 
 ## Device Service methods

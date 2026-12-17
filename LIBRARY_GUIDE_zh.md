@@ -440,6 +440,21 @@ for found in &report.devices {
 
 `probe_unicast_targets` 僅對呼叫端列出的位址送出 probe，不會依本機網路介面推導子網路。每個位址族各綁定一個 socket，回覆依 endpoint 合併（規則與 `probe` 相同），並於 `responders` 記錄每則回覆的來源位址。期限內未及送出的位址列於 `report.not_probed`。系統拒絕送出的位址（例如廣播位址）列於 `report.send_failures`，掃描會繼續進行。socket 無法綁定或接收失敗時回傳 `Err`。
 
+### Multicast discovery 找不到裝置時
+
+`probe` 或 `probe_rounds` 回傳空結果，或 `probe_result` 回傳 `Ok` 且清單為空，並不代表沒有攝影機回應。以下兩種情況已在 WSL2 下的 Ubuntu 20.04 實測；第一種的對象是放在獨立 network namespace 中的替身攝影機（oxvif 的 mock discovery responder）：
+
+- **主機防火牆預設拒絕新的入站流量。** 啟用 ufw 且維持其預設的 `deny incoming` 時，`probe_result` 回傳 `Ok`，但沒有任何裝置。替身攝影機其實有回應：回覆已抵達主機，kernel 也為它記錄了一行來源埠為 3702 的 `UFW BLOCK`。Multicast probe 的回覆來自攝影機本身的位址，connection tracking 無法將其對應到送往 multicast 群組的封包，因此防火牆將其視為新的入站流量。允許來自攝影機子網路、來源埠 3702 的 UDP 後即恢復正常。請以 root 執行，並將 `10.77.0.0/24` 換成攝影機所在的子網路：
+
+  ```sh
+  ufw allow proto udp from 10.77.0.0/24 port 3702
+  ```
+
+  未加上該規則時，`probe_unicast_targets`（見上節）仍能找到替身攝影機，因為 unicast probe 的回覆來自 probe 送達的位址，connection tracking 能夠對應。
+- **WSL2 的預設 NAT 模式。** 在 WSL 內呼叫 `probe_result` 回傳 `Ok`，但沒有任何裝置；在同一區網的 Windows 主機上執行相同呼叫則找到 181 台。請改在 Windows 主機上執行 discovery。Unicast probe 能否穿過 WSL2 的 NAT 尚未實測。
+
+Docker 網路、firewalld 及自行撰寫的 nftables 規則均未實測。
+
 ---
 
 ## Device Service 方法

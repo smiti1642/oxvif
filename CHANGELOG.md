@@ -97,6 +97,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and calling oxvif from synchronous code. Their examples are compiled as
   doctests on `OnvifSession::managed_events_recovering` and the crate front
   page. The README lists event recovery among the features.
+- The library guide (both languages) explains why multicast discovery can
+  return an empty list while cameras are answering: a host firewall that denies
+  new inbound traffic, such as ufw's default, drops the replies, and inside
+  WSL2's default NAT networking a probe found no device. It gives the ufw rule
+  that fixed the first case and `probe_unicast_targets` as the call that gets
+  past it. The docs of `discovery::probe`, `probe_result`, `probe_result_on`
+  and `probe_rounds` say an empty result can mean filtered replies.
 - The Traditional Chinese library guide (`LIBRARY_GUIDE_zh.md`) was a
   condensed version of the English one. It now has the same sections, the same
   Rust examples and every `camera` example subcommand.

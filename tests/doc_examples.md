@@ -565,7 +565,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:494
+// LIBRARY_GUIDE.md:525
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -574,7 +574,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l494(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l525(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 
@@ -598,7 +598,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:541
+// LIBRARY_GUIDE.md:572
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -607,7 +607,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l541(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l572(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.device_get_service_capabilities().await?;
 
@@ -622,7 +622,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:576
+// LIBRARY_GUIDE.md:607
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -631,7 +631,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l576(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l607(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 let media2_url = match caps.media2.url.clone() {
@@ -650,7 +650,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:599
+// LIBRARY_GUIDE.md:630
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -659,7 +659,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l599(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l630(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let dt = client.get_system_date_and_time().await?;
 let offset = dt.utc_offset_secs();   // device_utc − local_utc
@@ -670,7 +670,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:606
+// LIBRARY_GUIDE.md:637
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -679,7 +679,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l606(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l637(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let info = client.get_device_info().await?;
 // info.manufacturer, info.model, info.firmware_version, info.serial_number
@@ -690,7 +690,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:635
+// LIBRARY_GUIDE.md:666
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -699,7 +699,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l635(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l666(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let scopes = client.get_scopes().await?;
 for s in &scopes {
@@ -712,7 +712,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:695
+// LIBRARY_GUIDE.md:726
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -721,7 +721,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l695(client: &OnvifClient, url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l726(client: &OnvifClient, url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 let deviceio = caps.device_io.url.as_deref().unwrap();
@@ -735,7 +735,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:738
+// LIBRARY_GUIDE.md:769
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -744,7 +744,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l738(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l769(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let profiles = client.get_profiles(&media_url).await?;
 
@@ -760,7 +760,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:762
+// LIBRARY_GUIDE.md:793
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -769,7 +769,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l762(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l793(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mut enc = client.get_video_encoder_configuration(media_url, &token).await?;
 if let Some(rc) = enc.rate_control.as_mut() {
@@ -783,7 +783,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:838
+// LIBRARY_GUIDE.md:869
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -792,7 +792,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l838(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l869(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::media_workflow::{MediaSelection, StreamRequest};
 
@@ -808,7 +808,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:895
+// LIBRARY_GUIDE.md:926
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -817,7 +817,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l895(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l926(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // Save current position
 let token = client.ptz_set_preset(ptz_url, &profile, Some("Entrance"), None).await?;
@@ -833,7 +833,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:978
+// LIBRARY_GUIDE.md:1009
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -842,7 +842,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l978(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1009(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{
     PtzPresetTour, PtzPresetTourDirection, PtzPresetTourOperation,
@@ -890,7 +890,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1049
+// LIBRARY_GUIDE.md:1080
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -899,7 +899,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1049(client: &OnvifClient, ptz_url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1080(client: &OnvifClient, ptz_url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let advertised = client
     .device_get_service_capabilities()
@@ -919,7 +919,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1083
+// LIBRARY_GUIDE.md:1114
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -928,7 +928,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1083(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1114(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let sources = client.get_audio_sources(&media_url).await?;
 println!("Audio inputs: {}", sources.len());
@@ -943,7 +943,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1117
+// LIBRARY_GUIDE.md:1148
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -952,7 +952,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1117(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1148(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mut s = client.get_imaging_settings(&imaging_url, &source_token).await?;
 s.brightness = Some(70.0);
@@ -965,7 +965,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1126
+// LIBRARY_GUIDE.md:1157
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -974,7 +974,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1126(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1157(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // Move focus to an absolute position
 client.imaging_move(&imaging_url, &source_token,
@@ -995,7 +995,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1156
+// LIBRARY_GUIDE.md:1187
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1004,7 +1004,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1156(client: &OnvifClient, media_url: &str, token: String, vsc_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1187(client: &OnvifClient, media_url: &str, token: String, vsc_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OsdConfiguration, OsdPosition, OsdTextString};
 
@@ -1041,7 +1041,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1206
+// LIBRARY_GUIDE.md:1237
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1050,7 +1050,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1206() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1237() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use futures::StreamExt as _;
 let mut notifications = oxvif::notification_listener_with_peer(
@@ -1066,7 +1066,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1233
+// LIBRARY_GUIDE.md:1264
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1075,7 +1075,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1233(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1264(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // 1. Discover available topics
 let props = client.get_event_properties(&events_url).await?;
@@ -1109,7 +1109,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1271
+// LIBRARY_GUIDE.md:1302
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1118,7 +1118,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1271(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1302(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use futures::StreamExt as _;
 
@@ -1135,7 +1135,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1318
+// LIBRARY_GUIDE.md:1349
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1144,7 +1144,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1318(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1349(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::events::{ManagedEvent, ManagedEventOptions};
 
@@ -1160,7 +1160,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1361
+// LIBRARY_GUIDE.md:1392
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1169,7 +1169,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1361(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1392(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::OnvifSession;
 use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
@@ -1217,7 +1217,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1460
+// LIBRARY_GUIDE.md:1491
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1226,7 +1226,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1460(client: &OnvifClient, recording_url: &str, token: String, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1491(client: &OnvifClient, recording_url: &str, token: String, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // Create a recording and start a job
 let config = RecordingConfiguration {
@@ -1262,7 +1262,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1516
+// LIBRARY_GUIDE.md:1547
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1271,7 +1271,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1516(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1547(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::RecordingSearchOptions;
 
@@ -1294,7 +1294,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1590
+// LIBRARY_GUIDE.md:1621
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1303,7 +1303,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1590(client: &OnvifClient, replay_url: &str, rec: RecordingInformation) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1621(client: &OnvifClient, replay_url: &str, rec: RecordingInformation) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let uri = client.get_replay_uri(
     &replay_url,
@@ -1320,7 +1320,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1651
+// LIBRARY_GUIDE.md:1682
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1329,7 +1329,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1651(profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1682(profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::health::HealthCheck;
 
@@ -1360,7 +1360,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1716
+// LIBRARY_GUIDE.md:1747
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1369,7 +1369,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1716(url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1747(url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let report = HealthCheck::new(url)
     .with_credentials("admin", "password")
@@ -1383,7 +1383,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE.md:1861
+// LIBRARY_GUIDE.md:1892
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1392,7 +1392,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1861() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1892() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::transport::{HttpTransport, HttpTransportOptions};
 use std::time::Duration;
@@ -1409,7 +1409,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1939
+// LIBRARY_GUIDE.md:1970
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1418,7 +1418,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1939() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1970() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 #[non_exhaustive]
 pub enum OnvifError {
@@ -1434,7 +1434,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:1949
+// LIBRARY_GUIDE.md:1980
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1443,7 +1443,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l1949(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l1980(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::error::OnvifError;
 use oxvif::soap::SoapError;
@@ -1467,7 +1467,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2001
+// LIBRARY_GUIDE.md:2032
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1476,7 +1476,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2001(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2032(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -1500,7 +1500,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2034
+// LIBRARY_GUIDE.md:2065
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1509,7 +1509,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2034(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2065(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifSession, mock::MockServer};
 
@@ -1529,7 +1529,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2052
+// LIBRARY_GUIDE.md:2083
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1538,7 +1538,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2052(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2083(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mock = MockTransport::new();
 
@@ -1561,7 +1561,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2085
+// LIBRARY_GUIDE.md:2116
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1570,7 +1570,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2085(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2116(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -1591,7 +1591,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2104
+// LIBRARY_GUIDE.md:2135
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1600,7 +1600,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2104(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2135(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -1634,7 +1634,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2137
+// LIBRARY_GUIDE.md:2168
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1643,7 +1643,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2137(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2168(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifSession, mock::MockServer};
 
@@ -1667,7 +1667,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2271
+// LIBRARY_GUIDE.md:2302
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1676,7 +1676,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2271(client: &OnvifClient, MY_FIXTURE_XML: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2302(client: &OnvifClient, MY_FIXTURE_XML: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::transport::{Transport, TransportError};
 use async_trait::async_trait;
@@ -1702,7 +1702,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2316
+// LIBRARY_GUIDE.md:2347
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1711,7 +1711,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2316(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2347(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -1745,7 +1745,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2405
+// LIBRARY_GUIDE.md:2436
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1754,7 +1754,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2405(json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2436(json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::record_standard_surface;
 
@@ -1772,7 +1772,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2427
+// LIBRARY_GUIDE.md:2458
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1781,7 +1781,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2427() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2458() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{SurfaceGroup, SurfaceSelection, record_surface};
 
@@ -1803,7 +1803,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2453
+// LIBRARY_GUIDE.md:2484
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1812,7 +1812,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2453(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2484(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -1830,7 +1830,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2481
+// LIBRARY_GUIDE.md:2512
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1839,7 +1839,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2481(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2512(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::FixtureStore;
 use oxvif::mock::MockServer;
@@ -1855,7 +1855,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2503
+// LIBRARY_GUIDE.md:2534
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1864,7 +1864,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2503() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2534() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
 let report = store.diff_against_synthetic();
@@ -1881,7 +1881,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2547
+// LIBRARY_GUIDE.md:2578
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1890,7 +1890,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2547() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2578() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
 let report = store.verify_parsing().await;
@@ -1904,7 +1904,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE.md:2631
+// LIBRARY_GUIDE.md:2662
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1913,7 +1913,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2631() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2662() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{ComparisonOptions, FixtureCorpus, compare_corpora};
 async fn compare() -> Result<(), Box<dyn std::error::Error>> {
@@ -1930,7 +1930,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE.md:2680
+// LIBRARY_GUIDE.md:2711
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1939,7 +1939,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2680(json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2711(json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{CorpusLimits, CorpusManifest, FixtureCorpus, verify_corpus};
 async fn check() -> Result<(), Box<dyn std::error::Error>> {
@@ -1956,7 +1956,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2713
+// LIBRARY_GUIDE.md:2744
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1965,7 +1965,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2713() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2744() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{SurfaceSelection, record_surface_with_progress};
 
@@ -1984,7 +1984,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE.md:2751
+// LIBRARY_GUIDE.md:2782
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -1993,7 +1993,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_md_l2751(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_md_l2782(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -2380,7 +2380,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:451
+// LIBRARY_GUIDE_zh.md:466
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2389,7 +2389,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l451(client: &OnvifClient, url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l466(client: &OnvifClient, url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 
@@ -2413,7 +2413,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:490
+// LIBRARY_GUIDE_zh.md:505
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2422,7 +2422,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l490(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l505(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.device_get_service_capabilities().await?;
 
@@ -2437,7 +2437,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:513
+// LIBRARY_GUIDE_zh.md:528
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2446,7 +2446,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l513(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l528(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 let media2_url = match caps.media2.url.clone() {
@@ -2465,7 +2465,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:536
+// LIBRARY_GUIDE_zh.md:551
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2474,7 +2474,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l536(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l551(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let dt = client.get_system_date_and_time().await?;
 let offset = dt.utc_offset_secs();   // device_utc − local_utc
@@ -2485,7 +2485,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:543
+// LIBRARY_GUIDE_zh.md:558
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2494,7 +2494,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l543(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l558(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let info = client.get_device_info().await?;
 // info.manufacturer、info.model、info.firmware_version、info.serial_number
@@ -2505,7 +2505,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:571
+// LIBRARY_GUIDE_zh.md:586
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2514,7 +2514,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l571(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l586(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let scopes = client.get_scopes().await?;
 for s in &scopes {
@@ -2527,7 +2527,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:628
+// LIBRARY_GUIDE_zh.md:643
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2536,7 +2536,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l628(client: &OnvifClient, url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l643(client: &OnvifClient, url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let caps = client.get_capabilities().await?;
 let deviceio = caps.device_io.url.as_deref().unwrap();
@@ -2550,7 +2550,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:665
+// LIBRARY_GUIDE_zh.md:680
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2559,7 +2559,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l665(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l680(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let profiles = client.get_profiles(&media_url).await?;
 
@@ -2575,7 +2575,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:689
+// LIBRARY_GUIDE_zh.md:704
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2584,7 +2584,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l689(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l704(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mut enc = client.get_video_encoder_configuration(media_url, &token).await?;
 if let Some(rc) = enc.rate_control.as_mut() {
@@ -2598,7 +2598,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:761
+// LIBRARY_GUIDE_zh.md:776
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2607,7 +2607,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l761(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l776(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::media_workflow::{MediaSelection, StreamRequest};
 
@@ -2623,7 +2623,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:814
+// LIBRARY_GUIDE_zh.md:829
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2632,7 +2632,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l814(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l829(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // 儲存目前位置
 let token = client.ptz_set_preset(ptz_url, &profile, Some("Entrance"), None).await?;
@@ -2648,7 +2648,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:884
+// LIBRARY_GUIDE_zh.md:899
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2657,7 +2657,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l884(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l899(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{
     PtzPresetTour, PtzPresetTourDirection, PtzPresetTourOperation,
@@ -2705,7 +2705,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:949
+// LIBRARY_GUIDE_zh.md:964
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2714,7 +2714,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l949(client: &OnvifClient, ptz_url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l964(client: &OnvifClient, ptz_url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let advertised = client
     .device_get_service_capabilities()
@@ -2734,7 +2734,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:982
+// LIBRARY_GUIDE_zh.md:997
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2743,7 +2743,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l982(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l997(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let sources = client.get_audio_sources(&media_url).await?;
 println!("Audio inputs: {}", sources.len());
@@ -2758,7 +2758,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1015
+// LIBRARY_GUIDE_zh.md:1030
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2767,7 +2767,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1015(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1030(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mut s = client.get_imaging_settings(&imaging_url, &source_token).await?;
 s.brightness = Some(70.0);
@@ -2780,7 +2780,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1024
+// LIBRARY_GUIDE_zh.md:1039
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2789,7 +2789,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1024(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1039(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // 將 focus 移動至絕對位置
 client.imaging_move(&imaging_url, &source_token,
@@ -2810,7 +2810,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1054
+// LIBRARY_GUIDE_zh.md:1069
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2819,7 +2819,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1054(client: &OnvifClient, media_url: &str, token: String, vsc_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1069(client: &OnvifClient, media_url: &str, token: String, vsc_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OsdConfiguration, OsdPosition, OsdTextString};
 
@@ -2856,7 +2856,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1104
+// LIBRARY_GUIDE_zh.md:1119
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2865,7 +2865,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1104() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1119() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use futures::StreamExt as _;
 let mut notifications = oxvif::notification_listener_with_peer(
@@ -2881,7 +2881,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1129
+// LIBRARY_GUIDE_zh.md:1144
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2890,7 +2890,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1129(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1144(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // 1. 探索可用的 topic
 let props = client.get_event_properties(&events_url).await?;
@@ -2924,7 +2924,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1166
+// LIBRARY_GUIDE_zh.md:1181
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2933,7 +2933,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1166(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1181(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use futures::StreamExt as _;
 
@@ -2950,7 +2950,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1211
+// LIBRARY_GUIDE_zh.md:1226
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2959,7 +2959,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1211(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1226(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::events::{ManagedEvent, ManagedEventOptions};
 
@@ -2975,7 +2975,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1249
+// LIBRARY_GUIDE_zh.md:1264
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2984,7 +2984,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1249(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1264(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::OnvifSession;
 use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
@@ -3032,7 +3032,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1341
+// LIBRARY_GUIDE_zh.md:1356
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3041,7 +3041,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1341(client: &OnvifClient, recording_url: &str, token: String, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1356(client: &OnvifClient, recording_url: &str, token: String, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 // 建立錄影並啟動 job
 let config = RecordingConfiguration {
@@ -3077,7 +3077,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1399
+// LIBRARY_GUIDE_zh.md:1414
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3086,7 +3086,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1399(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1414(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::RecordingSearchOptions;
 
@@ -3109,7 +3109,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1467
+// LIBRARY_GUIDE_zh.md:1482
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3118,7 +3118,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1467(client: &OnvifClient, replay_url: &str, rec: RecordingInformation) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1482(client: &OnvifClient, replay_url: &str, rec: RecordingInformation) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let uri = client.get_replay_uri(
     &replay_url,
@@ -3135,7 +3135,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1528
+// LIBRARY_GUIDE_zh.md:1543
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3144,7 +3144,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1528(profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1543(profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::health::HealthCheck;
 
@@ -3175,7 +3175,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1590
+// LIBRARY_GUIDE_zh.md:1605
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3184,7 +3184,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1590(url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1605(url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let report = HealthCheck::new(url)
     .with_credentials("admin", "password")
@@ -3198,7 +3198,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE_zh.md:1714
+// LIBRARY_GUIDE_zh.md:1729
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3207,7 +3207,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1714() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1729() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::transport::{HttpTransport, HttpTransportOptions};
 use std::time::Duration;
@@ -3224,7 +3224,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1779
+// LIBRARY_GUIDE_zh.md:1794
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3233,7 +3233,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1779() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1794() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 #[non_exhaustive]
 pub enum OnvifError {
@@ -3249,7 +3249,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1789
+// LIBRARY_GUIDE_zh.md:1804
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3258,7 +3258,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1789(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1804(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::error::OnvifError;
 use oxvif::soap::SoapError;
@@ -3282,7 +3282,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1837
+// LIBRARY_GUIDE_zh.md:1852
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3291,7 +3291,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1837(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1852(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -3315,7 +3315,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1870
+// LIBRARY_GUIDE_zh.md:1885
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3324,7 +3324,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1870(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1885(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifSession, mock::MockServer};
 
@@ -3344,7 +3344,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1888
+// LIBRARY_GUIDE_zh.md:1903
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3353,7 +3353,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1888(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1903(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mock = MockTransport::new();
 
@@ -3376,7 +3376,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1920
+// LIBRARY_GUIDE_zh.md:1935
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3385,7 +3385,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1920(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1935(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -3406,7 +3406,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1939
+// LIBRARY_GUIDE_zh.md:1954
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3415,7 +3415,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1939(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1954(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -3449,7 +3449,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1971
+// LIBRARY_GUIDE_zh.md:1986
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3458,7 +3458,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1971(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1986(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifSession, mock::MockServer};
 
@@ -3482,7 +3482,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2100
+// LIBRARY_GUIDE_zh.md:2115
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3491,7 +3491,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2100(client: &OnvifClient, MY_FIXTURE_XML: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2115(client: &OnvifClient, MY_FIXTURE_XML: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::transport::{Transport, TransportError};
 use async_trait::async_trait;
@@ -3517,7 +3517,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2144
+// LIBRARY_GUIDE_zh.md:2159
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3526,7 +3526,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2144(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2159(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -3560,7 +3560,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2226
+// LIBRARY_GUIDE_zh.md:2241
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3569,7 +3569,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2226(json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2241(json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::record_standard_surface;
 
@@ -3587,7 +3587,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2246
+// LIBRARY_GUIDE_zh.md:2261
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3596,7 +3596,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2246() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2261() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{SurfaceGroup, SurfaceSelection, record_surface};
 
@@ -3618,7 +3618,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2270
+// LIBRARY_GUIDE_zh.md:2285
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3627,7 +3627,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2270(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2285(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
@@ -3645,7 +3645,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2295
+// LIBRARY_GUIDE_zh.md:2310
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3654,7 +3654,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2295(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2310(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::FixtureStore;
 use oxvif::mock::MockServer;
@@ -3670,7 +3670,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2316
+// LIBRARY_GUIDE_zh.md:2331
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3679,7 +3679,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2316() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2331() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
 let report = store.diff_against_synthetic();
@@ -3696,7 +3696,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2355
+// LIBRARY_GUIDE_zh.md:2370
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3705,7 +3705,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2355() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2370() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
 let report = store.verify_parsing().await;
@@ -3719,7 +3719,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE_zh.md:2427
+// LIBRARY_GUIDE_zh.md:2442
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3728,7 +3728,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2427() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2442() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{ComparisonOptions, FixtureCorpus, compare_corpora};
 async fn compare() -> Result<(), Box<dyn std::error::Error>> {
@@ -3745,7 +3745,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE_zh.md:2471
+// LIBRARY_GUIDE_zh.md:2486
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3754,7 +3754,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2471(json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2486(json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{CorpusLimits, CorpusManifest, FixtureCorpus, verify_corpus};
 async fn check() -> Result<(), Box<dyn std::error::Error>> {
@@ -3771,7 +3771,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2502
+// LIBRARY_GUIDE_zh.md:2517
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3780,7 +3780,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2502() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2517() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{SurfaceSelection, record_surface_with_progress};
 
@@ -3799,7 +3799,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:2536
+// LIBRARY_GUIDE_zh.md:2551
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3808,7 +3808,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l2536(client: &OnvifClient, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2551(client: &OnvifClient, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
