@@ -3149,25 +3149,86 @@ mod tests {
         assert_eq!(parse_duration("2m"), Ok(Duration::from_secs(120)));
     }
 
+    /// The `oxvif` commands in the `sh` and `bash` fences of a Markdown
+    /// document, with `\` continuation lines joined into one command.
+    fn documented_commands(document: &str) -> Vec<String> {
+        let mut commands = Vec::new();
+        let mut lines = document.lines();
+        while let Some(line) = lines.next() {
+            let Some(info) = line.trim_start().strip_prefix("```") else {
+                continue;
+            };
+            // `take_while` also consumes the closing fence.
+            let body = lines
+                .by_ref()
+                .take_while(|line| !line.trim_start().starts_with("```"));
+            if !matches!(info.trim(), "sh" | "bash") {
+                body.for_each(drop);
+                continue;
+            }
+            let mut pending: Option<String> = None;
+            for line in body {
+                let mut command = pending.take().unwrap_or_default();
+                command.push_str(line.trim());
+                if let Some(continued) = command.strip_suffix('\\') {
+                    pending = Some(format!("{continued} "));
+                } else if command.starts_with("oxvif ") {
+                    commands.push(command);
+                }
+            }
+        }
+        commands
+    }
+
     #[test]
-    fn documented_maintenance_examples_parse() {
+    fn documented_cli_examples_parse() {
+        // Shell syntax after the arguments, as in `oxvif diagnose --share > diagnose.json`.
+        const SHELL_OPERATORS: [&str; 6] = [">", ">>", "|", "||", "&&", ";"];
         // Repository documentation is deliberately excluded from published crates.
-        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
-        if !docs.exists() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if !root.join("docs").exists() {
             return;
         }
-        for name in ["cli-maintenance.md", "cli-maintenance_zh.md"] {
-            let document = fs::read_to_string(docs.join(name)).expect("maintenance guide");
-            let mut count = 0;
-            for line in document.lines().filter(|line| line.starts_with("oxvif ")) {
-                let arguments = shlex::split(line).expect("valid example quoting");
-                Cli::try_parse_from(normalize_human_arguments(
+        for name in [
+            "README.md",
+            "README_zh.md",
+            "LIBRARY_GUIDE.md",
+            "LIBRARY_GUIDE_zh.md",
+            "crates/oxvif-cli/README.md",
+            "docs/oxvif-cli.md",
+            "docs/oxvif-cli_zh.md",
+            "docs/cli-maintenance.md",
+            "docs/cli-maintenance_zh.md",
+            "docs/mock-fleet.md",
+            "docs/mock-fleet_zh.md",
+        ] {
+            let document = fs::read_to_string(root.join(name))
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            let commands = documented_commands(&document);
+            assert!(!commands.is_empty(), "{name}: CLI examples disappeared");
+            for command in commands {
+                // `shlex` also drops a trailing `# comment`.
+                let mut arguments = shlex::split(&command)
+                    .unwrap_or_else(|| panic!("{name}: unbalanced quoting in `{command}`"));
+                if let Some(end) = arguments
+                    .iter()
+                    .position(|argument| SHELL_OPERATORS.contains(&argument.as_str()))
+                {
+                    arguments.truncate(end);
+                }
+                match Cli::try_parse_from(normalize_human_arguments(
                     arguments.into_iter().map(OsString::from).collect(),
-                ))
-                .unwrap_or_else(|error| panic!("{line}: {error}"));
-                count += 1;
+                )) {
+                    Ok(_) => {}
+                    // `oxvif --version` and `--help` succeed, as `main` treats them.
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+                        ) => {}
+                    Err(error) => panic!("{name}: {command}: {error}"),
+                }
             }
-            assert!(count >= 7, "maintenance examples disappeared");
         }
     }
 

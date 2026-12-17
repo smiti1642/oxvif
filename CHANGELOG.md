@@ -103,6 +103,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what to write instead, and the code you can delete in favour of
   `media_catalogue`, `managed_events_recovering` and `probe_unicast_targets`.
   The README links it, and its code blocks compile as doctests.
+- The Rust examples in the README, the library guide, the media
+  synchronization, Media2 frame rate and mock server guides (both languages)
+  and the fixtures README now compile as doctests too, and the CLI's tests parse
+  every `oxvif` command in the READMEs, the guides and the CLI manuals, so an API
+  or flag change that breaks a documented example fails the tests. Two
+  capability listings in the library guide were rewritten as valid Rust.
 - The `OnvifSession` quick start in the README, the crate front page and the
   library guide now reads profiles with `media_catalogue(MediaSelection::Auto)`
   and asks for the stream with `media_stream_uri`. It works on a device that
