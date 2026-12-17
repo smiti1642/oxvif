@@ -2050,7 +2050,7 @@ use oxvif::{OnvifSession, OnvifError};
 async fn main() -> Result<(), OnvifError> {
     let session = OnvifSession::builder("http://192.168.1.100/onvif/device_service")
         .with_credentials("admin", "password")
-        .with_clock_sync()
+        .with_clock_sync()   // 讓 WS-Security timestamp 與裝置時鐘同步
         .build()
         .await?;
 
@@ -2093,6 +2093,7 @@ async fn main() -> Result<(), OnvifError> {
 
     let caps = client.get_capabilities().await?;
     let media_url = caps.media.url.unwrap();
+
     let profiles = client.get_profiles(&media_url).await?;
     let uri = client.get_stream_uri(&media_url, &profiles[0].token).await?;
     println!("RTSP: {}", uri.uri);
@@ -2105,7 +2106,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:131
+// LIBRARY_GUIDE_zh.md:135
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2114,7 +2115,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l131(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l135(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -2125,7 +2126,7 @@ async fn talks_to_a_mock_camera() {
         .with_transport(Arc::new(MockTransport::new()));
 
     client.set_hostname("lab-cam").await.unwrap();
-    let h = client.get_hostname().await.unwrap();
+    let h = client.get_hostname().await.unwrap();   // Set → Get 可往返讀回
     assert_eq!(h.name.as_deref(), Some("lab-cam"));
 }
 };
@@ -2135,7 +2136,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:165
+// LIBRARY_GUIDE_zh.md:170
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2144,12 +2145,12 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l165(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l170(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::OnvifSession;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // One runtime for the life of the session; every call runs on it.
+    // Session 存續期間只用一個 runtime；每個呼叫都在其上執行。
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -2169,7 +2170,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:234
+// LIBRARY_GUIDE_zh.md:242
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2178,11 +2179,13 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l234(session: &OnvifSession, json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l242(session: &OnvifSession, json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
+// 任何 response type 都可直接轉成 JSON，不需要影子 struct。
 let profiles = session.get_profiles().await?;
 println!("{}", serde_json::to_string_pretty(&profiles)?);
 
+// ……也能轉回來，因此同樣可作為 request body。
 let round_tripped: Vec<oxvif::MediaProfile> = serde_json::from_str(&json)?;
 };
 Ok(())
@@ -2191,7 +2194,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:251
+// LIBRARY_GUIDE_zh.md:253
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2200,17 +2203,58 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l251(session: &OnvifSession, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l253(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
-let session = OnvifSession::builder("http://192.168.1.100/onvif/device_service")
-    .with_credentials("admin", "password")
-    .with_clock_sync()
-    .build()
-    .await?;
+use std::sync::Arc;
+use axum::{Json, extract::State, http::StatusCode};
 
-let caps = session.capabilities();
-let profiles = session.get_profiles().await?;
-let uri = session.get_stream_uri(&profiles[0].token).await?;
+async fn presets(
+    State(session): State<Arc<oxvif::OnvifSession>>,
+) -> Result<Json<Vec<oxvif::PtzPreset>>, StatusCode> {
+    session.ptz_get_presets("Profile_1").await
+        .map(Json)
+        .map_err(|_| StatusCode::BAD_GATEWAY)
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:276
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l276(session: &OnvifSession, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::{OnvifSession, OnvifError};
+
+#[tokio::main]
+async fn main() -> Result<(), OnvifError> {
+    let session = OnvifSession::builder("http://192.168.1.100/onvif/device_service")
+        .with_credentials("admin", "password")
+        .with_clock_sync()   // 讓 WS-Security timestamp 與裝置時鐘同步
+        .build()
+        .await?;
+
+    // Capabilities 已經快取，不需額外的 round-trip
+    let caps = session.capabilities();
+
+    let profiles = session.get_profiles().await?;
+    let uri      = session.get_stream_uri(&profiles[0].token).await?;
+    println!("RTSP: {}", uri.uri);
+
+    let status = session.ptz_get_status(&profiles[0].token).await?;
+    println!("Pan: {:?}  Tilt: {:?}", status.pan, status.tilt);
+
+    Ok(())
+}
 };
 Ok(())
 }
@@ -2218,7 +2262,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE_zh.md:281
+// LIBRARY_GUIDE_zh.md:319
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2227,7 +2271,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l281(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l319(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::OnvifSession;
 async fn example() {
@@ -2245,7 +2289,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:323
+// LIBRARY_GUIDE_zh.md:374
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2254,8 +2298,9 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l323(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l374(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
+// 送出需要驗證的請求前，先同步裝置時鐘
 let client = OnvifClient::new("http://192.168.1.100/onvif/device_service");
 let dt = client.get_system_date_and_time().await?;
 let client = client
@@ -2268,7 +2313,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:335
+// LIBRARY_GUIDE_zh.md:389
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2277,16 +2322,20 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l335() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l389() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::time::Duration;
 use oxvif::discovery;
 
 let devices = discovery::probe(Duration::from_secs(3)).await;
+
 for d in &devices {
     println!("Found: {}", d.endpoint);
     for addr in &d.xaddrs {
-        println!("  XAddr: {addr}");
+        println!("  XAddr: {addr}");          // 以此作為 device_url
+    }
+    for scope in &d.scopes {
+        println!("  Scope: {scope}");         // 例如 "onvif://www.onvif.org/name/Camera1"
     }
 }
 };
@@ -2296,7 +2345,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:361
+// LIBRARY_GUIDE_zh.md:421
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2305,7 +2354,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l361() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l421() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -2331,7 +2380,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:472
+// LIBRARY_GUIDE_zh.md:451
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2340,11 +2389,206 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l472(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l451(client: &OnvifClient, url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let caps = client.get_capabilities().await?;
+
+let _ = caps.device.url;        // Device management service
+let _ = caps.media.url;         // Media service（profile / stream URI）
+let _ = caps.ptz.url;           // PTZ service
+let _ = caps.events.url;        // Events service
+let _ = caps.imaging.url;       // Imaging service
+let _ = caps.analytics.url;     // Analytics service
+let _ = caps.media2.url;        // Media2 service（許多攝影機為 None，請改用 GetServices）
+
+let _ = caps.device.system.firmware_upgrade;
+let _ = caps.device.security.tls_1_2;
+let _ = caps.device.security.dot1x;          // 來自 Security/Extension/Extension
+let _ = caps.media.streaming.rtp_rtsp_tcp;
+let _ = caps.events.ws_pull_point;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:490
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l490(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let caps = client.device_get_service_capabilities().await?;
+
+let _ = caps.security.tls1_2;                 // Option<bool>
+let _ = caps.security.max_users;              // Option<u32>
+let _ = caps.system.user_config_not_supported;
+let _ = caps.misc.map(|m| m.auxiliary_commands);  // SendAuxiliaryCommand 接受哪些命令
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:513
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l513(client: &OnvifClient, url: &str) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let caps = client.get_capabilities().await?;
+let media2_url = match caps.media2.url.clone() {
+    Some(url) => Some(url),
+    None => client
+        .get_services()
+        .await?
+        .into_iter()
+        .find(|s| s.is_media2())
+        .map(|s| s.url),
+};
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:536
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l536(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let dt = client.get_system_date_and_time().await?;
+let offset = dt.utc_offset_secs();   // device_utc − local_utc
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:543
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l543(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let info = client.get_device_info().await?;
+// info.manufacturer、info.model、info.firmware_version、info.serial_number
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:571
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l571(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let scopes = client.get_scopes().await?;
+for s in &scopes {
+    println!("{s}");
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:628
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l628(client: &OnvifClient, url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let caps = client.get_capabilities().await?;
+let deviceio = caps.device_io.url.as_deref().unwrap();
+for input in client.get_digital_inputs(deviceio).await? {
+    println!("{} idle={}", input.token, input.idle_state);
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:665
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l665(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let profiles = client.get_profiles(&media_url).await?;
+
+let rtsp = client.get_stream_uri(&media_url, &profiles[0].token).await?;
+println!("RTSP: {}", rtsp.uri);
+
+let snap = client.get_snapshot_uri(&media_url, &profiles[0].token).await?;
+println!("Snapshot: {}", snap.uri);
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:689
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l689(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let mut enc = client.get_video_encoder_configuration(media_url, &token).await?;
 if let Some(rc) = enc.rate_control.as_mut() {
-    rc.bitrate_limit = 2048;
+    rc.bitrate_limit = 2048;   // 2 Mbps
 }
 client.set_video_encoder_configuration(media_url, &enc).await?;
 };
@@ -2354,7 +2598,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:531
+// LIBRARY_GUIDE_zh.md:761
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2363,7 +2607,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l531(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l761(session: &OnvifSession, profile: String, profile_token: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::media_workflow::{MediaSelection, StreamRequest};
 
@@ -2379,7 +2623,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:687
+// LIBRARY_GUIDE_zh.md:814
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2388,7 +2632,240 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l687() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l814(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+// 儲存目前位置
+let token = client.ptz_set_preset(ptz_url, &profile, Some("Entrance"), None).await?;
+
+// 查詢位置
+let status = client.ptz_get_status(ptz_url, &profile).await?;
+println!("pan={:?} tilt={:?} zoom={:?} state={}",
+    status.pan, status.tilt, status.zoom, status.pan_tilt_status);
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:884
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l884(client: &OnvifClient, ptz_url: &str, profile: String, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::{
+    PtzPresetTour, PtzPresetTourDirection, PtzPresetTourOperation,
+    PtzPresetTourPresetDetail, PtzPresetTourSpot, PtzPresetTourStartingCondition,
+    PtzPresetTourState, PtzPresetTourStatus,
+};
+
+// 此裝置可接受的範圍：超出範圍的停留點會收到 fault，
+// 而不會被自動限縮到範圍內。
+let opts = client.ptz_get_preset_tour_options(ptz_url, &profile, None).await?;
+println!("directions: {:?}", opts.starting_condition.directions);
+println!("stay time:  {:?}", opts.tour_spot.stay_time);
+
+let token = client.ptz_create_preset_tour(ptz_url, &profile).await?;
+
+let tour = PtzPresetTour {
+    token: Some(token.clone()),
+    name: Some("Night sweep".into()),
+    status: PtzPresetTourStatus {
+        state: PtzPresetTourState::Idle,
+        current_tour_spot: None,
+    },
+    auto_start: true,
+    starting_condition: PtzPresetTourStartingCondition {
+        random_preset_order: Some(false),
+        recurring_time: Some(2),
+        recurring_duration: None,
+        direction: Some(PtzPresetTourDirection::Forward),
+    },
+    tour_spots: vec![PtzPresetTourSpot {
+        preset_detail: PtzPresetTourPresetDetail::PresetToken("Preset_1".into()),
+        speed: None,
+        stay_time: Some("PT15S".into()),
+    }],
+};
+client.ptz_modify_preset_tour(ptz_url, &profile, &tour).await?;
+
+client
+    .ptz_operate_preset_tour(ptz_url, &profile, &token, PtzPresetTourOperation::Start)
+    .await?;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:949
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l949(client: &OnvifClient, ptz_url: &str, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let advertised = client
+    .device_get_service_capabilities()
+    .await?
+    .misc
+    .map(|m| m.auxiliary_commands)
+    .unwrap_or_default();
+// 例如 ["tt:Wiper|On", "tt:Wiper|Off", "tt:IRLamp|On", "tt:IRLamp|Off", "tt:IRLamp|Auto"]
+
+let answer = client
+    .ptz_send_auxiliary_command(ptz_url, &profile, "tt:Wiper|On")
+    .await?;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:982
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l982(client: &OnvifClient, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let sources = client.get_audio_sources(&media_url).await?;
+println!("Audio inputs: {}", sources.len());
+
+let mut enc = client.get_audio_encoder_configuration(&media_url, &token).await?;
+enc.bitrate = 128;
+client.set_audio_encoder_configuration(&media_url, &enc).await?;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1015
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1015(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let mut s = client.get_imaging_settings(&imaging_url, &source_token).await?;
+s.brightness = Some(70.0);
+s.ir_cut_filter = Some("AUTO".into());
+client.set_imaging_settings(&imaging_url, &source_token, &s).await?;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1024
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1024(client: &OnvifClient, imaging_url: &str, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+// 將 focus 移動至絕對位置
+client.imaging_move(&imaging_url, &source_token,
+    &FocusMove::Absolute { position: 0.5, speed: None }).await?;
+
+// 開始連續 autofocus 掃描
+client.imaging_move(&imaging_url, &source_token,
+    &FocusMove::Continuous { speed: 0.3 }).await?;
+client.imaging_stop(&imaging_url, &source_token).await?;
+
+// 查詢 focus 狀態
+let status = client.imaging_get_status(&imaging_url, &source_token).await?;
+println!("focus={:?}  state={}", status.focus_position, status.focus_move_status);
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1054
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1054(client: &OnvifClient, media_url: &str, token: String, vsc_token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::{OsdConfiguration, OsdPosition, OsdTextString};
+
+// 在左上角建立日期／時間 overlay
+let osd = OsdConfiguration {
+    token: String::new(),                           // 空字串 = 由裝置指派 token
+    video_source_config_token: vsc_token.clone(),
+    type_: "Text".into(),
+    position: OsdPosition { type_: "UpperLeft".into(), x: None, y: None },
+    text_string: Some(OsdTextString {
+        type_: "DateAndTime".into(),
+        date_format: Some("MM/DD/YYYY".into()),
+        time_format: Some("HH:mm:ss".into()),
+        plain_text: None,
+        font_size: Some(28),
+        font_color: None,
+        background_color: None,
+        is_persistent_text: None,
+    }),
+    image_path: None,
+};
+let token = client.create_osd(&media_url, &osd).await?;
+println!("Created OSD token: {token}");
+
+// 列出所有 OSD
+let osds = client.get_osds(&media_url, None).await?;
+for o in &osds {
+    println!("[{}] type={} position={}", o.token, o.type_, o.position.type_);
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1104
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1104() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use futures::StreamExt as _;
 let mut notifications = oxvif::notification_listener_with_peer(
@@ -2404,7 +2881,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:712
+// LIBRARY_GUIDE_zh.md:1129
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2413,14 +2890,32 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l712(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1129(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
+// 1. 探索可用的 topic
 let props = client.get_event_properties(&events_url).await?;
+for topic in &props.topics {
+    println!("Topic: {topic}");    // 例如 "VideoSource/MotionAlarm"
+}
+
+// 2. 訂閱
 let sub = client.create_pull_point_subscription(
-    &events_url, None, Some("PT60S")
+    &events_url,
+    None,           // filter：None = 所有 topic
+    Some("PT60S"),  // 60 秒後到期
 ).await?;
+println!("Subscription URL: {}", sub.reference_url);
+
+// 3. 輪詢事件
 let msgs = client.pull_messages(&sub.reference_url, "PT5S", 50).await?;
+for m in &msgs {
+    println!("[{}] {} — data={:?}", m.utc_time, m.topic, m.data);
+}
+
+// 4. 延長訂閱
 let new_time = client.renew_subscription(&sub.reference_url, "PT60S").await?;
+
+// 5. 取消
 client.unsubscribe(&sub.reference_url).await?;
 };
 Ok(())
@@ -2429,7 +2924,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:737
+// LIBRARY_GUIDE_zh.md:1166
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2438,7 +2933,33 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l737(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1166(client: &OnvifClient, events_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use futures::StreamExt as _;
+
+let sub = client.create_pull_point_subscription(&events_url, None, Some("PT60S")).await?;
+let mut stream = client.event_stream(&sub.reference_url, "PT5S", 10);
+
+while let Some(Ok(msg)) = stream.next().await {
+    println!("[{}] {} {:?}", msg.utc_time, msg.topic, msg.data);
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1211
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1211(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::events::{ManagedEvent, ManagedEventOptions};
 
@@ -2454,7 +2975,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:775
+// LIBRARY_GUIDE_zh.md:1249
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2463,7 +2984,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l775(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1249(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::OnvifSession;
 use oxvif::events::{ManagedEvent, ManagedEventOptions, ManagedEventStop};
@@ -2482,22 +3003,22 @@ async fn monitor(session: &OnvifSession) -> Result<(), Box<dyn std::error::Error
                 println!("{} {}", message.utc_time, message.topic);
             }
             Ok(ManagedEvent::Snapshot(event)) => {
-                // The present state of a property, such as whether motion is active.
+                // Property 的目前狀態，例如移動偵測是否正在觸發。
                 let message = event.to_legacy();
                 println!("state of {}: {:?}", message.topic, message.data);
             }
             Ok(ManagedEvent::RecoveryGap { since }) => {
-                // Events after `since` may be missing or repeated. Treat state
-                // derived from earlier events as stale.
+                // `since` 之後的事件可能遺失或重複。由較早事件
+                // 推導出的狀態應視為過時。
                 println!("gap since {since}");
             }
-            Ok(_) => {}      // RecoveryResumed, and variants added later
-            Err(_) => break, // terminal; the report says why
+            Ok(_) => {}      // RecoveryResumed，以及日後新增的 variant
+            Err(_) => break, // 終止；原因見 report
         }
     }
     let report = events.close().await;
     if report.stop == ManagedEventStop::RecoveryExhausted {
-        // Start a new subscription after a back-off, and treat it as another gap.
+        // 退避等待後建立新的訂閱，並將此視為另一個 gap。
     }
     if let Some(error) = &report.cleanup_error {
         println!("unsubscribe failed, the lease expires on its own: {error}");
@@ -2511,7 +3032,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:874
+// LIBRARY_GUIDE_zh.md:1341
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2520,7 +3041,52 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l874(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1341(client: &OnvifClient, recording_url: &str, token: String, source_token: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+// 建立錄影並啟動 job
+let config = RecordingConfiguration {
+    source_name: "Camera1".into(),
+    source_id: "src1".into(),
+    location: "Front door".into(),
+    description: "Front door camera".into(),
+    content: String::new(),
+    maximum_retention_time: "PT0S".into(),
+};
+let rec_token = client.create_recording(&recording_url, &config).await?;
+
+let track_token = client.create_track(
+    &recording_url, &rec_token, "Video", "Main stream"
+).await?;
+
+let job_config = RecordingJobConfiguration {
+    recording_token: rec_token.clone(),
+    mode: "Active".into(),
+    priority: 1,
+    source_token: "VideoSourceToken_0".into(),
+};
+let job_token = client.create_recording_job(&recording_url, &job_config).await?;
+println!("Job token: {job_token}");
+
+// 檢查 job 狀態
+let state = client.get_recording_job_state(&recording_url, &job_token).await?;
+println!("Active state: {}", state.active_state);
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1399
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1399(client: &OnvifClient, search_url: &str) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::RecordingSearchOptions;
 
@@ -2531,7 +3097,7 @@ match client.search_recordings_with_report(search_url, RecordingSearchOptions::d
         let recordings = report.into_recordings();
     }
     Err(failure) => {
-        // Display 僅含受控摘要；report/cause 可能包含裝置私有資料。
+        // 安全的受控摘要；report/cause 可能包含裝置私有資料。
         eprintln!("{failure}");
         let (partial_report, original_cause) = failure.into_parts();
     }
@@ -2543,7 +3109,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:937
+// LIBRARY_GUIDE_zh.md:1467
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2552,17 +3118,55 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l937() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1467(client: &OnvifClient, replay_url: &str, rec: RecordingInformation) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let uri = client.get_replay_uri(
+    &replay_url,
+    &rec.recording_token,
+    "RTP-Unicast",
+    "RTSP",
+).await?;
+println!("Playback: {uri}");
+// 以 VLC 開啟：vlc "{uri}"
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1528
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1528(profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::health::HealthCheck;
 
-let report = HealthCheck::new("http://192.168.1.100/onvif/device_service")
-    .with_credentials("admin", "password")
-    .run()
-    .await;
-println!("{report}");
-if !report.ok() {
-    std::process::exit(1);
+#[tokio::main]
+async fn main() {
+    let report = HealthCheck::new("http://192.168.1.100/onvif/device_service")
+        .with_credentials("admin", "password")
+        .run()
+        .await;
+
+    // 人類可讀格式：各項 check 的狀態、耗時與 profile verdict。
+    println!("{report}");
+
+    // 或以程式方式檢視。
+    for c in &report.checks {
+        println!("{:?} {} — {}", c.status, c.id, c.detail);
+    }
+    println!("Profile S: {:?}", report.profiles.profile_s.verdict);
+
+    if !report.ok() {
+        std::process::exit(1);   // 確實有項目失敗
+    }
 }
 };
 Ok(())
@@ -2570,8 +3174,8 @@ Ok(())
 fn main() {}
 ```
 
-```rust,no_run
-// LIBRARY_GUIDE_zh.md:1000
+```rust
+// LIBRARY_GUIDE_zh.md:1590
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2580,7 +3184,30 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1000() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1590(url: &str) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let report = HealthCheck::new(url)
+    .with_credentials("admin", "password")
+    .with_liveness_probes(true)   // RTSP description、snapshot 與錄影呼叫
+    .run()
+    .await;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust,no_run
+// LIBRARY_GUIDE_zh.md:1714
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1714() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::transport::{HttpTransport, HttpTransportOptions};
 use std::time::Duration;
@@ -2597,7 +3224,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1065
+// LIBRARY_GUIDE_zh.md:1779
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2606,13 +3233,13 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1065() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1779() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 #[non_exhaustive]
 pub enum OnvifError {
-    Transport(TransportError),
-    Soap(SoapError),
-    InvalidArgument(String),
+    Transport(TransportError),  // 網路 / TLS / 非預期的 HTTP status
+    Soap(SoapError),            // 解析失敗、缺少欄位或 SOAP Fault
+    InvalidArgument(String),   // 在網路 I/O 前即被拒絕
     RecordingSearchIncomplete { reason: oxvif::RecordingSearchStopReason },
 }
 };
@@ -2622,7 +3249,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1075
+// LIBRARY_GUIDE_zh.md:1789
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2631,10 +3258,14 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1075(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1789(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
+use oxvif::error::OnvifError;
+use oxvif::soap::SoapError;
+use oxvif::transport::TransportError;
+
 match client.get_capabilities().await {
-    Ok(caps) => { /* use caps */ }
+    Ok(caps) => { /* 使用 caps */ }
     Err(OnvifError::Transport(TransportError::Http(e))) => eprintln!("Network: {e}"),
     Err(OnvifError::Transport(TransportError::HttpStatus { status, body })) => {
         eprintln!("HTTP {status}: {body}");
@@ -2651,7 +3282,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1115
+// LIBRARY_GUIDE_zh.md:1837
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2660,15 +3291,23 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1115(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1837(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
-let mock = MockTransport::new();
-mock.device().modify(|s| s.hostname = "seeded-cam".into());
-mock.inject_fault("GetProfiles", "ter:NotAuthorized", "denied");
+use std::sync::Arc;
+use oxvif::{OnvifClient, mock::MockTransport};
 
-let client = OnvifClient::new("http://mock")
-    .with_transport(Arc::new(mock.clone()));
-assert!(client.get_profiles("http://mock/media").await.is_err());
+#[tokio::test]
+async fn my_code_handles_a_camera() {
+    let client = OnvifClient::new("http://mock")
+        .with_transport(Arc::new(MockTransport::new()));
+
+    // 真正的 Set → Get 往返。不需要網路、socket 或硬體。
+    client.set_hostname("lab-cam").await.unwrap();
+    assert_eq!(
+        client.get_hostname().await.unwrap().name.as_deref(),
+        Some("lab-cam"),
+    );
+}
 };
 Ok(())
 }
@@ -2676,7 +3315,7 @@ fn main() {}
 ```
 
 ```rust
-// LIBRARY_GUIDE_zh.md:1153
+// LIBRARY_GUIDE_zh.md:1870
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2685,12 +3324,215 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1153(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l1870(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::{OnvifSession, mock::MockServer};
+
+#[tokio::test]
+async fn over_real_http() -> Result<(), oxvif::OnvifError> {
+    let server = MockServer::start().await.unwrap();   // ephemeral 的 127.0.0.1 port
+
+    // 一般的 session：沒有注入任何東西，執行的是真正的 HTTP stack。
+    let session = OnvifSession::builder(server.device_url()).build().await?;
+    assert_eq!(session.get_device_info().await?.manufacturer, "oxvif-mock");
+    Ok(())
+}   // server 在被 drop 時關閉
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1888
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1888(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let mock = MockTransport::new();
+
+// 將裝置設定為你需要的狀態：
+mock.device().modify(|s| s.hostname = "seeded-cam".into());
+
+// 為下一個符合的呼叫設定一次性 fault：
+mock.inject_fault("GetProfiles", "ter:NotAuthorized", "denied");
+
+let client = OnvifClient::new("http://mock").with_transport(Arc::new(mock.clone()));
+assert!(client.get_profiles("http://mock/media").await.is_err());  // 消耗該 fault
+
+// 接著斷言你的程式碼對裝置做了什麼：
+client.set_hostname("after").await.unwrap();
+assert_eq!(mock.device().read().hostname, "after");
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1920
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1920(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use std::sync::Arc;
+use oxvif::{OnvifClient, mock::MockTransport};
+
+#[tokio::test]
+async fn embedded_mock() {
+    let client = OnvifClient::new("http://mock")
+        .with_transport(Arc::new(MockTransport::new()));
+
+    client.set_hostname("lab-cam").await.unwrap();
+    let h = client.get_hostname().await.unwrap();   // Set → Get 可往返讀回
+    assert_eq!(h.name.as_deref(), Some("lab-cam"));
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1939
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1939(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use std::sync::Arc;
+use oxvif::OnvifClient;
+use oxvif::mock::MockTransport;
+
+#[tokio::test]
+async fn standalone_transport_handle() {
+    let mock = MockTransport::new();                 // 一個獨立的物件
+
+    // 直接操作 mock，不需要 client：
+    mock.device().modify(|s| s.hostname = "seeded-cam".into());      // 設定狀態
+    mock.inject_fault("GetProfiles", "ter:NotAuthorized", "denied"); // 設定一次錯誤
+
+    // 與 client 共用（clone：雙方看到同一份狀態）：
+    let client = OnvifClient::new("http://mock").with_transport(Arc::new(mock.clone()));
+
+    assert_eq!(
+        client.get_hostname().await.unwrap().name.as_deref(),
+        Some("seeded-cam"),
+    );
+    assert!(client.get_profiles("http://mock/media").await.is_err()); // 消耗該 fault
+
+    // 從 handle 檢視 client 改變了什麼：
+    client.set_hostname("after").await.unwrap();
+    assert_eq!(mock.device().read().hostname, "after");
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:1971
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l1971(session: &OnvifSession, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::{OnvifSession, mock::MockServer};
+
+#[tokio::test]
+async fn standalone_server() -> Result<(), oxvif::OnvifError> {
+    let server = MockServer::start().await.unwrap();   // ephemeral 的 127.0.0.1 port
+
+    // 一般的 session 透過 HTTP 與 mock 對話，不替換 transport。
+    let session = OnvifSession::builder(server.device_url()).build().await?;
+    assert_eq!(session.get_device_info().await?.manufacturer, "oxvif-mock");
+
+    // 為下一個 GetProfiles 設定錯誤，以測試你的錯誤處理。
+    server.inject_fault("GetProfiles", "ter:NotAuthorized", "denied");
+    assert!(session.get_profiles().await.is_err());
+    Ok(())
+}   // server 在被 drop 時關閉
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2100
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2100(client: &OnvifClient, MY_FIXTURE_XML: &str) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::transport::{Transport, TransportError};
+use async_trait::async_trait;
+use std::sync::Arc;
+
+struct MockTransport { xml: String }
+
+#[async_trait]
+impl Transport for MockTransport {
+    async fn soap_post(&self, _url: &str, _action: &str, _body: String)
+        -> Result<String, TransportError>
+    {
+        Ok(self.xml.clone())
+    }
+}
+
+let client = OnvifClient::new("http://ignored")
+    .with_transport(Arc::new(MockTransport { xml: MY_FIXTURE_XML.into() }));
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2144
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2144(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::OnvifClient;
 use oxvif::metamorph::{FixtureStore, MetamorphTransport, record_standard_surface};
 
+// 1. Clone 它。這是唯一需要攝影機的步驟。
 let clone = record_standard_surface(
     "http://192.168.1.100/onvif/device_service",
     Some(("admin", "password")),
@@ -2698,18 +3540,27 @@ let clone = record_standard_surface(
 ).await?;
 clone.save("clones/hikvision-ds2cd")?;
 
-let store = FixtureStore::load("clones/hikvision-ds2cd")?;
+// 2. 之後在任何機器上，完全不需要攝影機：
+let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
 let client = OnvifClient::new("http://replay")
     .with_transport(Arc::new(MetamorphTransport::new(store)));
+
+// 3. 實機錄下的回應，逐 byte 相同。
 let info = client.get_device_info().await?;
+
+// 另外：oxvif 能否正確解析這台裝置？
+let report = FixtureStore::load("clones/hikvision-ds2cd")?.verify_parsing().await;
+for v in report.failures() {
+    println!("cannot parse {}: {}", v.action, v.error.as_deref().unwrap_or(""));
+}
 };
 Ok(())
 }
 fn main() {}
 ```
 
-```rust,no_run
-// LIBRARY_GUIDE_zh.md:1242
+```rust
+// LIBRARY_GUIDE_zh.md:2226
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2718,7 +3569,166 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1242() -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2226(json: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::metamorph::record_standard_surface;
+
+// Clone 攝影機一次：只有這裡需要裝置。
+let clone = record_standard_surface(
+    "http://192.168.1.100/onvif/device_service",
+    Some(("admin", "password")),   // 開放裝置傳入 None
+    "hikvision-ds2cd",             // store 的標籤
+).await?;
+clone.save("clones/hikvision-ds2cd")?;   // → clones/hikvision-ds2cd/fixtures.json
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2246
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2246() -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::metamorph::{SurfaceGroup, SurfaceSelection, record_surface};
+
+// 只錄製 media 區域，加上單一的 GetStreamUri 命令。
+let selection = SurfaceSelection::from_groups(&[SurfaceGroup::Media]);
+let (clone, report) = record_surface(
+    "http://192.168.1.100/onvif/device_service",
+    Some(("admin", "password")),
+    "hikvision-ds2cd",
+    &selection,
+).await?;
+for op in report.skipped() {
+    eprintln!("skipped {}: {:?}", op.action_name(), report.outcome(op));
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2270
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2270(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use std::sync::Arc;
+use oxvif::OnvifClient;
+use oxvif::metamorph::{FixtureStore, MetamorphTransport};
+
+let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
+let client = OnvifClient::new("http://replay")
+    .with_transport(Arc::new(MetamorphTransport::new(store)));
+
+let info = client.get_device_info().await?;   // 實機錄下的回應
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2295
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2295(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::metamorph::FixtureStore;
+use oxvif::mock::MockServer;
+
+let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
+let server = MockServer::builder().replay(store).start().await?;
+println!("cloned camera at {}", server.device_url());
+// 將任何 HTTP ONVIF client 指向這裡；server 在被 drop 時關閉。
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2316
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2316() -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
+let report = store.diff_against_synthetic();
+if report.is_empty() {
+    println!("no structural drift vs the reference mock");
+}
+for q in &report.quirks {
+    println!("{}: +{:?} -{:?}", q.action, q.only_in_clone, q.only_in_synthetic);
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2355
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2355() -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+let store  = FixtureStore::load("clones/hikvision-ds2cd")?;
+let report = store.verify_parsing().await;
+for v in report.failures() {
+    println!("oxvif cannot parse {}: {}", v.action, v.error.as_deref().unwrap_or(""));
+}
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust,no_run
+// LIBRARY_GUIDE_zh.md:2427
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2427() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{ComparisonOptions, FixtureCorpus, compare_corpora};
 async fn compare() -> Result<(), Box<dyn std::error::Error>> {
@@ -2735,7 +3745,7 @@ fn main() {}
 ```
 
 ```rust,no_run
-// LIBRARY_GUIDE_zh.md:1284
+// LIBRARY_GUIDE_zh.md:2471
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -2744,7 +3754,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn library_guide_zh_md_l1284(json: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn library_guide_zh_md_l2471(json: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::metamorph::{CorpusLimits, CorpusManifest, FixtureCorpus, verify_corpus};
 async fn check() -> Result<(), Box<dyn std::error::Error>> {
@@ -2752,8 +3762,84 @@ let limits = CorpusLimits::default();
 let corpus = FixtureCorpus::load("/private/oxvif-captures/camera-a", limits)?;
 let manifest = CorpusManifest::load("/private/oxvif-captures/camera-a/manifest.json", limits.file_bytes)?;
 let report = verify_corpus(&corpus, &manifest).await?;
-assert!(report.passed(), "接受 corpus 前先檢視保留的 disposition");
+assert!(report.passed(), "inspect retained dispositions before accepting this corpus");
 Ok(()) }
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2502
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2502() -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use oxvif::metamorph::{SurfaceSelection, record_surface_with_progress};
+
+let (clone, sweep) = record_surface_with_progress(
+    "http://192.168.1.100/onvif/device_service",
+    Some(("admin", "password")),
+    "hikvision-ds2cd",
+    &SurfaceSelection::all(),
+    |p| println!("{}/{}  {}", p.done, p.total, p.op.action_name()),
+)
+.await?;
+};
+Ok(())
+}
+fn main() {}
+```
+
+```rust
+// LIBRARY_GUIDE_zh.md:2536
+use std::sync::Arc;
+use oxvif::*;
+use oxvif::health::*;
+use oxvif::metamorph::*;
+use oxvif::mock::*;
+use oxvif::soap::*;
+use oxvif::transport::*;
+#[allow(non_snake_case, unnameable_test_items)]
+async fn library_guide_zh_md_l2536(client: &OnvifClient, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+let _ = {
+use std::sync::Arc;
+use oxvif::OnvifClient;
+use oxvif::metamorph::{AdapterTransport, DeviceAdapter, DeviceIdentity};
+
+struct RtspCam { rtsp: String }
+
+#[async_trait::async_trait]
+impl DeviceAdapter for RtspCam {
+    fn identity(&self) -> DeviceIdentity {
+        DeviceIdentity {
+            manufacturer: "Acme".into(),
+            model: "RTSP-Skin".into(),
+            firmware_version: "1.0".into(),
+            serial_number: "SN-0001".into(),
+            hardware_id: "HW-0001".into(),
+        }
+    }
+    fn stream_uri(&self, _profile: &str) -> Option<String> {
+        Some(self.rtsp.clone())
+    }
+}
+
+let adapter = Arc::new(RtspCam {
+    rtsp: "rtsp://192.168.1.77:554/Streaming/Channels/101".into(),
+});
+let client = OnvifClient::new("http://adapter")
+    .with_transport(Arc::new(AdapterTransport::new(adapter)));
+
+let info = client.get_device_info().await?;   // identity 來自 adapter
+// GetStreamUri 回傳真正的 RTSP URL；profile 來自 synthetic 骨架。
 };
 Ok(())
 }

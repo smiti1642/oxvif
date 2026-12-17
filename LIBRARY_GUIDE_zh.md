@@ -451,19 +451,19 @@ for found in &report.devices {
 ```rust
 let caps = client.get_capabilities().await?;
 
-caps.device.url        // Device management service
-caps.media.url         // Media service（profile / stream URI）
-caps.ptz.url           // PTZ service
-caps.events.url        // Events service
-caps.imaging.url       // Imaging service
-caps.analytics.url     // Analytics service
-caps.media2.url        // Media2 service（許多攝影機為 None，請改用 GetServices）
+let _ = caps.device.url;        // Device management service
+let _ = caps.media.url;         // Media service（profile / stream URI）
+let _ = caps.ptz.url;           // PTZ service
+let _ = caps.events.url;        // Events service
+let _ = caps.imaging.url;       // Imaging service
+let _ = caps.analytics.url;     // Analytics service
+let _ = caps.media2.url;        // Media2 service（許多攝影機為 None，請改用 GetServices）
 
-caps.device.system.firmware_upgrade
-caps.device.security.tls_1_2
-caps.device.security.dot1x          // 來自 Security/Extension/Extension
-caps.media.streaming.rtp_rtsp_tcp
-caps.events.ws_pull_point
+let _ = caps.device.system.firmware_upgrade;
+let _ = caps.device.security.tls_1_2;
+let _ = caps.device.security.dot1x;          // 來自 Security/Extension/Extension
+let _ = caps.media.streaming.rtp_rtsp_tcp;
+let _ = caps.events.ws_pull_point;
 ```
 
 `SecurityCapabilities` 完整對應 `tt:SecurityCapabilities` 在三個層級中宣告的全部十二個成員。`username_token` **不在**其中，已於 0.15.0 移除：ONVIF 只在 *service* 層級的型別宣告這個名稱，因此請從 `device_get_service_capabilities().security` 讀取。
@@ -490,10 +490,10 @@ Analytics 並非透過 `OnvifClient` 的 `*_get_service_capabilities` 方法取�
 ```rust
 let caps = client.device_get_service_capabilities().await?;
 
-caps.security.tls1_2                 // Option<bool>
-caps.security.max_users              // Option<u32>
-caps.system.user_config_not_supported
-caps.misc.map(|m| m.auxiliary_commands);  // SendAuxiliaryCommand 接受哪些命令
+let _ = caps.security.tls1_2;                 // Option<bool>
+let _ = caps.security.max_users;              // Option<u32>
+let _ = caps.system.user_config_not_supported;
+let _ = caps.misc.map(|m| m.auxiliary_commands);  // SendAuxiliaryCommand 接受哪些命令
 ```
 
 **每個 flag 都是 `Option<bool>`，而不是 `bool`。** `None` 表示裝置沒有提到該 attribute；`Some(false)` 表示裝置明確回答「否」。兩者是不同的答案，若合併處理，就失去詢問的意義：韌體從未描述的功能，與韌體明確拒絕的功能並不相同。`get_capabilities()` 回傳的裝置層級 `Capabilities` 使用單純的 `bool`，無法做此區分，因此兩組 capabilities 是不同的型別。

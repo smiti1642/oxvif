@@ -97,6 +97,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and calling oxvif from synchronous code. Their examples are compiled as
   doctests on `OnvifSession::managed_events_recovering` and the crate front
   page. The README lists event recovery among the features.
+- The Traditional Chinese library guide (`LIBRARY_GUIDE_zh.md`) was a
+  condensed version of the English one. It now has the same sections, the same
+  Rust examples and every `camera` example subcommand.
 - New migration guide, [`docs/migration.md`](docs/migration.md)
   ([繁體中文](docs/migration_zh.md)):
   every source-breaking change from 0.9.0 to 0.19, grouped by API area, with
@@ -107,8 +110,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   synchronization, Media2 frame rate and mock server guides (both languages)
   and the fixtures README now compile as doctests too, and the CLI's tests parse
   every `oxvif` command in the READMEs, the guides and the CLI manuals, so an API
-  or flag change that breaks a documented example fails the tests. Two
-  capability listings in the library guide were rewritten as valid Rust.
+  or flag change that breaks a documented example fails the tests. The library
+  guide's two capability listings were rewritten as valid Rust in both
+  languages.
 - The `OnvifSession` quick start in the README, the crate front page and the
   library guide now reads profiles with `media_catalogue(MediaSelection::Auto)`
   and asks for the stream with `media_stream_uri`. It works on a device that
