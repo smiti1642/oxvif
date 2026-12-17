@@ -277,9 +277,12 @@ let round_tripped: Vec<oxvif::MediaProfile> = serde_json::from_str(&json)?;
 In a web handler that means the response type *is* the API type:
 
 ```rust
-use axum::{Json, http::StatusCode};
+use std::sync::Arc;
+use axum::{Json, extract::State, http::StatusCode};
 
-async fn presets() -> Result<Json<Vec<oxvif::PtzPreset>>, StatusCode> {
+async fn presets(
+    State(session): State<Arc<oxvif::OnvifSession>>,
+) -> Result<Json<Vec<oxvif::PtzPreset>>, StatusCode> {
     session.ptz_get_presets("Profile_1").await
         .map(Json)
         .map_err(|_| StatusCode::BAD_GATEWAY)
