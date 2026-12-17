@@ -132,6 +132,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with oxvif 0.19.0 because the two share one version; its retry
   classification treats an error variant added by a later oxvif as not
   retryable.
+- The workspace lockfile moves off releases yanked upstream: `serde`,
+  `serde_core` and `serde_derive` 1.0.229 to 1.0.230, and `pin-project-lite`
+  0.2.17 to 0.2.19. The CLI binaries are built from this lockfile; library
+  users resolve their own.
 - GitHub Releases attach only the CLI portable archives and Debian packages.
   Checksum files, SPDX inventories, build-tool records, the Homebrew formula and
   its bottles remain artifacts of the release workflow run. The 0.18.0 Release
