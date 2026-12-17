@@ -1007,6 +1007,7 @@ mod tests {
              If the drop is deliberate, update this expectation **and** every \
              file that quotes the number: `LIBRARY_GUIDE.md` (the sample health \
              output and the `service_caps_self_consistent` prose), \
+             `LIBRARY_GUIDE_zh.md` (the same two places), \
              `src/lib.rs`'s crate header, `src/health/checks.rs` \
              (`capability_cross_check`'s doc comment and the `checked` \
              assertion in `capability_cross_check_tests`), `CHANGELOG.md`'s \
