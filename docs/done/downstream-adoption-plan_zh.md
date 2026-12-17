@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：WORK PACKAGES DONE — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）、A5（`b4344a6`）與 A6（`713e64a`）；2026-12-17 已交付：A7（`e94b870`），Docker 已由維護者移出其範圍。剩下的是發布本身：[驗收](#驗收)中須在 0.19.0 之前執行的檢查；本檔隨發布移至 `docs/done/`。程式走訪基準為 `master`
+狀態：DONE — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）、A5（`b4344a6`）與 A6（`713e64a`）；2026-12-17 已交付：A7（`e94b870`），Docker 已由維護者移出其範圍。[驗收](#驗收)中的檢查已於 2026-12-17 在 0.19.0 候選版上執行（見最後一筆交付證據），本檔隨之移至 `docs/done/`。打 tag、release staging 與發布是另外的步驟。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -287,12 +287,12 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 
 ## 與既有計畫的關係
 
-- [ONVIF 互通性實作計畫](onvif-interoperability-plan_zh.md) 的 I01–I10 已交付
+- [ONVIF 互通性實作計畫](../active/onvif-interoperability-plan_zh.md) 的 I01–I10 已交付
   `media_catalogue`、受管事件訂閱與認證選擇。本計畫**不重做**這些功能，只處理它們的
   易用性、文件可見度與升級路徑。
-- [post-0.17 backlog](post-0.17-backlog_zh.md) 的 F01–F15 維持原本的處置。
+- [post-0.17 backlog](../active/post-0.17-backlog_zh.md) 的 F01–F15 維持原本的處置。
   本計畫是另一條以下游使用者為中心的主線，不關閉、也不取代其中任何一項。
-- [下一版實作計畫](next-version-plan_zh.md) 的 P5 實機驗收仍在等待證據，與本計畫無關。
+- [下一版實作計畫](../active/next-version-plan_zh.md) 的 P5 實機驗收仍在等待證據，與本計畫無關。
 
 ## 交付證據
 
@@ -520,3 +520,26 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   ignored，另 5 個通過），以及 `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。產生
   的 `fn.probe_result.html` 連到 `fn.probe.html#empty-results`。
 - 未做：依 A7 工作內容，未改變探索行為、未偵測防火牆，CLI 也未修改。
+
+### 發行候選版 — `5530cae`、`5b38e12`、`36926c9`（2026-12-17）
+
+- `5530cae` 將 workspace 設為 0.19.0 並更新各處版本引用；`5b38e12` 將 lockfile 中
+  `cargo audit` 回報為 yanked 的四個 crate 升級（`serde`、`serde_core`、`serde_derive`
+  1.0.229 -> 1.0.230，`pin-project-lite` 0.2.17 -> 0.2.19）；`36926c9` 新增中英文發行說明。
+- 完整檢查跑了兩次，一次在改版本之後，一次在 lockfile 變更之後，兩次結果相同：fmt；
+  兩條帶 `-D warnings` 的 workspace clippy；`cargo test --workspace --all-features
+  --no-fail-fast`（1779 個通過、0 個失敗、9 個 ignored）與不啟用 feature 的版本（1479 個
+  通過、0 個失敗、9 個 ignored）；`RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`；以及
+  `cargo +1.88.0 check --workspace --all-features`。
+- 依本計畫 A1 的要求執行逐一 feature 的警告檢查：十一項全部為 0。
+- Schema 形狀檢查：使用 `packaging/verify_schemas.py fetch` 取得的固定 schema 集（23 個檔，
+  含 SOAP 1.2 envelope，攤平到 repo 外的單一目錄，用完即刪）。171 份回應、0 項發現。
+  語料來自 `src/client/` 的七個服務，因此不涵蓋這次新增路由的 35 個 scoped 操作。
+- `cargo audit`：0 個漏洞；`5b38e12` 之後剩 3 個允許的警告，全為 `unmaintained`
+  （zbus_names、zvariant、zvariant_derive）。`cargo publish --dry-run -p oxvif` 與
+  `cargo package -p oxvif-cli --list` 通過；`oxvif agent guide` 回報 cli_version 0.19.0。
+- `cargo outdated --depth 1`：落後 patch 版本的有 tokio 1.54.2、tracing 0.1.45、
+  socket2 0.6.7、clap 4.6.10 等；落後不相容版本的有 digest_auth 0.4、if-addrs 0.16、
+  rtsp-types 0.2、keyring 4，以及僅供開發的 jsonschema 0.66。皆無安全公告，留給例行的相依套件
+  批次處理。
+- 未做：標註發布日期、打 tag、release staging 與發布。

@@ -78,12 +78,12 @@ and acceptance boundaries for PTZ, streaming, OSD/masks, audio, analytics
 and recording. I01–I10 and HB1 are implemented and committed by feature.
 Real-device verification is deferred.
 
-The 2026-12-16 [downstream adoption plan](active/downstream-adoption-plan.md)
-([繁體中文](active/downstream-adoption-plan_zh.md)) maps an external usage survey
-to a candidate 0.19: non-exhaustive error enums, automatic Media selection on the
-main flow, a multi-target unicast probe, and documentation and migration work
-that lets existing users reach what 0.18 already ships. A1, the non-exhaustive
-error enums, is delivered; A2–A6 are open.
+The 2026-12-16 [downstream adoption plan](done/downstream-adoption-plan.md)
+([繁體中文](done/downstream-adoption-plan_zh.md)) mapped an external usage survey
+to 0.19: non-exhaustive error enums, automatic Media selection on the main flow,
+a multi-target unicast probe, and documentation and migration work that lets
+existing users reach what 0.18 already ships. A1–A7 are delivered and form the
+0.19.0 candidate; the plan is in `done/`.
 
 2026-09-22 歸檔與校準合計將 27 組已交付計畫／批次的 46 份 Markdown 文件，
 以及一份原始審查 JSON 移至 `done/`。原 16 組 active 文件已逐份核對，
@@ -123,6 +123,7 @@ input paths and hashes; it is historical evidence, not a current file inventory.
 
 | Doc | Status / scope |
 | --- | --- |
+| [`downstream-adoption-plan.md`](done/downstream-adoption-plan.md) · [繁體中文](done/downstream-adoption-plan_zh.md) | 0.19: A1–A7 delivered (non-exhaustive errors, `?` on `media_catalogue`, multi-target unicast probe, guide sections, migration guide, contribution credits, discovery troubleshooting); Docker was taken out of A7's scope. |
 | [`audit-2026-05.md`](done/audit-2026-05.md) | 0.9.8: implemented-operation audit findings resolved. |
 | [`metamorph-container-and-quirk-diff.md`](done/metamorph-container-and-quirk-diff.md) | 0.13: network clone container and structural quirk diff; broader Metamorph remains active. |
 | [`metamorph-clone-in-oxdm.md`](done/metamorph-clone-in-oxdm.md) | Oxvif G1/G3 delivered, G2 superseded; G3 summary (`FixtureStore::summary`, `24bf983`) shipped in 0.18.0. Broader M4/M7 and downstream UI remain separate. |

@@ -2,11 +2,12 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-Status: WORK PACKAGES DONE — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
+Status: DONE — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
 (`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`),
 A5 (`b4344a6`) and A6 (`713e64a`); delivered 2026-12-17: A7 (`e94b870`), with Docker taken
-out of its scope by the maintainer. What is left is the release: the checks under
-[Acceptance](#acceptance) that run before 0.19.0. This file moves to `docs/done/` with it.
+out of its scope by the maintainer. The checks under [Acceptance](#acceptance) ran
+on the 0.19.0 candidate on 2026-12-17 (see the last evidence entry), and this file
+moved to `docs/done/` with it. Tagging, release staging and publication are separate steps.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -331,14 +332,14 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 
 ## Relation to existing plans
 
-- I01–I10 of the [ONVIF interoperability plan](onvif-interoperability-plan.md)
+- I01–I10 of the [ONVIF interoperability plan](../active/onvif-interoperability-plan.md)
   delivered `media_catalogue`, managed event subscriptions and authentication
   selection. This plan **does not redo** them; it handles their ergonomics,
   documentation visibility and upgrade path.
-- F01–F15 in the [post-0.17 backlog](post-0.17-backlog.md) keep their
+- F01–F15 in the [post-0.17 backlog](../active/post-0.17-backlog.md) keep their
   dispositions. This plan is a separate, downstream-user-centred line; it
   neither closes nor replaces any of them.
-- P5 hardware acceptance in the [next-version plan](next-version-plan.md) is
+- P5 hardware acceptance in the [next-version plan](../active/next-version-plan.md) is
   still waiting for evidence and is unrelated to this plan.
 
 ## Delivery evidence
@@ -611,3 +612,35 @@ Publishing still needs its own authorization, as stated at the top of this plan.
   `fn.probe_result.html` links to `fn.probe.html#empty-results`.
 - Not done: no discovery behaviour changed, nothing detects a firewall, and
   the CLI is unchanged, as A7's work list says.
+
+### Release candidate — `5530cae`, `5b38e12`, `36926c9` (2026-12-17)
+
+- `5530cae` sets the workspace to 0.19.0 and updates the version references;
+  `5b38e12` moves the lockfile off four crates `cargo audit` reported as
+  yanked (`serde`, `serde_core`, `serde_derive` 1.0.229 -> 1.0.230,
+  `pin-project-lite` 0.2.17 -> 0.2.19); `36926c9` adds the bilingual release
+  notes.
+- The full gate ran twice, on the version bump and again after the lockfile
+  change, with the same result both times: fmt; both workspace clippy lines
+  with `-D warnings`; `cargo test --workspace --all-features
+  --no-fail-fast` (1779 passed, 0 failed, 9 ignored) and the no-feature form
+  (1479 passed, 0 failed, 9 ignored); both `cargo doc` forms under
+  `RUSTDOCFLAGS="-D warnings"`; and `cargo +1.88.0 check --workspace
+  --all-features`.
+- Per-feature warning sweep, as this plan's A1 requires: all eleven entries
+  report 0.
+- Schema-shape check: the pinned set from `packaging/verify_schemas.py fetch`
+  (23 files, SOAP 1.2 envelope included, flattened into one directory
+  outside the tree, deleted afterwards). 171 responses, 0 findings. The
+  corpus is the seven `src/client/` services, so it does not reach the 35
+  newly routed scoped operations.
+- `cargo audit`: 0 vulnerabilities; after `5b38e12`, 3 allowed warnings, all
+  `unmaintained` (zbus_names, zvariant, zvariant_derive). `cargo publish
+  --dry-run -p oxvif` and `cargo package -p oxvif-cli --list` pass;
+  `oxvif agent guide` reports cli_version 0.19.0.
+- `cargo outdated --depth 1`: patch versions behind (tokio 1.54.2, tracing
+  0.1.45, socket2 0.6.7, clap 4.6.10 and others) and breaking versions behind
+  (digest_auth 0.4, if-addrs 0.16, rtsp-types 0.2, keyring 4, the dev-only
+  jsonschema 0.66). None has an advisory; left to the routine dependency
+  batch.
+- Not done: dating the release, the tag, release staging and publication.
