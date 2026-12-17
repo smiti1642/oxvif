@@ -14,8 +14,9 @@ omission is a bug, a documented one is a design decision.**
 - **Audience** — anyone driving the mock: oxvif's own tests, a downstream Rust
   crate, or a non-Rust ONVIF client (Frigate, ODM, gSOAP, a C++ conformance
   suite) pointed at the bound port.
-- **Version** — 0.18.0; selected contracts differ from 0.17.x. See the
-  [release changes](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0.md).
+- **Version** — 0.19.0; it routes 35 client operations that 0.18.x answered
+  with `Not implemented`, and some fixture counts changed. See the
+  [release changes](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md#mock).
 - **Feature flags** — `mock` for the transport, `mock-server` for the HTTP
   server. This crate has **no default features**; nothing below compiles
   without one of those two.

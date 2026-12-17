@@ -33,6 +33,10 @@ library 與命令列工具，涵蓋裝置探索、裝置管理、Media1／Media2
 
 ## 安裝
 
+**0.19.0** 讓舊版使用者更容易升級：遷移指南涵蓋 0.9.0 以來所有原始碼不相容的變更；
+錯誤 enum 之後新增 variant 不會再破壞你的 `match`；可對一組位址清單進行探索；
+快速開始範例也能用於只提供 Media2 的攝影機。 [發行與升級說明](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)
+
 **0.18.0** 的 SDK 新增事件訂閱恢復與依 UTC 定位錄影回放，CLI
 新增一次性 `inspect`、事件監看和可分享的診斷報告。 [發行與升級說明](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)
 
@@ -158,7 +162,7 @@ operation，不會被宣稱為已實作。
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.18", features = ["mock"] }
+oxvif = { version = "0.19", features = ["mock"] }
 ```
 
 ```rust
@@ -201,7 +205,9 @@ oxvif 適合應用程式開發、診斷、互通性測試與受控 pilot。不�
 ONVIF 裝置差異很大，因此相容性宣稱以實測證據為準，不會只根據 protocol profile
 推論。歡迎提供經過敏感資料清理的其他實機報告。
 
-CLI 提供版本化的 JSON 與 JSONL 輸出。相容性變更、平台測試及實機驗證範圍見
+CLI 提供版本化的 JSON 與 JSONL 輸出。相容性變更與平台測試見
+[0.19.0 發布說明](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)；
+CLI 裝置指令的實機驗證範圍見
 [0.18.0 發布說明](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)。
 
 ## 貢獻與安全性

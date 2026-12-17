@@ -3,7 +3,7 @@
 **English** | [繁體中文](support_zh.md)
 
 This policy separates the Rust library from the `oxvif` command-line product.
-It applies to the oxvif 0.18.x library and the oxvif-cli 0.18.x diagnostic beta.
+It applies to the oxvif 0.19.x library and the oxvif-cli 0.19.x diagnostic beta.
 
 ## Rust library
 
@@ -18,7 +18,7 @@ It applies to the oxvif 0.18.x library and the oxvif-cli 0.18.x diagnostic beta.
 
 ## CLI diagnostic beta
 
-The 0.18 CLI remains a read-only device diagnostic beta. It may mutate its
+The 0.19 CLI remains a read-only device diagnostic beta. It may mutate its
 local registry, Groups, Views, discovery snapshots, and credential references,
 but it does not expose device-setting writes.
 

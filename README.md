@@ -35,6 +35,12 @@ health diagnostics, and camera-free testing.
 
 ## Installation
 
+**0.19.0** makes upgrading from an older release easier: a migration guide
+covering every source-breaking change since 0.9.0, error enums that later
+releases can extend without breaking your `match`, discovery over a list of
+addresses, and a quick start that works on cameras offering only Media2.
+See the [release notes and upgrade guide](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md).
+
 **0.18.0** adds managed event recovery and absolute-time
 replay. The CLI adds one-shot `inspect`, event watch and shareable diagnostics.
 See the [release notes and upgrade guide](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0.md).
@@ -166,7 +172,7 @@ Enable `mock` to run client tests against an in-process stateful ONVIF device:
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.18", features = ["mock"] }
+oxvif = { version = "0.19", features = ["mock"] }
 ```
 
 ```rust
@@ -213,8 +219,10 @@ the protocol profile alone. Sanitized reports from additional real cameras are
 welcome.
 
 The CLI provides versioned JSON and JSONL output. See the
+[0.19.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md)
+for compatibility changes and platform checks, and the
 [0.18.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0.md)
-for compatibility changes, platform checks and hardware coverage.
+for the hardware coverage of the CLI's device commands.
 
 ## Contributing and security
 

@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 | Range | Releases |
 | --- | --- |
+| Candidate | [0.19.0](#0190) |
 | Latest | [0.18.0](#0180---2026-11-19) |
 | 0.17 series | [0.17.1](#0171---2026-10-23) · [0.17.0](#0170---2026-09-14) |
 | Previous | [0.16.0](#0160---2026-09-04) |
@@ -19,7 +20,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [0.19.0]
+
+[0.19.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md) · [繁體中文](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)
 
 ### Breaking
 
@@ -125,6 +128,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and asks for the stream with `media_stream_uri`. It works on a device that
   offers only Media2, which the previous `get_profiles` / `get_stream_uri`
   example did not. Those two methods are unchanged and still use Media1.
+- oxvif-cli 0.19.0 changes no command, flag or output format. It is released
+  with oxvif 0.19.0 because the two share one version; its retry
+  classification treats an error variant added by a later oxvif as not
+  retryable.
 - GitHub Releases attach only the CLI portable archives and Debian packages.
   Checksum files, SPDX inventories, build-tool records, the Homebrew formula and
   its bottles remain artifacts of the release workflow run. The 0.18.0 Release

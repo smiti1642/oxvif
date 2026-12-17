@@ -7,8 +7,8 @@
 本文件所述行為均可對照具名的原始碼 symbol 驗證。若某項行為是刻意簡化，而非真實度聲明，文件會明確指出。未記錄的遺漏視為錯誤；已記錄的限制則屬設計決策。
 
 - **適用對象**：oxvif 測試、下游 Rust crate，或連線至實體連接埠的非 Rust ONVIF client，例如 Frigate、ODM、gSOAP 或 C++ conformance suite。
-- **版本**：0.18.0；選定契約與 0.17.x 不同。
-  詳見[版本變更](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)。
+- **版本**：0.19.0；新增 35 個 client 操作的路由（0.18.x 對這些操作回應 `Not implemented`），部分 fixture 數量也有變動。
+  詳見[版本變更](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md#mock)。
 - **Feature flag**：程序內 transport 使用 `mock`，HTTP server 使用 `mock-server`。本 crate 不啟用任何 default feature；若未選用其中一項，以下 API 不會編譯。
 
 ## 快速導覽

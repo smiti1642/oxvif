@@ -325,7 +325,7 @@
 //! only for receipt-only workflows; no corresponding device effects are modeled.
 //!
 //! ```ignore
-//! // Cargo.toml:  oxvif = { version = "0.18", features = ["mock"] }
+//! // Cargo.toml:  oxvif = { version = "0.19", features = ["mock"] }
 //! use std::sync::Arc;
 //! use oxvif::{OnvifClient, mock::MockTransport};
 //!

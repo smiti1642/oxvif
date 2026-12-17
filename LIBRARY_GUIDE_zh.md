@@ -129,7 +129,7 @@ async fn main() -> Result<(), OnvifError> {
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.18", features = ["mock"] }
+oxvif = { version = "0.19", features = ["mock"] }
 ```
 
 ```rust
@@ -156,7 +156,7 @@ async fn talks_to_a_mock_camera() {
 
 ```toml
 [dependencies]
-oxvif = "0.18"
+oxvif = "0.19"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
@@ -236,7 +236,7 @@ APT 與 Homebrew package 只透過專案 README 明確列出、且已完成獨�
 
 ```toml
 [dependencies]
-oxvif = { version = "0.18", features = ["serde"] }
+oxvif = { version = "0.19", features = ["serde"] }
 ```
 
 ```rust
@@ -1537,7 +1537,7 @@ cargo run --example healthcheck --features health -- \
 
 ```toml
 [dependencies]
-oxvif = { version = "0.18", features = ["health"] }
+oxvif = { version = "0.19", features = ["health"] }
 ```
 
 ```rust
@@ -1846,7 +1846,7 @@ Source configuration 寫入會以原子方式驗證完整的已建模值；optio
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.18", features = ["mock"] }
+oxvif = { version = "0.19", features = ["mock"] }
 ```
 
 ```rust
@@ -2148,8 +2148,8 @@ chain 與 `DeviceState` 之上）；此處所有功能都是 opt-in 且受 featu
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.18", features = ["metamorph"] }         # 在 process 內錄製／重播
-# oxvif = { version = "0.18", features = ["metamorph-server"] } # 另加：透過真正的 HTTP 提供 clone
+oxvif = { version = "0.19", features = ["metamorph"] }         # 在 process 內錄製／重播
+# oxvif = { version = "0.19", features = ["metamorph-server"] } # 另加：透過真正的 HTTP 提供 clone
 ```
 
 ### 最短的實用流程

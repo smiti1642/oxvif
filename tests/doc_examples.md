@@ -3,7 +3,7 @@ guides. Do not edit: regenerate with
 OXVIF_BLESS_DOC_EXAMPLES=1 cargo test --all-features --test doc_examples -->
 
 ```rust
-// README.md:64
+// README.md:70
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -12,7 +12,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_md_l64(session: &OnvifSession, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_md_l70(session: &OnvifSession, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::media_workflow::{MediaSelection, StreamRequest};
 use oxvif::{OnvifError, OnvifSession};
@@ -46,7 +46,7 @@ fn main() {}
 ```
 
 ```rust
-// README.md:96
+// README.md:102
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -55,7 +55,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_md_l96(client: &OnvifClient, url: &str, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_md_l102(client: &OnvifClient, url: &str, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifClient, OnvifError};
 
@@ -80,7 +80,7 @@ fn main() {}
 ```
 
 ```rust
-// README.md:172
+// README.md:178
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -89,7 +89,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_md_l172(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_md_l178(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{mock::MockTransport, OnvifClient};
@@ -110,7 +110,7 @@ fn main() {}
 ```
 
 ```rust
-// README_zh.md:61
+// README_zh.md:65
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -119,7 +119,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_zh_md_l61(session: &OnvifSession, profile: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_zh_md_l65(session: &OnvifSession, profile: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::media_workflow::{MediaSelection, StreamRequest};
 use oxvif::{OnvifError, OnvifSession};
@@ -153,7 +153,7 @@ fn main() {}
 ```
 
 ```rust
-// README_zh.md:93
+// README_zh.md:97
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -162,7 +162,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_zh_md_l93(client: &OnvifClient, url: &str, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_zh_md_l97(client: &OnvifClient, url: &str, media_url: &str, token: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::{OnvifClient, OnvifError};
 
@@ -187,7 +187,7 @@ fn main() {}
 ```
 
 ```rust
-// README_zh.md:164
+// README_zh.md:168
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -196,7 +196,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn readme_zh_md_l164(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn readme_zh_md_l168(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{mock::MockTransport, OnvifClient};
@@ -3985,7 +3985,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:55
+// docs/mock-server.md:56
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -3994,7 +3994,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l55(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l56(client: &OnvifClient) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use std::sync::Arc;
 use oxvif::{OnvifClient, mock::MockTransport};
@@ -4010,7 +4010,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:73
+// docs/mock-server.md:74
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4019,7 +4019,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l73(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l74(client: &OnvifClient, server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::mock::MockServer;
 
@@ -4032,7 +4032,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1333
+// docs/mock-server.md:1334
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4041,7 +4041,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1333(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1334(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 server.inject_fault("GetProfiles", "ter:NoProfile", "injected");
 // next action whose URI ends with "GetProfiles" faults, once
@@ -4053,7 +4053,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1365
+// docs/mock-server.md:1366
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4062,7 +4062,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1365(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1366(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 server.device().modify(|s| {
     s.info.model = "MyCam-4K".into();
@@ -4075,7 +4075,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1377
+// docs/mock-server.md:1378
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4084,7 +4084,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1377(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1378(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let state: DeviceState = serde_json::from_str(&saved)?;   // `serde` feature
 let server = MockServer::builder().initial_state(state).start().await?;
@@ -4095,7 +4095,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1387
+// docs/mock-server.md:1388
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4104,7 +4104,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1387(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1388(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let server = MockServer::builder()
     .on_change(Arc::new(|s: &DeviceState| { /* write to disk */ }))
@@ -4116,7 +4116,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1620
+// docs/mock-server.md:1621
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4125,7 +4125,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1620() -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1621() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::mock::{AckOnlyOperation, MockTransport};
 
