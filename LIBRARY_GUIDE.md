@@ -2827,7 +2827,7 @@ Instead of using a `.env` file, you can pass the device address and credentials
 directly on the command line:
 
 ```sh
-cargo run --example camera -- --ip 192.168.1.100 --auth admin:password device-info
+cargo run --example camera -- --ip 192.168.1.100 --auth admin/password device-info
 cargo run --example camera -- --ip 192.168.1.100 healthcheck
 ```
 

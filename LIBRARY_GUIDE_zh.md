@@ -1336,7 +1336,7 @@ cargo run --example camera -- healthcheck
 也可直接指定裝置：
 
 ```sh
-cargo run --example camera -- --ip 192.168.1.100 --auth admin:password device-info
+cargo run --example camera -- --ip 192.168.1.100 --auth admin/password device-info
 ```
 
 Mock、conformance 與 Metamorph：
