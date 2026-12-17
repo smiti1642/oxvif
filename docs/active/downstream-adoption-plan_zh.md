@@ -2,7 +2,7 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-狀態：IN PROGRESS — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）、A5（`b4344a6`）與 A6（`713e64a`）。A7 未完成；A7 於 2026-12-16 加入，WSL2 與防火牆情境已實測（Docker 待 Linux 主機）。程式走訪基準為 `master`
+狀態：WORK PACKAGES DONE — 2026-12-16 撰寫；2026-12-16 已交付：A1（`6b6f1c3`）、A2（`ae59894`）、A3（`bc6fe4d`，另含 `8a3c8d5` 與 `26dfcec`）、A4（`e5ba41e`，另含 `cc5f4cd`）、A5（`b4344a6`）與 A6（`713e64a`）；2026-12-17 已交付：A7（`e94b870`），Docker 已由維護者移出其範圍。剩下的是發布本身：[驗收](#驗收)中須在 0.19.0 之前執行的檢查；本檔隨發布移至 `docs/done/`。程式走訪基準為 `master`
 `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`，workspace 0.18.0。本計畫不授權版本
 變更、發布、push，也不授權在其他專案的 repository 留言或開 issue。
 
@@ -198,6 +198,11 @@
 目的：在 Linux 伺服器或容器中多播探索找不到任何裝置的使用者，能知道原因與替代做法，
 對應 U11。
 
+**範圍變更（維護者，2026-12-17）：** Docker 移出 A7 範圍。下方的 Docker 項目與 Docker
+情境保留原文，但未實測；指南註明 Docker 未實測。防火牆與 WSL2 情境是在 WSL2 中對替身
+攝影機實測，並非在攝影機網段上的 Linux 主機，這是維護者 2026-12-16 的選擇；詳見 A7 的
+交付證據。
+
 預期的失敗情境如下，須先實測確認，才能當作事實寫入文件：
 
 - **Docker bridge 網路**：多播 Probe 出不了容器的網路，攝影機收不到。改用
@@ -223,10 +228,10 @@
 
 完成條件：
 
-- [ ] 上述每個情境都已在 Linux 上實測，並記入交付證據：發行版、防火牆狀態、Docker
-      網路模式、呼叫的函式與結果。
-- [ ] 指南小節雙語同步，且只陳述實測到的行為。
-- [ ] 探測函式的文件註明空結果的歧義；程式碼關卡與 `RUSTDOCFLAGS="-D warnings"` 下
+- [x] 上述每個情境都已在 Linux 上實測，並記入交付證據：發行版、防火牆狀態、Docker
+      網路模式、呼叫的函式與結果。Docker 除外，依上方的範圍變更。
+- [x] 指南小節雙語同步，且只陳述實測到的行為。
+- [x] 探測函式的文件註明空結果的歧義；程式碼關卡與 `RUSTDOCFLAGS="-D warnings"` 下
       的兩種 `cargo doc` 都通過。
 
 ## 交付順序
@@ -236,6 +241,7 @@
 3. **A3**、**A6** 與前兩項互不相依，可以並行。
 4. **A4**、**A5** 最後做：要描述的是 A1–A3 的最終 API。
 5. **A7** 與其他項目互不相依，但須先有一台位於攝影機網段上的 Linux 主機。
+   實際改在 WSL2 中實測；見 A7 的範圍變更。
 
 A1 屬於破壞性變更，版本號為 **0.19.0**。每個工作包單獨成一個提交，遵守
 CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
@@ -369,6 +375,13 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
 - `4365866`（已推送到 `develop`）：因應 0.18.0 之後才公布的 RUSTSEC-2026-0592、
   -0649、-0650 與 -0659 更新 lockfile；這些公告曾讓 CI 的 `cargo audit` 失敗。CI 在
   該提交通過。
+- 2026-12-17，逐一稽核指南中的範例：`8cacf75`（camera 的 `--auth` 格式為
+  `user/pass`）、`e040d15`（指南缺七個 camera 子指令，`camera.rs` 開頭註解缺兩個）、
+  `edfbb92`（serde 的 axum handler 使用了未宣告的 `session`）。之後
+  `LIBRARY_GUIDE_zh.md` 補齊到與英文版一致（`deeb3a5`，於 `aed2da3` 合併）；指南的
+  Rust 區塊改為以 doctest 編譯，文件中每條 `oxvif` 指令都由 CLI 測試解析（`29e4458`、
+  `5dbaf3b`，於 `a7aaa71` 合併）；`334358c` 則在兩次合併後，把中文指南的兩段
+  capability 清單改為合法的 Rust。
 
 ### A3 補充 — `26dfcec`（2026-12-16）
 
@@ -487,3 +500,23 @@ CLAUDE.md 的提交紀律與〈Before every commit〉的規則。
   DROP/ACCEPT/DROP；原本的值未記錄，但這是套件預設值，而且 ufw 未啟用時不生效。
 - 已刪除：WSL 內的建置目錄（402 MB）與 Windows 端的建置目錄（486 MB）。下載到 WSL
   `~/.cargo/registry` 的 crate 留在該共用快取中。
+
+### A7 — `e94b870`（2026-12-17）
+
+- 範圍：維護者於 2026-12-17 將 Docker 移出 A7。第一個勾選框依 WSL2 中實測的情境勾選
+  （見上方的部分紀錄）：ufw 未啟用、ufw 預設拒絕、ufw 加上放行規則，以及 WSL2 NAT。
+  依維護者 2026-12-16 的選擇，沒有使用攝影機網段上的 Linux 主機，也沒有使用真實攝影機。
+- `LIBRARY_GUIDE.md` 與 `LIBRARY_GUIDE_zh.md`：在「Unicast probes」之後新增「When
+  multicast discovery finds nothing」小節。每項陳述都對應實測的一列：預設拒絕時回傳
+  `Ok` 但沒有裝置、來源埠 3702 的 `UFW BLOCK` 紀錄、放行規則（照實際執行的指令列出，
+  並註明要替換子網路）、未加規則時單播仍找到替身攝影機，以及 WSL2 NAT 找到 0 台而
+  Windows 主機找到 181 台。小節也列出未實測的項目：Docker、firewalld、nftables，以及
+  穿過 WSL2 NAT 的單播。工作內容原本列出的「host 網路」解法未寫入，因為那屬於 Docker
+  情境。
+- `src/discovery.rs`：`probe` 新增 `# Empty results` 一節；`probe_result`、
+  `probe_result_on` 與 `probe_rounds` 連到該節。
+- 檢查：fmt、兩條 clippy、`--lib discovery`（56 個通過）、文件範例檢查（新小節使後面
+  區塊的行號移動，已重新產生 `tests/doc_examples.md`）、所有 doctest（217 個通過、4 個
+  ignored，另 5 個通過），以及 `RUSTDOCFLAGS="-D warnings"` 下的兩種 `cargo doc`。產生
+  的 `fn.probe_result.html` 連到 `fn.probe.html#empty-results`。
+- 未做：依 A7 工作內容，未改變探索行為、未偵測防火牆，CLI 也未修改。

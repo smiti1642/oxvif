@@ -2,10 +2,11 @@
 
 [English](downstream-adoption-plan.md) | [繁體中文](downstream-adoption-plan_zh.md)
 
-Status: IN PROGRESS — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
+Status: WORK PACKAGES DONE — written 2026-12-16; delivered 2026-12-16: A1 (`6b6f1c3`), A2
 (`ae59894`), A3 (`bc6fe4d`, with `8a3c8d5` and `26dfcec`), A4 (`e5ba41e`, with `cc5f4cd`),
-A5 (`b4344a6`) and A6 (`713e64a`). A7 open; it was added on 2026-12-16, and its WSL2 and firewall
-cases are measured (Docker waits for a Linux host).
+A5 (`b4344a6`) and A6 (`713e64a`); delivered 2026-12-17: A7 (`e94b870`), with Docker taken
+out of its scope by the maintainer. What is left is the release: the checks under
+[Acceptance](#acceptance) that run before 0.19.0. This file moves to `docs/done/` with it.
 Source baseline: `master` `13ac56efb88b4c185ba3e0ca2393b457f7f572b2`, workspace 0.18.0.
 This plan authorizes no version change, publication, push, or comment or issue
 on another project's repository.
@@ -221,6 +222,12 @@ Completion:
 Goal: a user whose multicast discovery finds nothing on a Linux server or in a
 container learns why and what to use instead (U11).
 
+**Scope change (maintainer, 2026-12-17):** Docker is out of A7's scope. The
+Docker bullet and the Docker cases below stay as written but were not measured,
+and the guide says Docker was not measured. The firewall and WSL2 cases were
+measured in WSL2 against a stand-in camera, not on a Linux host on the camera
+LAN, by the maintainer's choice on 2026-12-16; see A7's delivery evidence.
+
 Expected failure modes, to be confirmed by measurement before anything is
 written as fact:
 
@@ -253,11 +260,12 @@ Work:
 
 Completion:
 
-- [ ] Every case above measured on Linux and recorded in delivery evidence:
+- [x] Every case above measured on Linux and recorded in delivery evidence:
       distribution, firewall state, Docker network mode, call, and result.
-- [ ] The guide subsection is synchronized in both languages, and states only
+      Docker excepted, per the scope change above.
+- [x] The guide subsection is synchronized in both languages, and states only
       measured behaviour.
-- [ ] The probe functions' docs name the empty-result ambiguity; the code gate
+- [x] The probe functions' docs name the empty-result ambiguity; the code gate
       and both `cargo doc` forms under `RUSTDOCFLAGS="-D warnings"` pass.
 
 ## Delivery order
@@ -267,6 +275,7 @@ Completion:
 3. **A3** and **A6** are independent of the first two and can run in parallel.
 4. **A4** and **A5** last: they describe the final API from A1–A3.
 5. **A7** is independent of the others, but needs a Linux host on the camera LAN first.
+   It was measured in WSL2 instead; see the scope change in A7.
 
 A1 is breaking, so the version is **0.19.0**. Each work package is its own
 commit, following CLAUDE.md's commit discipline and its Before every commit rules.
@@ -427,6 +436,15 @@ Publishing still needs its own authorization, as stated at the top of this plan.
 - `4365866` (pushed to `develop`): lockfile moves for RUSTSEC-2026-0592, -0649,
   -0650 and -0659, published after 0.18.0, which failed CI's `cargo audit`. CI
   passed at that commit.
+- 2026-12-17, an audit of every example in the guides: `8cacf75` (camera's
+  `--auth` takes `user/pass`), `e040d15` (seven camera subcommands missing
+  from the guide, two from `camera.rs`'s header), `edfbb92` (the serde axum
+  handler named an undeclared `session`). Then `LIBRARY_GUIDE_zh.md` brought
+  to parity with the English guide (`deeb3a5`, merged in `aed2da3`); the
+  guides' Rust blocks compiled as doctests and every documented `oxvif`
+  command parsed by the CLI tests (`29e4458`, `5dbaf3b`, merged in `a7aaa71`);
+  and `334358c`, which made the Chinese guide's two capability listings valid
+  Rust after both merges.
 
 ### A3 addendum — `26dfcec` (2026-12-16)
 
@@ -567,3 +585,29 @@ Publishing still needs its own authorization, as stated at the top of this plan.
   these are the package defaults, and they have no effect while ufw is inactive.
 - Deleted: the WSL build directory (402 MB) and the Windows one (486 MB). The
   crates fetched into WSL's `~/.cargo/registry` stay in that shared cache.
+
+### A7 — `e94b870` (2026-12-17)
+
+- Scope: the maintainer took Docker out of A7 on 2026-12-17. The first box is
+  ticked on the cases measured in WSL2 (the partial entry above): ufw
+  inactive, ufw default deny, ufw with the allow rule, and WSL2 NAT. No Linux
+  host on the camera LAN and no real camera were used, by the maintainer's
+  choice on 2026-12-16.
+- `LIBRARY_GUIDE.md` and `LIBRARY_GUIDE_zh.md`: a subsection "When multicast
+  discovery finds nothing" after "Unicast probes". Each statement maps to a
+  row of the measurement: `Ok` with no devices under default deny, the
+  `UFW BLOCK` line with source port 3702, the allow rule (shown exactly as it
+  was run, with the subnet to replace), unicast finding the stand-in without
+  the rule, and WSL2 NAT 0 against the Windows host's 181. It names what was
+  not measured: Docker, firewalld, nftables, and unicast across the WSL2 NAT.
+  The fix "host networking" the work list proposed was left out, because it
+  is the Docker case.
+- `src/discovery.rs`: `probe` gained an `# Empty results` section;
+  `probe_result`, `probe_result_on` and `probe_rounds` link to it.
+- Checks: fmt, both clippy lines, `--lib discovery` (56 passed), the
+  doc-example guard (`tests/doc_examples.md` regenerated: the subsection moved
+  later blocks' line numbers), all doctests (217 passed, 4 ignored, plus 5),
+  and both `cargo doc` forms under `RUSTDOCFLAGS="-D warnings"`. The rendered
+  `fn.probe_result.html` links to `fn.probe.html#empty-results`.
+- Not done: no discovery behaviour changed, nothing detects a firewall, and
+  the CLI is unchanged, as A7's work list says.
