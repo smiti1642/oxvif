@@ -494,19 +494,19 @@ Retrieves all service endpoint URLs and feature flags. **Always call this first.
 ```rust
 let caps = client.get_capabilities().await?;
 
-caps.device.url        // Device management service
-caps.media.url         // Media service (profiles / stream URIs)
-caps.ptz.url           // PTZ service
-caps.events.url        // Events service
-caps.imaging.url       // Imaging service
-caps.analytics.url     // Analytics service
-caps.media2.url        // Media2 service (None on many cameras — use GetServices)
+let _ = caps.device.url;        // Device management service
+let _ = caps.media.url;         // Media service (profiles / stream URIs)
+let _ = caps.ptz.url;           // PTZ service
+let _ = caps.events.url;        // Events service
+let _ = caps.imaging.url;       // Imaging service
+let _ = caps.analytics.url;     // Analytics service
+let _ = caps.media2.url;        // Media2 service (None on many cameras — use GetServices)
 
-caps.device.system.firmware_upgrade
-caps.device.security.tls_1_2
-caps.device.security.dot1x          // from Security/Extension/Extension
-caps.media.streaming.rtp_rtsp_tcp
-caps.events.ws_pull_point
+let _ = caps.device.system.firmware_upgrade;
+let _ = caps.device.security.tls_1_2;
+let _ = caps.device.security.dot1x;          // from Security/Extension/Extension
+let _ = caps.media.streaming.rtp_rtsp_tcp;
+let _ = caps.events.ws_pull_point;
 ```
 
 `SecurityCapabilities` models all twelve members `tt:SecurityCapabilities`
@@ -541,10 +541,10 @@ whose `capabilities()` sends `GetServiceCapabilities`.
 ```rust
 let caps = client.device_get_service_capabilities().await?;
 
-caps.security.tls1_2                 // Option<bool>
-caps.security.max_users              // Option<u32>
-caps.system.user_config_not_supported
-caps.misc.map(|m| m.auxiliary_commands);  // what SendAuxiliaryCommand accepts
+let _ = caps.security.tls1_2;                 // Option<bool>
+let _ = caps.security.max_users;              // Option<u32>
+let _ = caps.system.user_config_not_supported;
+let _ = caps.misc.map(|m| m.auxiliary_commands);  // what SendAuxiliaryCommand accepts
 ```
 
 **Every flag is `Option<bool>`, not `bool`.** `None` means the device did not

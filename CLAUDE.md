@@ -114,16 +114,28 @@ gate, and only a release runs all of it.**
 
 | The commit touches | Run before committing |
 | --- | --- |
-| Only prose that nothing compiled reads — Markdown guides, plans, `CHANGELOG.md`, this file | No cargo command. Check the links and anchors you touched. |
+| Only prose that nothing compiled reads — plans, `CHANGELOG.md`, this file, and guide text outside the code blocks listed below the table | No cargo command. Check the links and anchors you touched. |
 | Code — any `.rs` file (its `//!` and `///` docs included), `Cargo.toml`, `Cargo.lock`, or any file that compiled code or a test reads | `cargo fmt`, both clippy lines, and [the tests that cover the change](#the-tests-that-cover-a-change) |
 | A release | [The full gate](#the-full-gate), then [Before every publish](#before-every-publish-additional-checks) |
 
 Before treating a doc as prose, check that nothing reads it: grep for
-`include_str!` and `read_to_string` naming it. At 2026-12-16 the only such docs
-are `docs/cli-maintenance.md` and `docs/cli-maintenance_zh.md`, read by
-`documented_maintenance_examples_parse` in `crates/oxvif-cli/src/main.rs`, and
-`docs/migration.md` and `docs/migration_zh.md`, whose Rust blocks `src/lib.rs`
-compiles as doctests (`cargo test --doc MigrationGuide`).
+`include_str!` and `read_to_string` naming it, and for its path in the file
+lists of the doc-example tests below. At 2026-12-17 these are read:
+
+- The Rust blocks of `docs/migration.md` and `docs/migration_zh.md`, which
+  `src/lib.rs` compiles as doctests (`cargo test --doc MigrationGuide`).
+- The Rust blocks of `README.md`, `LIBRARY_GUIDE.md`,
+  `docs/media-synchronization.md`, `docs/media2-frame-rate.md` and
+  `docs/mock-server.md`, each with its `_zh` counterpart, and of
+  `tests/fixtures/README.md`. `GUIDES` in `tests/doc_examples.rs` wraps them
+  into `tests/doc_examples.md`, which `src/lib.rs` compiles as doctests
+  (`cargo test --all-features --doc DocExampleDoctests`). After editing one of
+  those blocks, regenerate the file with
+  `OXVIF_BLESS_DOC_EXAMPLES=1 cargo test --all-features --test doc_examples`
+  and commit it; `wrapped_doc_examples_are_current` fails until you do. A block
+  that uses an undeclared name needs that name in `FREE_NAMES` there.
+- `docs/cli-maintenance.md` and `docs/cli-maintenance_zh.md`, read by
+  `documented_maintenance_examples_parse` in `crates/oxvif-cli/src/main.rs`.
 
 ### The tests that cover a change
 

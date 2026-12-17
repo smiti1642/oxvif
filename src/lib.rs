@@ -518,6 +518,20 @@ pub struct MigrationGuideDoctests;
 #[doc = include_str!("../docs/migration_zh.md")]
 pub struct MigrationGuideZhDoctests;
 
+// Compile the Rust blocks of the README, the library guide and the other public
+// guides the same way. Most of them are fragments, so `tests/doc_examples.rs`
+// wraps each one into `tests/doc_examples.md` and fails when that file is out of
+// date; regenerate it with
+// `OXVIF_BLESS_DOC_EXAMPLES=1 cargo test --all-features --test doc_examples`.
+#[cfg(all(
+    doctest,
+    feature = "metamorph-server",
+    feature = "health",
+    feature = "serde"
+))]
+#[doc = include_str!("../tests/doc_examples.md")]
+pub struct DocExampleDoctests;
+
 pub use client::{OnvifClient, notification_listener, notification_listener_with_peer};
 pub use discovery::{
     DiscoveredDevice, DiscoveryEvent, DiscoveryInterface, UnicastProbeMatch, UnicastProbeOptions,
