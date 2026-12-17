@@ -2796,11 +2796,16 @@ cargo run --example camera -- device-info            # manufacturer, model, firm
 cargo run --example camera -- device-management      # hostname, NTP, GetServices
 cargo run --example camera -- stream-uris            # tabular RTSP URI listing
 cargo run --example camera -- snapshot-uris          # tabular HTTP snapshot URI listing
+cargo run --example camera -- media-sync --profile Profile_1 # SetSynchronizationPoint on one profile (Media1)
+cargo run --example camera -- media-sync-media2 --profile Profile_1 # the same request through Media2
 cargo run --example camera -- system-datetime        # device clock and UTC offset
 cargo run --example camera -- ptz-presets            # list all PTZ presets
 cargo run --example camera -- ptz-status             # current pan/tilt/zoom position
 cargo run --example camera -- ptz-config             # PTZ configurations and nodes
 cargo run --example camera -- ptz-home               # go to / set PTZ home position
+cargo run --example camera -- ptz-tours            # preset tours: list, options, create/modify/run/delete
+cargo run --example camera -- ptz-aux              # PTZ vs Device SendAuxiliaryCommand, with discovery
+cargo run --example camera -- service-capabilities # GetServiceCapabilities on all nine services
 cargo run --example camera -- audio                  # audio sources and encoder configs
 cargo run --example camera -- imaging-focus          # focus status, move options, move/stop
 cargo run --example camera -- osd                    # on-screen display elements (list, create, delete)
@@ -2809,6 +2814,7 @@ cargo run --example camera -- video-config-media2    # H.265 encoder configs (Me
 cargo run --example camera -- imaging                # brightness, contrast, exposure settings
 cargo run --example camera -- events                 # subscribe, pull, renew, unsubscribe
 cargo run --example camera -- event-stream           # continuous event stream via event_stream()
+cargo run --example camera -- push-subscribe       # WS-BaseNotification push subscribe (listens on :8899, 60 s)
 cargo run --example camera -- recording              # list recordings, search, get replay URI
 cargo run --example camera -- recording-jobs         # recording jobs: list, create, set mode, delete
 cargo run --example camera -- users                  # list, create, delete device user accounts
@@ -2817,6 +2823,7 @@ cargo run --example camera -- relay-outputs          # list relay outputs and tr
 cargo run --example camera -- storage                # list storage configurations (SD/NAS)
 cargo run --example camera -- discovery-mode         # show and toggle WS-Discovery mode
 cargo run --example camera -- discovery              # WS-Discovery UDP multicast probe
+cargo run --example camera -- discovery-listen     # passively listen for Hello/Bye announcements (30 s)
 cargo run --example camera -- error-handling         # typed error variant matching demo
 cargo run --example camera -- healthcheck            # quick reachability + auth check
 ```

@@ -36,7 +36,9 @@
 //! cargo run --example camera -- recording
 //! cargo run --example camera -- recording-jobs
 //! cargo run --example camera -- event-stream
+//! cargo run --example camera -- push-subscribe
 //! cargo run --example camera -- discovery
+//! cargo run --example camera -- discovery-listen
 //! cargo run --example camera -- error-handling
 //! cargo run --example camera -- session
 //! cargo run --example camera -- users
