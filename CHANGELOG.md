@@ -40,6 +40,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `if-addrs` 0.15 -> 0.16 for WS-Discovery's interface enumeration. The new
   release adds a MAC address field and more platforms; the addresses oxvif
   reads are enumerated the same way.
+- `rtsp-types` 0.1.3 -> 0.2 for the RTSP client behind the stream probe,
+  talkback and recording replay, picking up upstream's parser fixes. oxvif's
+  own framing is unchanged: it still reads one `Content-Length` and enforces
+  its header and body limits before handing a message to the parser.
 
 ## [0.19.0]
 
