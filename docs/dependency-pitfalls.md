@@ -109,6 +109,37 @@ API behind `not(feature = …)`.
 
 ## Audit log
 
+### 0.19.0, 2026-12-18: digest_auth 0.4, if-addrs 0.16, rtsp-types 0.2, jsonschema 0.66
+
+Four direct dependencies moved one breaking version, one commit each
+(`bfe7453`, `7d972cb`, `b7b9d49`, `987d89f`). The same pre-publish audit also
+covers the lockfile-only move off yanked `serde` 1.0.229 and
+`pin-project-lite` 0.2.17 (`5b38e12`).
+
+| Update | Gated public items, old / new | Feature map |
+| --- | --- | --- |
+| digest_auth 0.3.1 → 0.4.0 | 0 / 0 | unchanged (`http` optional) |
+| if-addrs 0.15.0 → 0.16.0 | 0 / 0 | unchanged |
+| rtsp-types 0.1.3 → 0.2.0 | 0 / 0 | unchanged |
+| serde 1.0.229 → 1.0.230 | 3 / 3, identical | unchanged |
+| pin-project-lite 0.2.17 → 0.2.19 | 0 / 0 | unchanged |
+| jsonschema 0.56.0 → 0.66.1 (CLI dev-only) | 6 / 6, identical | adds `json-text` and `jsonb`; `arbitrary-precision` now pulls `fraction` instead of `num-bigint` |
+
+"Gated public items" counts `pub` declarations within two lines of a
+`cfg(not(feature …))`, by step 1 above, in the registry sources. No update adds
+or removes one, so no newly enabled feature can take away an API oxvif calls.
+The jsonschema feature changes stay in the test graph: `cargo tree --workspace
+--all-features -e normal,build --target all -i` prints nothing for regex,
+ahash or fancy-regex, which moved with it.
+
+`digest_auth` 0.3.1 stays locked as well: `diqwest` 3.2.0, its latest release
+and the SOAP transport's Digest support, still requires it. Re-resolving for
+0.4 also moved a dozen crates' `windows-sys` range dependencies onto 0.61.2;
+all three `windows-sys` versions stay locked.
+
+`keyring` stays at 3.6.3. The [disposition](#keyring-42-disposition) below
+still holds: only Windows has cross-version native evidence.
+
 ### Push integration, 2026-12-16: serde_json 1.0.157 and url 2.5.9
 
 CI's `cargo audit` failed on the first push after 0.18.0 because of advisories
