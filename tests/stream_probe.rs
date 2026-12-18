@@ -298,6 +298,59 @@ async fn refusal_malformed_correlation_auth_and_codec_are_distinct() {
     }
 }
 
+/// A camera set to a non-English locale may name its Digest realm in UTF-8.
+/// `digest_auth` 0.3.1 sliced the challenge by character index as though it
+/// were a byte index, so a multi-byte realm either panicked or garbled every
+/// parameter after it, and the probe never answered the challenge.
+#[tokio::test]
+async fn digest_challenge_with_a_non_ascii_realm_is_answered() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut stream = listener.accept().await.unwrap().0;
+        let (_, seq) = request(&mut stream, "OPTIONS").await;
+        response(&mut stream, seq, "200 OK", "", "").await;
+        let (_, seq) = request(&mut stream, "DESCRIBE").await;
+        response(
+            &mut stream,
+            seq,
+            "401 Unauthorized",
+            "WWW-Authenticate: Digest realm=\"攝影機-大門\", nonce=\"nonascii-7731\", qop=\"auth\"\r\n",
+            "",
+        )
+        .await;
+        let (second, seq) = request(&mut stream, "DESCRIBE").await;
+        response(&mut stream, seq, "401 Unauthorized", "", "").await;
+        let mut buf = [0; 1];
+        assert_eq!(stream.read(&mut buf).await.unwrap(), 0);
+        second
+    });
+    let report = probe(
+        &format!("rtsp://{addr}/stream"),
+        "http://127.0.0.1/device",
+        Some(("tester", "secret")),
+        &StreamProbeOptions::default(),
+    )
+    .await;
+    assert_eq!(report.describe, Outcome::AuthenticationRequired);
+    let second = server.await.unwrap();
+    let authorization = second
+        .lines()
+        .find(|line| line.to_ascii_lowercase().starts_with("authorization:"))
+        .unwrap_or_else(|| panic!("second DESCRIBE carries no Authorization:\n{second}"));
+    for expected in [
+        "Digest username=\"tester\"",
+        "realm=\"攝影機-大門\"",
+        "nonce=\"nonascii-7731\"",
+        "qop=auth",
+    ] {
+        assert!(
+            authorization.contains(expected),
+            "{expected} missing in {authorization}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn ipv6_and_verified_rtsps() {
     let listener = TcpListener::bind("[::1]:0").await.unwrap();

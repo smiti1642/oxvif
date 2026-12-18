@@ -20,6 +20,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **A Digest challenge with a non-ASCII realm no longer panics the RTSP
+  client.** The stream probe, the `health` liveness probes, talkback and
+  recording replay parsed the camera's `WWW-Authenticate` with `digest_auth`
+  0.3.1, which sliced it by character index as though that were a byte index.
+  A realm with a multi-byte character — a camera set to a Chinese locale, for
+  instance — panicked the calling task. `digest_auth` is now 0.4.0, which
+  parses it, and the probe answers the challenge. The SOAP transport never
+  panicked here: its Digest support comes from `diqwest` 3.2.0, still on
+  `digest_auth` 0.3.1 in its latest release, which reports a non-ASCII
+  challenge as a failed authentication.
+
 ## [0.19.0]
 
 [0.19.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md) · [繁體中文](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)
