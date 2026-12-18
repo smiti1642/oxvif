@@ -35,6 +35,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `digest_auth` 0.3.1 in its latest release, which reports a non-ASCII
   challenge as a failed authentication.
 
+### Changed
+
+- `if-addrs` 0.15 -> 0.16 for WS-Discovery's interface enumeration. The new
+  release adds a MAC address field and more platforms; the addresses oxvif
+  reads are enumerated the same way.
+
 ## [0.19.0]
 
 [0.19.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0.md) · [繁體中文](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)
