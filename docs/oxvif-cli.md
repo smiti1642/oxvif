@@ -67,7 +67,7 @@ APT and Homebrew packages are distributed only through channels explicitly
 listed in the project [`README`](../README.md#command-line-interface) after
 independent install/remove verification. Until a native channel is listed, use
 crates.io or a checksum-verified portable artifact from the matching GitHub Release. The
-platform verification summary is in the [0.18.0 release notes](releases/0.18.0.md#dependencies-and-verification).
+platform verification summary is in the [0.19.0 release notes](releases/0.19.0.md#dependencies-and-verification).
 
 Confirm the available command surface after installation:
 

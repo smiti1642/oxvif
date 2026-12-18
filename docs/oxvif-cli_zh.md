@@ -102,7 +102,7 @@ oxvif --help
 APT 與 Homebrew package 只透過專案
 [`README`](../README.md#command-line-interface) 明確列出、且已完成獨立安裝／移除驗證的
 channel 發布。原生 channel 尚未列出時，請使用 crates.io 或對應 GitHub Release 所附且可
-核對 checksum 的 portable artifact。 [0.18.0 平台驗證摘要](releases/0.18.0_zh.md#相依套件與驗收)
+核對 checksum 的 portable artifact。 [0.19.0 平台驗證摘要](releases/0.19.0_zh.md#相依套件與驗收)
 
 套件與執行檔名稱不同是刻意的：Cargo 使用 `oxvif-cli` 避免和 library crate `oxvif` 衝突，
 使用者則只需要記住 `oxvif <command>`。
