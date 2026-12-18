@@ -44,6 +44,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   talkback and recording replay, picking up upstream's parser fixes. oxvif's
   own framing is unchanged: it still reads one `Content-Length` and enforces
   its header and body limits before handing a message to the parser.
+- `jsonschema` 0.56 -> 0.66, used only by `oxvif-cli`'s tests to validate its
+  JSON output against its schemas.
 
 ## [0.19.0]
 
