@@ -47,7 +47,7 @@ jobs:
           fetch-depth: 0
       - name: Install pinned release toolchain
         uses: dtolnay/rust-toolchain@2eae45db285e407f22119950686d47e1101e071b # 1.88.0
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Verify tag and declared versions
         shell: bash
         env:
@@ -100,7 +100,7 @@ jobs:
       - name: Security audit
         run: cargo audit
       - name: Upload versioned JSON schemas
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oxvif-json-schema-v3
           path: crates/oxvif-cli/schema/*.json
@@ -126,7 +126,7 @@ jobs:
           ref: ${{ env.RELEASE_REF }}
       - name: Install pinned release toolchain
         uses: dtolnay/rust-toolchain@2eae45db285e407f22119950686d47e1101e071b # 1.88.0
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Verify unavailable Secret Service mapping (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -194,7 +194,7 @@ jobs:
         uses: dtolnay/rust-toolchain@2eae45db285e407f22119950686d47e1101e071b # 1.88.0
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.target }}
       - name: Install PE inspection tools
@@ -378,7 +378,7 @@ jobs:
           test ! -e /usr/bin/oxvif
           (cd dist && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")
       - name: Install Python for source inventory validation
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Prepare source inventory input
@@ -388,7 +388,7 @@ jobs:
           cp Cargo.lock Cargo.toml sbom-source/
           cp crates/oxvif-cli/Cargo.toml sbom-source/crates/oxvif-cli/
       - name: Generate source SPDX SBOM
-        uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: sbom-source
           artifact-name: ${{ matrix.archive }}-${{ env.RELEASE_LABEL }}-source-sbom.spdx.json
@@ -399,7 +399,7 @@ jobs:
         shell: bash
         run: python packaging/check_source_sbom.py Cargo.lock dist/${{ matrix.archive }}-${{ env.RELEASE_LABEL }}.source.spdx.json
       - name: Generate binary SPDX SBOM
-        uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: target/${{ matrix.target }}/release
           artifact-name: ${{ matrix.archive }}-${{ env.RELEASE_LABEL }}-sbom.spdx.json
@@ -415,7 +415,7 @@ jobs:
             dist/*.zip
             dist/*.deb
       - name: Upload prepared artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.archive }}-${{ env.RELEASE_LABEL }}
           path: |
@@ -440,7 +440,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: release-tooling
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -466,7 +466,7 @@ jobs:
           ruby -c Formula/oxvif.rb
           ! grep -q '@[A-Z_]*@' Formula/oxvif.rb
       - name: Upload formula staging artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oxvif-homebrew-formula-${{ env.RELEASE_LABEL }}
           path: Formula/oxvif.rb
@@ -486,11 +486,11 @@ jobs:
             archive: oxvif-macos-x86_64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: oxvif-homebrew-formula-${{ env.RELEASE_LABEL }}
           path: Formula
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ matrix.archive }}-${{ env.RELEASE_LABEL }}
           path: dist
@@ -571,7 +571,7 @@ jobs:
           hash -r
           ! command -v oxvif
       - name: Upload staged Homebrew bottle
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oxvif-homebrew-bottle-${{ matrix.archive }}-${{ env.RELEASE_LABEL }}
           path: |
@@ -589,7 +589,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: oxvif-linux-*-${{ env.RELEASE_LABEL }}
           path: dist
@@ -634,7 +634,7 @@ jobs:
           fi
           mv "$repository" repository
       - name: Upload signed APT staging repository
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oxvif-apt-repository-${{ env.RELEASE_LABEL }}
           path: repository
@@ -654,7 +654,7 @@ jobs:
             architecture: arm64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: oxvif-apt-repository-${{ env.RELEASE_LABEL }}
           path: repository
@@ -703,7 +703,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: downloads
       - name: Select public release assets
