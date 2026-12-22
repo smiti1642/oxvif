@@ -47,6 +47,12 @@ struct Subscription {
 }
 
 impl Runtime {
+    /// End every subscription. New ones get new endpoints, so a client that still
+    /// pulls from an old one is refused.
+    pub(crate) fn end_all(&mut self) {
+        self.subscriptions.clear();
+    }
+
     fn now(&self) -> u64 {
         #[cfg(test)]
         if let Some(now) = self.now_override {

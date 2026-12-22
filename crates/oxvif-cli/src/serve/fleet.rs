@@ -6,7 +6,7 @@ use std::{
     io::Read,
     net::Ipv4Addr,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use oxvif::mock::{DeviceState, Fleet, MockServer};
@@ -15,12 +15,13 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use url::Url;
 
+use super::contract::Failure;
 use crate::{
-    AppError, Application, CredentialStore, MemoryCredentialStore, NewDevice, RegistryStore,
-    credential_reference, validate_device_id,
+    AppError, Application, CredentialStore, ErrorCode, MemoryCredentialStore, NewDevice,
+    RegistryStore, credential_reference, validate_device_id,
 };
 
-const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DEVICES: usize = 256;
 
 #[derive(Debug, Deserialize)]
@@ -277,8 +278,18 @@ impl Device {
 
 /// Running simulated cameras with a registry and credentials of their own.
 pub(super) struct MockFleet {
-    fleet: Fleet,
+    /// `None` once stopped. The lock also keeps control operations apart.
+    running: Mutex<Option<Running>>,
+    members: Vec<Member>,
+    registry: RegistryStore,
+    credentials: Arc<MemoryCredentialStore>,
     exposed: bool,
+}
+
+struct Running {
+    fleet: Fleet,
+    /// The login that the registry holds for each member.
+    logins: Vec<Option<(String, String)>>,
     /// Holds the temporary registry; removed when the fleet stops.
     _registry: TempDir,
 }
@@ -302,6 +313,7 @@ impl MockFleet {
             let mut server = MockServer::builder()
                 .port(member.port)
                 .bind_ip(bind_ip)
+                .record_requests(true)
                 .initial_state(member.state.clone());
             if let Some(ip) = advertise_ip {
                 server = server.advertise_ip(ip);
@@ -318,7 +330,6 @@ impl MockFleet {
             .tempdir()
             .map_err(|error| AppError::registry_io(format!("No temporary registry: {error}")))?;
         let registry = RegistryStore::at(directory.path());
-        let credentials = Arc::new(MemoryCredentialStore::default());
         for (member, server) in members.iter().zip(fleet.devices()) {
             registry.add(NewDevice {
                 id: member.id.clone(),
@@ -326,49 +337,121 @@ impl MockFleet {
                 target: server.device_url().to_owned(),
                 tags: Vec::new(),
             })?;
-            register_login(&registry, &*credentials, &member.id, &member.state)?;
         }
-        Ok((
-            Self {
+        let fleet = Self {
+            running: Mutex::new(Some(Running {
                 fleet,
-                exposed: !bind_ip.is_loopback(),
+                logins: vec![None; members.len()],
                 _registry: directory,
-            },
-            Application::with_stores(registry, credentials),
-        ))
+            })),
+            members,
+            registry,
+            credentials: Arc::default(),
+            exposed: !bind_ip.is_loopback(),
+        };
+        if let Some(running) = &mut *fleet.running() {
+            for (index, member) in fleet.members.iter().enumerate() {
+                fleet.register_login(running, index, &member.state)?;
+            }
+        }
+        let application =
+            Application::with_stores(fleet.registry.clone(), fleet.credentials.clone());
+        Ok((fleet, application))
     }
 
     pub(super) const fn is_exposed(&self) -> bool {
         self.exposed
     }
 
-    pub(super) async fn shutdown(self) -> Result<(), AppError> {
-        self.fleet
+    fn running(&self) -> MutexGuard<'_, Option<Running>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn member(&self, id: &str) -> Result<usize, Failure> {
+        self.members
+            .iter()
+            .position(|member| member.id == id)
+            .ok_or(Failure::DeviceNotFound)
+    }
+
+    pub(super) fn on_device<T>(
+        &self,
+        id: &str,
+        operation: impl FnOnce(&MockServer) -> T,
+    ) -> Result<T, Failure> {
+        let index = self.member(id)?;
+        let running = self.running();
+        let running = running.as_ref().ok_or(STOPPED)?;
+        Ok(operation(&running.fleet.devices()[index]))
+    }
+
+    /// Give a camera another state, and the registry the login that goes with it.
+    pub(super) fn set_state(&self, id: &str, state: DeviceState) -> Result<(), Failure> {
+        let index = self.member(id)?;
+        let mut running = self.running();
+        let running = running.as_mut().ok_or(STOPPED)?;
+        self.register_login(running, index, &state)?;
+        running.fleet.devices()[index].device().replace(state);
+        Ok(())
+    }
+
+    /// Return every camera to its state at startup.
+    pub(super) fn reset(&self) -> Result<(), Failure> {
+        let mut running = self.running();
+        let running = running.as_mut().ok_or(STOPPED)?;
+        for (index, member) in self.members.iter().enumerate() {
+            self.register_login(running, index, &member.state)?;
+            let server = &running.fleet.devices()[index];
+            server.device().replace(member.state.clone());
+            server.clear_faults();
+            server.clear_requests();
+        }
+        Ok(())
+    }
+
+    /// Use the first administrator of the simulated camera, if it has one.
+    fn register_login(
+        &self,
+        running: &mut Running,
+        index: usize,
+        state: &DeviceState,
+    ) -> Result<(), AppError> {
+        let login = state
+            .users
+            .iter()
+            .find(|user| user.level == "Administrator" && !user.password.is_empty())
+            .map(|user| (user.username.clone(), user.password.clone()));
+        if running.logins[index] == login {
+            return Ok(());
+        }
+        let id = &self.members[index].id;
+        match &login {
+            Some((username, password)) => {
+                let reference = credential_reference(id);
+                self.credentials.set(&reference, password)?;
+                self.registry.set_credentials(id, username, &reference)?;
+            }
+            None => {
+                self.registry.clear_credentials(id)?;
+            }
+        }
+        running.logins[index] = login;
+        Ok(())
+    }
+
+    pub(super) async fn shutdown(&self) -> Result<(), AppError> {
+        let Some(running) = self.running().take() else {
+            return Ok(());
+        };
+        running
+            .fleet
             .shutdown()
             .await
             .map_err(|error| AppError::internal(format!("Mock fleet shutdown failed: {error}")))
     }
 }
 
-/// Use the first administrator of the simulated camera, if it has one.
-fn register_login(
-    registry: &RegistryStore,
-    credentials: &dyn CredentialStore,
-    id: &str,
-    state: &DeviceState,
-) -> Result<(), AppError> {
-    let Some(user) = state
-        .users
-        .iter()
-        .find(|user| user.level == "Administrator" && !user.password.is_empty())
-    else {
-        return Ok(());
-    };
-    let reference = credential_reference(id);
-    credentials.set(&reference, &user.password)?;
-    registry.set_credentials(id, &user.username, &reference)?;
-    Ok(())
-}
+const STOPPED: Failure = Failure::Service(ErrorCode::Internal);
 
 #[cfg(test)]
 mod tests {

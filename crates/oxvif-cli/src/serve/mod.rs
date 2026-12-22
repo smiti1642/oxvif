@@ -6,6 +6,7 @@
 
 mod api;
 mod contract;
+mod control;
 mod device;
 mod events;
 mod fleet;
@@ -104,6 +105,7 @@ pub fn load_token(path: &Path) -> Result<SecretString, AppError> {
 struct Service {
     devices: Arc<Devices>,
     events: Events,
+    fleet: Option<Arc<MockFleet>>,
     token: SecretString,
     log: Option<LogSink>,
     /// Differs for every start, so that IDs of two runs cannot be confused.
@@ -228,7 +230,6 @@ pub struct Server {
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
     service: Arc<Service>,
-    fleet: Option<MockFleet>,
 }
 
 impl Server {
@@ -259,12 +260,13 @@ impl Server {
         let service = Arc::new(Service {
             events: Events::new(devices.clone(), run),
             devices,
+            fleet: cameras.fleet.map(Arc::new),
             token: options.token,
             log: options.log,
             run,
             calls: AtomicU64::new(0),
         });
-        let router = api::router()
+        let router = api::router(service.fleet.is_some())
             .layer(from_fn_with_state(service.clone(), admit))
             .with_state(service.clone());
         let (stop, stopped) = oneshot::channel::<()>();
@@ -281,7 +283,6 @@ impl Server {
             stop,
             task,
             service,
-            fleet: cameras.fleet,
         })
     }
 
@@ -294,7 +295,7 @@ impl Server {
         serde_json::json!({
             "event": "ready",
             "url": self.url(),
-            "mode": if self.fleet.is_some() { "mock" } else { "gateway" },
+            "mode": if self.service.fleet.is_some() { "mock" } else { "gateway" },
             "version": env!("CARGO_PKG_VERSION"),
         })
         .to_string()
@@ -303,7 +304,8 @@ impl Server {
     /// Whether simulated cameras, which accept any login, are reachable from
     /// other machines.
     pub fn exposes_mock_cameras(&self) -> bool {
-        self.fleet.as_ref().is_some_and(MockFleet::is_exposed)
+        let fleet = self.service.fleet.as_ref();
+        fleet.is_some_and(|fleet| fleet.is_exposed())
     }
 
     /// Refuse new requests, end the event streams, let running requests finish
@@ -316,7 +318,7 @@ impl Server {
             task.abort();
             let _ = task.await;
         }
-        match self.fleet {
+        match &self.service.fleet {
             Some(fleet) => fleet.shutdown().await,
             None => Ok(()),
         }

@@ -24,9 +24,10 @@ use crate::mock::discovery_responder::DiscoveryResponder;
 use crate::mock::fault::{Code, Fault, MOCK_REQUEST_POLICY};
 use crate::mock::fault_injection::{FaultInjector, PendingFault};
 use crate::mock::policy::{AckOnlyOperation, AckOnlyPolicy};
+use crate::mock::request_log::{RecordedRequests, RequestLog};
 use crate::mock::responder::{Chain, RequestCtx};
 use crate::mock::snapshot;
-use crate::mock::state::{ChangeHook, DeviceState, MockState};
+use crate::mock::state::{ChangeHook, DeviceState, MockState, PendingIoEvent};
 
 const SOAP_CT: &str = "application/soap+xml; charset=utf-8";
 
@@ -37,10 +38,39 @@ struct Ctx {
     faults: Arc<FaultInjector>,
     enforce_auth: bool,
     ack_only: AckOnlyPolicy,
+    requests: Option<RequestLog>,
     /// A loaded camera clone to replay reads from (feature `metamorph`); `None`
     /// for a plain synthetic mock.
     #[cfg(feature = "metamorph")]
     replay: Option<ReplayHandle>,
+}
+
+impl Ctx {
+    /// Take a digital input through `states`. False if the token is unknown.
+    fn drive_digital_input(&self, token: &str, states: &[bool]) -> bool {
+        self.state.modify_returning_if(
+            |device| {
+                let Some(input) = device
+                    .digital_inputs
+                    .iter_mut()
+                    .find(|input| input.token == token)
+                else {
+                    return false;
+                };
+                for active in states {
+                    let state = if *active { "active" } else { "inactive" };
+                    input.logical_state = state.into();
+                    device.pending_io_events.push(PendingIoEvent {
+                        kind: "DigitalInput",
+                        token: token.to_owned(),
+                        logical_state: state.into(),
+                    });
+                }
+                true
+            },
+            |found| *found,
+        )
+    }
 }
 
 /// Replay state for a cloned camera served over the bound port: the recorded
@@ -62,6 +92,7 @@ pub struct MockServerBuilder {
     on_change: Option<ChangeHook>,
     enforce_auth: bool,
     ack_only: AckOnlyPolicy,
+    record_requests: bool,
     discoverable: Option<Vec<String>>,
     #[cfg(feature = "metamorph")]
     replay: Option<crate::metamorph::FixtureStore>,
@@ -156,6 +187,15 @@ impl MockServerBuilder {
         self
     }
 
+    /// Keep the SOAP requests that arrive, for tests that check what a client sent
+    /// (default `false`). Read them with [`MockServer::requests`]. The latest 1000
+    /// are kept, up to 8 MiB. Requests that the HTTP adapter refuses are not
+    /// recorded; requests that fail authentication or get an injected fault are.
+    pub fn record_requests(mut self, yes: bool) -> Self {
+        self.record_requests = yes;
+        self
+    }
+
     /// Answer WS-Discovery `Probe`s with the given ONVIF `scopes`
     /// (e.g. `onvif://www.onvif.org/name/MockCam`). Off by default.
     /// HTTP and XAddr default to loopback; explicit [`Self::bind_ip`] and
@@ -214,6 +254,7 @@ impl MockServerBuilder {
             faults: Arc::new(FaultInjector::new()),
             enforce_auth: self.enforce_auth,
             ack_only: self.ack_only,
+            requests: self.record_requests.then(RequestLog::default),
             #[cfg(feature = "metamorph")]
             replay: self.replay.map(|store| ReplayHandle {
                 store: Arc::new(store),
@@ -398,6 +439,35 @@ impl MockServer {
     pub fn clear_faults(&self) {
         self.ctx.faults.clear_all();
     }
+
+    /// The recorded requests, oldest first. Empty unless
+    /// [`MockServerBuilder::record_requests`] was set.
+    pub fn requests(&self) -> RecordedRequests {
+        self.ctx
+            .requests
+            .as_ref()
+            .map(RequestLog::snapshot)
+            .unwrap_or_default()
+    }
+
+    /// Forget the recorded requests.
+    pub fn clear_requests(&self) {
+        if let Some(requests) = &self.ctx.requests {
+            requests.clear();
+        }
+    }
+
+    /// Set a digital input and queue one `Device/Trigger/DigitalInput` event.
+    /// Returns `false` if the device has no input with this token.
+    pub fn set_digital_input(&self, token: &str, active: bool) -> bool {
+        self.ctx.drive_digital_input(token, &[active])
+    }
+
+    /// Set a digital input to active and back to inactive, with an event for each.
+    /// Returns `false` if the device has no input with this token.
+    pub fn pulse_digital_input(&self, token: &str) -> bool {
+        self.ctx.drive_digital_input(token, &[true, false])
+    }
 }
 
 impl Drop for MockServer {
@@ -444,6 +514,10 @@ async fn handle_soap(
             );
         }
     };
+
+    if let Some(requests) = &ctx.requests {
+        requests.record(&action, uri.path(), body_str);
+    }
 
     // Default pipeline: armed fault → auth gate → synthetic dispatch. With a
     // replay clone loaded, the replay responder is spliced in just ahead of the
@@ -540,38 +614,12 @@ async fn handle_digital_input_pulse(
     State(ctx): State<Arc<Ctx>>,
     Path(token): Path<String>,
 ) -> impl IntoResponse {
-    let exists = ctx
-        .state
-        .read()
-        .digital_inputs
-        .iter()
-        .any(|d| d.token == token);
-    if !exists {
+    if !ctx.drive_digital_input(&token, &[true, false]) {
         return (
             StatusCode::NOT_FOUND,
             format!("unknown digital input: {token}\n"),
         );
     }
-    ctx.state.modify(|s| {
-        if let Some(d) = s.digital_inputs.iter_mut().find(|d| d.token == token) {
-            d.logical_state = "active".into();
-        }
-        s.pending_io_events
-            .push(crate::mock::state::PendingIoEvent {
-                kind: "DigitalInput",
-                token: token.clone(),
-                logical_state: "active".into(),
-            });
-        if let Some(d) = s.digital_inputs.iter_mut().find(|d| d.token == token) {
-            d.logical_state = "inactive".into();
-        }
-        s.pending_io_events
-            .push(crate::mock::state::PendingIoEvent {
-                kind: "DigitalInput",
-                token: token.clone(),
-                logical_state: "inactive".into(),
-            });
-    });
     (StatusCode::OK, "pulsed\n".to_string())
 }
 
@@ -591,29 +639,12 @@ async fn handle_digital_input_set(
             "expected ?state=active or ?state=inactive\n".to_string(),
         );
     }
-    let exists = ctx
-        .state
-        .read()
-        .digital_inputs
-        .iter()
-        .any(|d| d.token == token);
-    if !exists {
+    if !ctx.drive_digital_input(&token, &[state_param == "active"]) {
         return (
             StatusCode::NOT_FOUND,
             format!("unknown digital input: {token}\n"),
         );
     }
-    ctx.state.modify(|s| {
-        if let Some(d) = s.digital_inputs.iter_mut().find(|d| d.token == token) {
-            d.logical_state = state_param.clone();
-        }
-        s.pending_io_events
-            .push(crate::mock::state::PendingIoEvent {
-                kind: "DigitalInput",
-                token: token.clone(),
-                logical_state: state_param.clone(),
-            });
-    });
     (StatusCode::OK, format!("set {state_param}\n"))
 }
 
@@ -729,5 +760,75 @@ mod tests {
             Some("changed-host"),
             "Set then Get must reflect the new value via synthetic COW"
         );
+    }
+
+    #[tokio::test]
+    async fn requests_are_recorded_on_demand_with_the_login_masked() {
+        let silent = MockServer::start().await.unwrap();
+        let client = |server: &MockServer| {
+            OnvifClient::new(server.device_url()).with_credentials("operator-41", "secret-42")
+        };
+        client(&silent).get_hostname().await.unwrap();
+        assert_eq!(silent.requests(), Default::default());
+
+        let server = MockServer::builder()
+            .record_requests(true)
+            .enforce_auth(true)
+            .start()
+            .await
+            .unwrap();
+        client(&server).get_hostname().await.unwrap_err();
+        client(&server)
+            .set_hostname("recorded-43")
+            .await
+            .unwrap_err();
+        let recorded = server.requests();
+        assert_eq!((recorded.requests.len(), recorded.dropped), (2, 0));
+        let last = &recorded.requests[1];
+        assert_eq!(
+            last.action,
+            "http://www.onvif.org/ver10/device/wsdl/SetHostname"
+        );
+        assert_eq!(last.path, "/onvif/device");
+        assert!(last.body.contains("recorded-43") && last.body.contains("operator-41"));
+        assert_eq!(last.body.matches("[masked]").count(), 2);
+        server.clear_requests();
+        assert_eq!(server.requests(), Default::default());
+    }
+
+    #[tokio::test]
+    async fn a_replaced_state_ends_subscriptions_and_forgets_their_events() {
+        let server = MockServer::start().await.unwrap();
+        let client = OnvifClient::new(server.device_url());
+        let events = format!("{}/onvif/events", server.base_url());
+        let subscribe = || client.create_pull_point_subscription(&events, None, Some("PT60S"));
+        let old = subscribe().await.unwrap().reference_url;
+        assert!(server.set_digital_input("DigitalInput_2", true));
+        assert!(!server.set_digital_input("DigitalInput_3", true));
+        assert_eq!(server.device().read().pending_io_events.len(), 1);
+
+        let state = crate::mock::DeviceState {
+            hostname: "replaced-44".into(),
+            ..Default::default()
+        };
+        server.device().replace(state);
+        let hostname = client.get_hostname().await.unwrap().name;
+        assert_eq!(hostname.as_deref(), Some("replaced-44"));
+        assert_eq!(
+            server.device().read().digital_inputs[1].logical_state,
+            "inactive"
+        );
+        let new = subscribe().await.unwrap().reference_url;
+        assert_ne!(new, old);
+        client.pull_messages(&old, "PT0S", 1).await.unwrap_err();
+        assert!(server.pulse_digital_input("DigitalInput_2"));
+        let values: Vec<_> = client
+            .pull_messages(&new, "PT0S", 8)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|event| event.data["LogicalState"].clone())
+            .collect();
+        assert_eq!(values, ["true", "false"]);
     }
 }

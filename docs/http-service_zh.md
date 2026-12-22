@@ -17,6 +17,7 @@
 | [攝影機憑證](#攝影機憑證) | 憑證庫或 secret 目錄 |
 | [限制](#限制) | 並行數、session、錯誤密碼 |
 | [模擬攝影機](#模擬攝影機) | 測試用的 `--mock` |
+| [由測試控制](#由測試控制) | 重設、準備狀態、讓請求失敗、檢查請求 |
 | [執行](#執行) | 就緒訊息、日誌、停止 |
 | [安全邊界](#安全邊界) | 保護了什麼、沒有保護什麼 |
 
@@ -216,6 +217,45 @@ oxvif serve --mock cameras.toml --token-file oxvif-token --listen 127.0.0.1:0
 
 檔案沒有指定埠時會使用空閒的埠，所以多個測試可以同時執行。檔案格式，以及如何讓 VMS 使用這些模擬
 攝影機，見 [Mock Fleet 指南](mock-fleet_zh.md)。
+
+## 由測試控制
+
+使用 `--mock` 時，任何語言的測試套件都可以準備攝影機的狀態、讓請求失敗，並檢查受測程式送出了什麼。
+受測程式自行連線到攝影機，位址是 `/v1/devices/{id}` 的 `target`。
+
+| 請求 | 作用 |
+| --- | --- |
+| `POST /v1/mock/reset` | 所有攝影機回到啟動時的狀態，並清除注入的錯誤、請求紀錄、訂閱和帳密停用。 |
+| `GET /v1/mock/devices/{id}/state` | 攝影機的完整狀態。 |
+| `PUT /v1/mock/devices/{id}/state` | 更換狀態，相當於攝影機以新狀態重新開機。 |
+| `POST /v1/mock/devices/{id}/faults` | 下一個 SOAP action 以 `action` 結尾的請求會失敗，只生效一次。 |
+| `DELETE /v1/mock/devices/{id}/faults` | 清除尚未用掉的錯誤。 |
+| `POST /v1/mock/devices/{id}/digital-inputs/{token}` | `{"state": "active"}`、`"inactive"` 或 `"pulse"`；攝影機會送出事件。 |
+| `GET /v1/mock/devices/{id}/requests` | 收到的 SOAP 請求，由舊到新。 |
+| `DELETE /v1/mock/devices/{id}/requests` | 清除請求紀錄。 |
+
+每個測試開始前先呼叫 `reset`。要更改攝影機時，先讀取狀態，修改後再送回：
+
+```sh
+AUTH="Authorization: Bearer $(cat oxvif-token)"
+curl -X POST -H "$AUTH" http://127.0.0.1:8787/v1/mock/reset
+curl -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"action": "GetProfiles", "code": "ter:NotAuthorized", "reason": "Injected"}' \
+  http://127.0.0.1:8787/v1/mock/devices/yard/faults
+```
+
+`PUT` 也接受 `state_file` 的 TOML，標頭為 `Content-Type: application/toml`；省略的欄位使用出廠值。
+**狀態內容是這個 oxvif 版本的內部模型，任何版本都可能改變**，不像 `/v1` 的其他部分。請把準備好的
+狀態和測試放在一起，並固定 oxvif 的版本。
+
+每台攝影機保留最近 1000 筆請求，最多 8 MiB；`dropped` 是已捨棄的筆數。密碼摘要和 nonce 會遮罩。
+服務自己送給攝影機的請求也會記錄。
+
+沒有 `--mock` 時，這些路徑不存在。模擬攝影機不檢查帳密，要測試登入被拒時，請注入
+`ter:NotAuthorized`。
+[`mock_service.py`](../crates/oxvif-cli/examples/http-service/python/mock_service.py) 為 Python 的
+`unittest` 包裝了上述功能，使用方式見
+[`test_your_client.py`](../crates/oxvif-cli/examples/http-service/python/test_your_client.py)。
 
 ## 執行
 

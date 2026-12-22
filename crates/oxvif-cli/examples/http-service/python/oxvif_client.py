@@ -29,11 +29,15 @@ class Client:
         self._headers = {"Authorization": f"Bearer {token}"}
         self._timeout = timeout
 
-    def _open(self, path, query=(), headers=()):
+    def _open(self, path, query=(), headers=(), method="GET", body=None):
         url = self._url + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        request = urllib.request.Request(url, headers={**self._headers, **dict(headers)})
+        headers = {**self._headers, **dict(headers)}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(body).encode()
+        request = urllib.request.Request(url, body, headers, method=method)
         try:
             return urllib.request.urlopen(request, timeout=self._timeout)
         except urllib.error.HTTPError as answer:
@@ -49,6 +53,9 @@ class Client:
     def data(self, path, **query):
         """Return the `data` of a JSON answer."""
         return json.loads(self.request(path, **query))["data"]
+
+    def device(self, device):
+        return self.data(f"/v1/devices/{device}")
 
     def devices(self):
         return self.data("/v1/devices")["devices"]

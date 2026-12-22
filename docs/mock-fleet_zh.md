@@ -110,6 +110,8 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
   非零退出碼。
 - Ctrl+C 先停止探索，再等待 HTTP 關閉。不支援熱重載、動態成員、自動狀態回寫
   或程序監管。
+- 測試可以重設攝影機、更換單一攝影機的狀態、注入錯誤，並讀取收到的請求；見
+  [由測試控制](http-service_zh.md#由測試控制)。
 - 共用探索限制封包為 16 KiB，逐成員回覆並抑制近期重複 Probe。這不是完整
   WS-Discovery 相容實作：未實作 scope 比對、Hello／Bye、Resolve 或持久化開機計數。
 - 既有 `mock_server` 持久化範例與短暫執行的 `mock_fleet` 範例維持原行為。

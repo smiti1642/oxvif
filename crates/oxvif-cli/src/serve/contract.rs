@@ -82,6 +82,7 @@ pub(super) enum Failure {
     MethodNotAllowed,
     DeviceNotFound,
     ProfileNotFound,
+    DigitalInputNotFound,
     Device(DeviceFailure),
     /// The service itself failed; the code says which part.
     Service(ErrorCode),
@@ -145,7 +146,10 @@ impl Failure {
             Self::InvalidArgument(_) => StatusCode::BAD_REQUEST,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
-            Self::NotFound | Self::DeviceNotFound | Self::ProfileNotFound => StatusCode::NOT_FOUND,
+            Self::NotFound
+            | Self::DeviceNotFound
+            | Self::ProfileNotFound
+            | Self::DigitalInputNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Service(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Device(failure) => match failure.reason {
@@ -196,6 +200,12 @@ impl Failure {
             Self::ProfileNotFound => (
                 "PROFILE_NOT_FOUND",
                 "The device has no media profile with this token.".to_owned(),
+                false,
+                None,
+            ),
+            Self::DigitalInputNotFound => (
+                "DIGITAL_INPUT_NOT_FOUND",
+                "The device has no digital input with this token.".to_owned(),
                 false,
                 None,
             ),

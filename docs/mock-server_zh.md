@@ -77,6 +77,7 @@ Server 在背景 task 中執行，並於 `MockServer` 被 drop 時關閉，因�
 | `.initial_state(DeviceState)` | factory default | 設定完整初始裝置 |
 | `.on_change(ChangeHook)` | 無 | 每次 mutation 後觸發，可供持久化；server 本身不存取檔案系統 |
 | `.enforce_auth(bool)` | `false` | 要求 WS-Security `PasswordDigest` |
+| `.record_requests(bool)` | `false` | 保留最近的請求，見 [§10.3](#103-請求紀錄) |
 | `.discoverable(Vec<String>)` | 關閉 | 使用指定 scope，於 UDP `3702` 回應 WS-Discovery `Probe` |
 | `.replay(FixtureStore)` | 無 | 提供錄製的攝影機 clone；需要 `metamorph` feature |
 
@@ -315,7 +316,7 @@ volatile cache。重播 literal token 的測試，成功案例應各自產生新
 
 ## 5. 狀態模型
 
-`DeviceState`（`src/mock/state.rs`）為具有 35 個欄位的 flat serde struct，其中 32 個持久化、3 個僅供 runtime 使用。`MockState` 以 lock 包裝此狀態，並提供 `read()`、`modify()`、`modify_returning()` 與 `set_on_change()`。
+`DeviceState`（`src/mock/state.rs`）為具有 35 個欄位的 flat serde struct，其中 32 個持久化、3 個僅供 runtime 使用。`MockState` 以 lock 包裝此狀態，並提供 `read()`、`modify()`、`modify_returning()`、`replace()` 與 `set_on_change()`。`replace()` 相當於重新開機，會一併結束訂閱、搜尋與匯出。
 
 所有持久化欄位都有 `#[serde(default = …)]`，因此可載入部分 JSON snapshot，其餘欄位會套用 factory fixture。
 
@@ -829,6 +830,25 @@ server.clear_faults();
 | `/mock/digital-input/{token}/set` | POST | 固定目前狀態 |
 
 缺少 `action` 會回傳 `400`。`/admin` **沒有驗證機制**；請維持預設 loopback binding，切勿對外暴露。
+
+`oxvif serve --mock` 以 JSON 提供相同及更多的功能，並需要 token；見[由測試控制](http-service_zh.md#由測試控制)。
+
+### 10.3 請求紀錄
+
+```rust
+let server = MockServer::builder().record_requests(true).start().await?;
+// … run the program under test against server.device_url() …
+let recorded = server.requests();
+assert!(recorded.requests.iter().any(|r| r.action.ends_with("GetProfiles")));
+server.clear_requests();
+```
+
+每筆包含 SOAP `action`、HTTP `path` 與 `body`。保留最近 1000 筆，最多 8 MiB；`dropped` 是已捨棄的筆數。
+`Password` 與 `Nonce` 元素的內容會換成 `[masked]`；不是 well-formed XML 的 body 會留空。被注入 Fault 或
+驗證失敗的請求也會記錄；被 HTTP adapter 拒絕的不會。
+
+`server.set_digital_input(token, active)` 與 `server.pulse_digital_input(token)` 的作用和上述兩個
+digital-input 端點相同。
 
 ---
 

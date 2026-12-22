@@ -19,6 +19,7 @@ a caller gets the RTSP address and connects to the camera itself.
 | [Camera credentials](#camera-credentials) | Credential store or a directory of secrets |
 | [Limits](#limits) | Concurrency, sessions, wrong passwords |
 | [Simulated cameras](#simulated-cameras) | `--mock` for tests |
+| [Control from a test](#control-from-a-test) | Reset, prepare, let fail, inspect |
 | [Running it](#running-it) | Ready line, log, shutdown |
 | [Security boundaries](#security-boundaries) | What is protected and what is not |
 
@@ -240,6 +241,50 @@ oxvif serve --mock cameras.toml --token-file oxvif-token --listen 127.0.0.1:0
 Ports are free ones unless the file sets them, so several test runs can work side
 by side. The [Mock Fleet guide](mock-fleet.md) describes the file, and how to
 offer the simulated cameras to a VMS.
+
+## Control from a test
+
+With `--mock`, a test suite in any language can prepare the cameras, let requests
+fail, and see what its program sent. The program under test connects to the camera
+itself; its address is `target` in `/v1/devices/{id}`.
+
+| Request | Effect |
+| --- | --- |
+| `POST /v1/mock/reset` | All cameras return to their state at startup. Injected faults, recorded requests, subscriptions and login pauses are gone. |
+| `GET /v1/mock/devices/{id}/state` | What the camera is made of. |
+| `PUT /v1/mock/devices/{id}/state` | Replaces it, as if the camera had been restarted with it. |
+| `POST /v1/mock/devices/{id}/faults` | The next request whose SOAP action ends with `action` fails, once. |
+| `DELETE /v1/mock/devices/{id}/faults` | Drops faults that have not been used. |
+| `POST /v1/mock/devices/{id}/digital-inputs/{token}` | `{"state": "active"}`, `"inactive"` or `"pulse"`. The camera sends an event. |
+| `GET /v1/mock/devices/{id}/requests` | The SOAP requests that arrived, oldest first. |
+| `DELETE /v1/mock/devices/{id}/requests` | Forgets them. |
+
+Call `reset` before each test. To change a camera, read its state, modify it and
+send it back:
+
+```sh
+AUTH="Authorization: Bearer $(cat oxvif-token)"
+curl -X POST -H "$AUTH" http://127.0.0.1:8787/v1/mock/reset
+curl -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"action": "GetProfiles", "code": "ter:NotAuthorized", "reason": "Injected"}' \
+  http://127.0.0.1:8787/v1/mock/devices/yard/faults
+```
+
+`PUT` also takes the TOML of a `state_file` with `Content-Type: application/toml`.
+Fields that are left out get the factory value. **The state is the internal model
+of this oxvif version and can change in any release**, unlike the rest of `/v1`.
+Keep prepared states next to the tests, and pin the version of oxvif.
+
+The latest 1000 requests of a camera are kept, up to 8 MiB; `dropped` counts older
+ones. Password digests and nonces are masked. Requests that the service itself
+sends to the camera are recorded too.
+
+Without `--mock` these paths do not exist. The simulated cameras do not check the
+login, so inject `ter:NotAuthorized` to test a refusal.
+[`mock_service.py`](../crates/oxvif-cli/examples/http-service/python/mock_service.py)
+wraps all of this for Python's `unittest`, and
+[`test_your_client.py`](../crates/oxvif-cli/examples/http-service/python/test_your_client.py)
+uses it.
 
 ## Running it
 

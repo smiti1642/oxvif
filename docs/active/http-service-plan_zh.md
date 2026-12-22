@@ -283,17 +283,27 @@ socket 塞滿 1024 筆事件。兩種語言的範例都實際跑過，包括服�
 | 斷言 client 送了什麼 | 沒有 | 可查詢與清除請求紀錄；密碼摘要和 nonce 先遮罩 |
 | 讓回應缺少某個欄位，模擬不完整的裝置 | 沒有 | **不在本階段**。會和 [backlog F05](post-0.17-backlog.md) 的注入設計重疊，另行決定 |
 
-- [ ] `POST /v1/mock/reset`
-- [ ] `PUT /v1/mock/devices/{id}/state`：內容與 `state_file` 相同。這個格式隨 oxvif 版本改變，
+- [x] `POST /v1/mock/reset`（`serve/control.rs`）
+- [x] `GET`／`PUT /v1/mock/devices/{id}/state`：內容與 `state_file` 相同。這個格式隨 oxvif 版本改變，
       文件要寫明不受 `/v1` 相容性承諾保護。
-- [ ] `POST`／`DELETE /v1/mock/devices/{id}/faults`
-- [ ] `POST /v1/mock/devices/{id}/digital-inputs/{token}`
-- [ ] `GET`／`DELETE /v1/mock/devices/{id}/requests`
+- [x] `POST`／`DELETE /v1/mock/devices/{id}/faults`
+- [x] `POST /v1/mock/devices/{id}/digital-inputs/{token}`
+- [x] `GET`／`DELETE /v1/mock/devices/{id}/requests`
 
 Fleet 成員在執行中增減、persona 切換和 clone 載入仍屬 [Metamorph M4](metamorph.md)，不在本階段。
 
 **驗收**：非 Rust 範例測試依序完成「重設、設定狀態、注入錯誤、連線、檢查請求紀錄」，兩個測試之間
 沒有殘留狀態；gateway 模式下所有 `/v1/mock` 路徑都是 404。
+
+**結果（2026-12-22）**：全部通過。非 Rust 範例是
+[`test_your_client.py`](../../crates/oxvif-cli/examples/http-service/python/test_your_client.py)，在三個平台的
+CI 執行；服務端測試在 [`tests/service/control.rs`](../../crates/oxvif-cli/tests/service/control.rs)。
+
+與原設計的差異：
+
+- 多了 `GET …/state`。沒有它，測試只能提供整份狀態，無法只改一個欄位。
+- `PUT …/state` 接受 JSON 和 TOML，因為多數測試語言內建的是 JSON。
+- `reset` 也會清除服務對錯誤帳密的暫停，否則前一個測試注入的 `ter:NotAuthorized` 會影響下一個測試。
 
 ### H5 — 部署與維運
 

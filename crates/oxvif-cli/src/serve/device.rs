@@ -164,6 +164,12 @@ impl Devices {
         })
     }
 
+    /// Drop all sessions and login pauses. A simulated camera can be told to refuse
+    /// a login, and the pause after that must not reach the next test.
+    pub(super) fn forget_all(&self) {
+        self.slots().clear();
+    }
+
     /// Address and login of a registered device as they are now.
     pub(super) async fn identity(&self, id: &str) -> Result<Identity, Failure> {
         Ok(Identity::of(&self.resolve(id).await?))

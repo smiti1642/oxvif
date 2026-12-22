@@ -93,6 +93,7 @@ binds `127.0.0.1:0`; use `MockServer::builder().port(8080)` for a fixed port
 | `.initial_state(DeviceState)` | factory defaults | Seed the whole device. |
 | `.on_change(ChangeHook)` | none | Fired after every mutation — the seam for persistence. The server itself never touches the filesystem. |
 | `.enforce_auth(bool)` | `false` | Require WS-Security `PasswordDigest`. |
+| `.record_requests(bool)` | `false` | Keep the latest requests; see [§10.3](#103-recorded-requests). |
 | `.discoverable(Vec<String>)` | off | Answer WS-Discovery `Probe` on UDP `3702` with the given scopes. |
 | `.replay(FixtureStore)` | none | Serve a recorded camera clone (`metamorph` feature). |
 
@@ -386,7 +387,8 @@ SOAP authentication runs. Public Fault classification and auth-off defaults are 
 
 `DeviceState` (`src/mock/state.rs`) is a flat serde struct — 35 fields: 32
 persisted, 3 runtime-only. `MockState` wraps it in a lock exposing
-`read()`, `modify()`, `modify_returning()` and `set_on_change()`.
+`read()`, `modify()`, `modify_returning()`, `replace()` and `set_on_change()`.
+`replace()` acts like a restart: it also ends subscriptions, searches and exports.
 
 Every persisted field carries `#[serde(default = …)]`, so a partial JSON
 snapshot loads and the rest falls back to the factory fixture.
@@ -1355,6 +1357,28 @@ failure paths.
 
 **There is no authentication on `/admin`.** Bind the mock to loopback (the
 default) and do not expose it.
+
+`oxvif serve --mock` offers the same and more as JSON, with a token; see
+[Control from a test](http-service.md#control-from-a-test).
+
+### 10.3 Recorded requests
+
+```rust
+let server = MockServer::builder().record_requests(true).start().await?;
+// … run the program under test against server.device_url() …
+let recorded = server.requests();
+assert!(recorded.requests.iter().any(|r| r.action.ends_with("GetProfiles")));
+server.clear_requests();
+```
+
+Each entry has the SOAP `action`, the HTTP `path` and the `body`. The latest 1000
+requests are kept, up to 8 MiB; `dropped` counts older ones. The contents of
+`Password` and `Nonce` elements are replaced with `[masked]`. A body that is not
+well-formed XML is left empty. Requests that get an injected fault or fail
+authentication are recorded; those that the HTTP adapter refuses are not.
+
+`server.set_digital_input(token, active)` and `server.pulse_digital_input(token)`
+do what the two digital-input endpoints do.
 
 ---
 

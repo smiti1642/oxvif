@@ -35,7 +35,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   missing. See the
   [HTTP service guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md).
 - `oxvif serve --mock` offers simulated cameras from a TOML file instead, for test
-  suites in any language.
+  suites in any language. A test can reset them, replace the state of one, let the
+  next request fail, switch a digital input, and read the SOAP requests that
+  arrived, with masked passwords.
+- Mock server: `MockServerBuilder::record_requests`, `MockServer::requests` and
+  `clear_requests`, `MockServer::set_digital_input` and `pulse_digital_input`, and
+  `MockState::replace`, which gives a running device another state as if it had been
+  restarted.
 - `oxvif serve --credentials-dir` reads camera passwords from a directory that
   another tool manages, for hosts without a credential store. There is still no
   automatic fallback to files.

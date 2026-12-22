@@ -23,6 +23,7 @@ use super::{
         ErrorResponse, Failure, Liveness, MediaProfileList, Meta, StreamUri, Success, Warning,
         service_name, without_userinfo,
     },
+    control,
 };
 use crate::{device_read, validate_device_id};
 
@@ -44,7 +45,7 @@ pub(super) struct Outcome {
     pub(super) reason: Option<&'static str>,
 }
 
-type DeviceId = Result<Path<String>, PathRejection>;
+pub(super) type DeviceId = Result<Path<String>, PathRejection>;
 type ProfileToken = Result<Query<ProfileQuery>, QueryRejection>;
 
 #[derive(Deserialize)]
@@ -83,7 +84,7 @@ impl Call {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    fn outcome(self, reason: Option<&'static str>, mut response: Response) -> Response {
+    pub(super) fn outcome(self, reason: Option<&'static str>, mut response: Response) -> Response {
         response.extensions_mut().insert(Outcome {
             device_id: self.device_id,
             reason,
@@ -116,7 +117,10 @@ impl Call {
     pub(super) fn fail(mut self, failure: Failure) -> Response {
         // Only a registered ID is repeated in the answer and in the log. An
         // unknown one can be anything, including a misplaced secret.
-        if !matches!(failure, Failure::Device(_) | Failure::ProfileNotFound) {
+        if !matches!(
+            failure,
+            Failure::Device(_) | Failure::ProfileNotFound | Failure::DigitalInputNotFound
+        ) {
             self.device_id = None;
         }
         let status = failure.status();
@@ -143,8 +147,8 @@ impl Call {
 
 pub(super) const LIVENESS_PATH: &str = "/healthz";
 
-pub(super) fn router() -> Router<Arc<Service>> {
-    Router::new()
+pub(super) fn router(is_mock: bool) -> Router<Arc<Service>> {
+    let router = Router::new()
         .route(LIVENESS_PATH, get(liveness))
         .route("/openapi.json", get(openapi))
         .route("/v1/devices", get(devices))
@@ -155,7 +159,13 @@ pub(super) fn router() -> Router<Arc<Service>> {
         .route("/v1/devices/{id}/stream-uri", get(stream_uri))
         .route("/v1/devices/{id}/snapshot", get(snapshot))
         .route("/v1/devices/{id}/health", get(health))
-        .route("/v1/devices/{id}/events", get(events))
+        .route("/v1/devices/{id}/events", get(events));
+    let router = if is_mock {
+        router.merge(control::router())
+    } else {
+        router
+    };
+    router
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
 }

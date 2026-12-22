@@ -25,9 +25,13 @@ python3 python/watch_events.py http://127.0.0.1:8787 oxvif-token yard
 dotnet run --project csharp -- http://127.0.0.1:8787 oxvif-token yard
 ```
 
-`python/test_service.py` shows how a test suite starts the service itself. Set
-`OXVIF` to the executable if it is not on the `PATH`:
+## In a test suite
+
+`python/mock_service.py` starts the service with simulated cameras, returns them
+to a known state, lets requests fail, and shows what a camera received.
+`python/test_your_client.py` uses it to test a program that talks ONVIF itself.
+Set `OXVIF` to the executable if it is not on the `PATH`:
 
 ```sh
-python3 python/test_service.py
+python3 -m unittest discover -s python
 ```

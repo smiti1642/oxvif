@@ -29,6 +29,9 @@ async fn every_documented_endpoint_answers_and_every_route_is_documented() {
 
     let mut called = 0;
     for (pattern, path) in document["paths"].as_object().unwrap() {
+        if pattern.starts_with("/v1/mock/") {
+            continue;
+        }
         let mut url = pattern.replace("{id}", "yard");
         let parameters = path["get"]["parameters"].as_array();
         if parameters.is_some_and(|all| all.iter().any(|p| p["name"] == "profile")) {
@@ -48,16 +51,22 @@ async fn every_documented_endpoint_answers_and_every_route_is_documented() {
         called += 1;
     }
 
-    let routes: Vec<_> = include_str!("../../src/serve/api.rs")
-        .split(".route(")
-        .skip(1)
-        .map(|rest| match rest.split_once(',').unwrap().0.trim() {
-            "LIVENESS_PATH" => "/healthz",
-            literal => literal.trim_matches('"'),
-        })
-        .collect();
-    assert_eq!(routes.len(), called);
-    for route in routes {
+    let routes = |source: &'static str| -> Vec<_> {
+        source
+            .split(".route(")
+            .skip(1)
+            .map(|rest| match rest.split_once(',').unwrap().0.trim() {
+                "LIVENESS_PATH" => "/healthz",
+                literal => literal.trim_matches('"'),
+            })
+            .collect()
+    };
+    let read = routes(include_str!("../../src/serve/api.rs"));
+    assert_eq!(read.len(), called);
+    let control = routes(include_str!("../../src/serve/control.rs"));
+    let documented = document["paths"].as_object().unwrap().len();
+    assert_eq!(read.len() + control.len(), documented);
+    for route in read.into_iter().chain(control) {
         assert!(document["paths"][route].is_object(), "{route}");
     }
 }

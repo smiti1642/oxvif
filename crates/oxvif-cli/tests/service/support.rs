@@ -12,7 +12,7 @@ use axum::{
     Router,
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode, Uri, header},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use oxvif::mock::{DeviceState, MockServer};
@@ -399,6 +399,10 @@ impl EventStream {
         if let Some(id) = last_event_id {
             request = request.header("Last-Event-ID", id);
         }
+        Self::of(request).await
+    }
+
+    pub async fn of(request: reqwest::RequestBuilder) -> Self {
         let response = request.send().await.unwrap();
         assert_eq!(response.status(), 200);
         assert_eq!(
@@ -435,14 +439,23 @@ impl EventStream {
 
     /// Read up to and including the first record with this event name.
     pub async fn until(&mut self, event: &str) -> Vec<Record> {
+        self.until_match(event, |record| record.event == event)
+            .await
+    }
+
+    pub async fn until_match(
+        &mut self,
+        what: &str,
+        is_match: impl Fn(&Record) -> bool,
+    ) -> Vec<Record> {
         let read = async {
             let mut records = Vec::new();
-            while records.last().is_none_or(|r: &Record| r.event != event) {
+            while !records.last().is_some_and(&is_match) {
                 records.push(self.next().await.expect("the stream ended"));
             }
             records
         };
-        bounded(event, read).await
+        bounded(what, read).await
     }
 
     pub async fn until_end(&mut self) {
@@ -500,10 +513,26 @@ pub fn documented_path(document: &Value, path: &str) -> Option<String> {
         .cloned()
 }
 
+pub async fn check(path: &str, response: reqwest::Response) -> (u16, Value) {
+    check_method(&Method::GET, path, response).await
+}
+
 /// Compare an answer with the contract. Undocumented fields are errors here,
 /// although clients have to accept them.
-pub async fn check(path: &str, response: reqwest::Response) -> (u16, Value) {
+pub async fn check_method(
+    method: &Method,
+    path: &str,
+    response: reqwest::Response,
+) -> (u16, Value) {
     let status = response.status().as_u16();
+    let method = method.as_str().to_lowercase();
+    if status == 204 {
+        let document = document();
+        let pattern = documented_path(&document, path).unwrap();
+        let documented = &document["paths"][&pattern][&method]["responses"]["204"];
+        assert!(documented.is_object(), "{method} {pattern}");
+        return (status, Value::Null);
+    }
     let content_type = response.headers()[header::CONTENT_TYPE]
         .to_str()
         .unwrap()
@@ -514,7 +543,7 @@ pub async fn check(path: &str, response: reqwest::Response) -> (u16, Value) {
     let document = document();
     let schema = match documented_path(&document, path) {
         Some(pattern) if status != 405 => {
-            let content = &document["paths"][&pattern]["get"]["responses"][status.to_string()];
+            let content = &document["paths"][&pattern][&method]["responses"][status.to_string()];
             assert!(content.is_object(), "{pattern} does not document {status}");
             content["content"]["application/json"]["schema"].clone()
         }

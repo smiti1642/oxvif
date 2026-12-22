@@ -257,7 +257,7 @@ jobs:
         run: |
           set -euo pipefail
           python=$(command -v python3 || command -v python)
-          "$python" crates/oxvif-cli/examples/http-service/python/test_service.py
+          "$python" -m unittest discover -s crates/oxvif-cli/examples/http-service/python
       - name: Run the C# example client against simulated cameras
         if: matrix.os == 'ubuntu-latest'
         shell: bash

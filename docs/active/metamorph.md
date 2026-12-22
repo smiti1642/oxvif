@@ -7,7 +7,7 @@ Source baseline: `80bcf14`. Use this section as the current work entry; older da
 | Category | Disposition and evidence |
 | --- | --- |
 | Confirmed | Recorder APIs are public in [record.rs](../../src/metamorph/record.rs) and exported from [mod.rs](../../src/metamorph/mod.rs). Clone serving, structural diff and `FixtureStore::verify_parsing` exist. [fixture.rs](../../src/metamorph/fixture.rs) retains colliding legacy-key requests and provides request-aware lookup; do not restore overwrite behavior from an old design. |
-| Remaining | M4 full control plane/persona switching; M7 value comparison against a real reference, beyond structural diff or own-parser checks. [Clone integration](../done/metamorph-clone-in-oxdm.md) is archived: G1/G3 are delivered and G2 superseded; privacy boundaries remain applicable. Fleet discovery/acceptance is owned by [Fleet](mock-fleet-basic-plan.md); replay consistency by W19. |
+| Remaining | M4 persona switching, clone loading and dynamic fleet members (state, faults and requests are controllable through `oxvif serve --mock`); M7 value comparison against a real reference, beyond structural diff or own-parser checks. [Clone integration](../done/metamorph-clone-in-oxdm.md) is archived: G1/G3 are delivered and G2 superseded; privacy boundaries remain applicable. Fleet discovery/acceptance is owned by [Fleet](mock-fleet-basic-plan.md); replay consistency by W19. |
 | Next step / exit criteria | Specify one M4 endpoint/persona transition with state/auth/persistence boundaries, or define the reference and comparison contract for M7. Test independent differences and preserved raw evidence. Neither basic Fleet nor parse success completes those milestones. |
 
 > Evolve the existing `oxvif` mock server into a **device that changes shape**.
@@ -72,7 +72,7 @@ Settled in design review; these are the M0 spec. Do not relitigate mid-build.
 | **D3** | Chain shape | **async** — `#[async_trait] Responder::respond` | The chain is *already* invoked from async (`Transport::send` is `#[async_trait]`, the `MockServer` handler is axum-async), so `async fn` costs nothing at the call site. The one responder that does I/O — `AdapterResponder` (`snapshot`/`ptz_move` hit a real device) — needs it; a sync trait would force `block_on` inside a tokio worker thread (panics / starves the executor) precisely there, and M5 would have to convert every responder anyway. `async-trait` is already a dependency; the per-call future box is irrelevant for a mock server. |
 | **D4** | Masking classes | **Two classes** (see [§5.1](#51-normaliser--volatile-field-masker-keystone)) | Transport ephemera (MessageID/UUID, UtcTime, nonce, created, subscription refs) are masked in both the fixture *key* and value comparison; semantic identifiers (profile/media token) are **preserved in the key** and masked only in value comparison. Masking tokens into the key would collapse `GetProfile(token=A)` and `(token=B)` — the exact collision the param-aware key must avoid. Resolves the old open-Q4. |
 | **D5** | Replay copy-on-write | **Coarse first** | A `Set*` invalidates the whole replay for that operation family; subsequent reads fall to synthetic `DeviceState`. Get `SetHostname → GetHostname` round-tripping before attempting field-level overlay (the highest-risk part of the plan). |
-| **D6** | Control plane placement | **Binary only** | The REST/WS control plane lives in the `metamorph-server` binary target; the library stays headless-first. The Dioxus UI lives in oxdm as a pure control-plane client (keeps CI headless; avoids the Dioxus-desktop WebView issues). |
+| **D6** | Control plane placement | **Binary only** | The REST control plane lives in the `oxvif` binary (`oxvif serve --mock`, 2026-12-22; first planned as a `metamorph-server` binary target); the library stays headless-first. The Dioxus UI lives in oxdm as a pure control-plane client (keeps CI headless; avoids the Dioxus-desktop WebView issues). |
 | **D7** | Delivery scope | **Ship M0–M2 as one increment** | M0–M2 already yields "clone a real camera, replay it in CI without hardware" — the highest-value slice. Personas A and C are separable products, re-evaluated after M2; they do not ride the same release train. |
 
 ### D3 in code
@@ -353,7 +353,10 @@ Each ends with: existing tests green + new tests added + CHANGELOG/feature docs 
   *Partial:* the replay slice — serving a clone over the bound port
   (`metamorph-server` feature, `MockServerBuilder::replay(FixtureStore)`) — is
   done; reads replay the clone, writes fall to synthetic `DeviceState` with the
-  existing coarse COW. The `/admin/*` control plane and persona-switching remain.
+  existing coarse COW. A token-protected control plane in `oxvif serve --mock`
+  replaces the growth of `/admin/*`: reset, state, faults, digital inputs and
+  recorded requests ([H4 of the service plan](http-service-plan_zh.md)). Changing
+  fleet members at run time, loading a clone and persona-switching remain.
 - **M5 — Persona C skin template ([§4-C](#persona-c--adapter--skin-template-m5))** ✅ *(commit `879c8be`)*.
   `src/metamorph/adapter.rs`: `DeviceAdapter` trait (required `identity` +
   `stream_uri`, optional `continuous_move` / reserved `snapshot`),

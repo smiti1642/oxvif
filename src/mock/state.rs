@@ -1967,6 +1967,19 @@ impl MockState {
         self.state.read().unwrap()
     }
 
+    /// Replace the whole state, as if the device had been restarted with it. Event
+    /// subscriptions, recording searches, exports, media masks and the memory of used
+    /// nonces are discarded. Fires the change hook. A camera clone that is served
+    /// from recordings keeps answering from these.
+    pub fn replace(&self, state: DeviceState) {
+        self.modify(|current| *current = state);
+        self.subscriptions.lock().unwrap().end_all();
+        *self.auth_replay.lock().unwrap() = Default::default();
+        *self.masks.lock().unwrap() = Default::default();
+        *self.searches.lock().unwrap() = Default::default();
+        *self.exports.lock().unwrap() = Default::default();
+    }
+
     /// Mutate the state, then fire the change hook (if any).
     pub fn modify(&self, f: impl FnOnce(&mut DeviceState)) {
         self.modify_returning(f);

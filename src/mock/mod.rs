@@ -246,6 +246,8 @@ mod fleet;
 #[cfg(feature = "mock-server")]
 mod font;
 #[cfg(feature = "mock-server")]
+mod request_log;
+#[cfg(feature = "mock-server")]
 mod server;
 #[cfg(feature = "mock-server")]
 mod snapshot;
@@ -259,5 +261,7 @@ pub use transport::MockTransport;
 pub use discovery_responder::DiscoveryResponder;
 #[cfg(feature = "mock-server")]
 pub use fleet::{Fleet, FleetBuilder};
+#[cfg(feature = "mock-server")]
+pub use request_log::{RecordedRequest, RecordedRequests};
 #[cfg(feature = "mock-server")]
 pub use server::MockServer;

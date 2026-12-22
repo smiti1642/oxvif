@@ -3,7 +3,7 @@
   "info": {
     "title": "oxvif service",
     "version": "1",
-    "description": "Read-only access to registered ONVIF cameras. Within /v1, fields, codes and endpoints can be added; nothing is removed or renamed. Absent values are omitted, never null.",
+    "description": "Read-only access to registered ONVIF cameras. The paths under /v1/mock exist only when simulated cameras are served instead, and control these. Within /v1, fields, codes and endpoints can be added; nothing is removed or renamed. Absent values are omitted, never null.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/smiti1642/oxvif/blob/master/LICENSE"
@@ -17,6 +17,10 @@
     {
       "name": "devices",
       "description": "Registered cameras."
+    },
+    {
+      "name": "mock",
+      "description": "Control of simulated cameras. Only available when the service was started with --mock."
     }
   ],
   "security": [
@@ -998,6 +1002,600 @@
           }
         }
       }
+    },
+    "/v1/mock/reset": {
+      "post": {
+        "operationId": "resetMock",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Restore all simulated cameras to their state at startup.",
+        "description": "Also discards injected faults, recorded requests and event subscriptions. Call it before each test.",
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mock/devices/{id}/state": {
+      "get": {
+        "operationId": "getMockState",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Read the state of a simulated camera.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockDeviceStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMockState",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Replace the state of a simulated camera.",
+        "description": "Accepts the data of getMockState, changed as needed, or the TOML content of a state_file. Event subscriptions end, as after a restart of a camera.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockDeviceState"
+              }
+            },
+            "application/toml": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The body is not a device state, or is larger than 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mock/devices/{id}/faults": {
+      "post": {
+        "operationId": "injectMockFault",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Let one later request fail.",
+        "description": "Several faults for the same action are used up in their order.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockFault"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The body is not a MockFault.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearMockFaults",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Discard faults that were not used.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mock/devices/{id}/digital-inputs/{token}": {
+      "post": {
+        "operationId": "setMockDigitalInput",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Change a digital input.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Digital input token, for example DigitalInput_1.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockDigitalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The body is not a MockDigitalInput.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID. DIGITAL_INPUT_NOT_FOUND: the camera has no input with this token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mock/devices/{id}/requests": {
+      "get": {
+        "operationId": "listMockRequests",
+        "tags": [
+          "mock"
+        ],
+        "summary": "List the SOAP requests that a simulated camera received.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedRequestListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearMockRequests",
+        "tags": [
+          "mock"
+        ],
+        "summary": "Forget the recorded requests.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID from the fleet manifest.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: the service was started without --mock. DEVICE_NOT_FOUND: there is no simulated camera with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1076,7 +1674,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Known values: INVALID_ARGUMENT, UNAUTHORIZED, HOST_NOT_ALLOWED, NOT_FOUND, METHOD_NOT_ALLOWED, DEVICE_NOT_FOUND, PROFILE_NOT_FOUND, SERVICE_BUSY, CREDENTIAL_UNAVAILABLE, DEVICE_CONNECTION_FAILED, and the registry codes of the oxvif CLI. More can be added."
+            "description": "Known values: INVALID_ARGUMENT, UNAUTHORIZED, HOST_NOT_ALLOWED, NOT_FOUND, METHOD_NOT_ALLOWED, DEVICE_NOT_FOUND, PROFILE_NOT_FOUND, DIGITAL_INPUT_NOT_FOUND, SERVICE_BUSY, CREDENTIAL_UNAVAILABLE, DEVICE_CONNECTION_FAILED, and the registry codes of the oxvif CLI. More can be added."
           },
           "message": {
             "type": "string",
@@ -1807,6 +2405,152 @@
           "through": {
             "type": "string",
             "description": "Camera time at which the new subscription started, if it is known."
+          }
+        }
+      },
+      "MockFault": {
+        "type": "object",
+        "description": "A SOAP fault that the simulated camera sends once.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Applies to the next request whose SOAP action URI ends with this, for example GetProfiles."
+          },
+          "code": {
+            "type": "string",
+            "description": "Fault code, for example ter:NotAuthorized.",
+            "default": "s:Receiver"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason text.",
+            "default": "Injected fault"
+          }
+        }
+      },
+      "MockDigitalInput": {
+        "type": "object",
+        "description": "A change of a digital input. The camera reports it as an event.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "pulse"
+            ],
+            "description": "pulse is active and then inactive again."
+          }
+        }
+      },
+      "MockDeviceState": {
+        "type": "object",
+        "description": "State of a simulated camera, with the same content as a state_file of the fleet manifest. Its fields follow the oxvif version and are not covered by the compatibility promise of /v1. Holds the simulated camera's passwords.",
+        "additionalProperties": true
+      },
+      "RecordedRequest": {
+        "type": "object",
+        "description": "One SOAP request that the simulated camera received.",
+        "required": [
+          "action",
+          "path",
+          "body"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "SOAP action URI."
+          },
+          "path": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "SOAP envelope. The text of every Password and Nonce element is [masked]. Empty if the body was not well-formed XML."
+          }
+        }
+      },
+      "RecordedRequestList": {
+        "type": "object",
+        "description": "Requests in the order of their arrival, including those of this service itself.",
+        "required": [
+          "requests",
+          "dropped"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedRequest"
+            }
+          },
+          "dropped": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Older requests that are gone. The latest 1000 are kept, up to 8 MiB."
+          }
+        }
+      },
+      "MockDeviceStateResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/MockDeviceState"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "RecordedRequestListResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/RecordedRequestList"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
           }
         }
       }

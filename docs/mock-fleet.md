@@ -124,6 +124,8 @@ that identifies devices only by IP may also collapse this same-IP fleet.
   startup failure shuts down already-created members and returns a nonzero exit.
 - Ctrl+C stops discovery before awaiting HTTP shutdown. There is no hot reload,
   dynamic membership, automatic state write-back or process supervision.
+- A test can reset the cameras, replace the state of one, inject faults and read
+  the requests that arrived; see [Control from a test](http-service.md#control-from-a-test).
 - Shared discovery bounds packet sizes to 16 KiB, sends separate member responses
   and suppresses recent duplicate probes. This is not full WS-Discovery conformance:
   no scope matching, Hello/Bye, Resolve or persisted boot counter is implemented.
