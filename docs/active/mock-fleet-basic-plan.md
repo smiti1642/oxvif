@@ -17,6 +17,13 @@ CI recorded in finalization. The 2026-09-12 local terminal and 64/256-device
 capacity smoke results remain bounded evidence. Native LAN/VMS and explicit
 Linux/macOS network lifecycle acceptance remain open; sustained stability is unverified.
 
+Superseded interface (2026-12-22): the runner is `oxvif serve --mock` now, and the
+example `mock_fleet_serve` was removed. The manifest format is the same; only `id`
+is required, ports may be `0`, and IDs follow the registry rule. `init` and `check`
+have no replacement: a manifest is short enough to write, and startup validates it.
+The [HTTP service plan](http-service-plan_zh.md) owns further work; the commands
+below are history. The open LAN/VMS acceptance items stay here.
+
 | Section | Purpose |
 | --- | --- |
 | [Current calibration](#current-calibration-2026-09-22) | Delivered scope, remaining work and next step |

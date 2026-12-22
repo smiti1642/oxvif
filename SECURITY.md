@@ -48,7 +48,10 @@ others may have read them. See
   `devices.toml`.
 - `oxvif-cli` uses Windows Credential Manager, macOS Keychain, or Linux
   Secret Service according to the host platform. No platform falls back to
-  plaintext storage.
+  plaintext storage. `oxvif serve --credentials-dir` reads secrets from a
+  directory that the operator names and manages; oxvif never writes there.
+- `oxvif serve` listens on loopback, requires a token for everything except its
+  liveness probe, and accepts registry IDs only, never an address.
 - Diagnostic output and verbose stderr must not contain passwords,
   authorization headers, WS-Security material, or URI userinfo.
 - Read-only diagnostics are not a guarantee that a device or network is safe.

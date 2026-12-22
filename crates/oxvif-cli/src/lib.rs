@@ -35,6 +35,8 @@ mod output;
 mod registry;
 mod retry;
 #[doc(hidden)]
+pub mod serve;
+#[doc(hidden)]
 pub mod share;
 
 pub use maintenance::{
@@ -58,8 +60,8 @@ pub use contract::{
     TargetSelector, ViewCreateRequest, ViewEvaluateRequest, Warning,
 };
 pub use credential::{
-    CredentialStore, MemoryCredentialStore, SystemCredentialStore, credential_profile_reference,
-    credential_reference,
+    CredentialStore, DirectoryCredentialStore, MemoryCredentialStore, SystemCredentialStore,
+    credential_profile_reference, credential_reference,
 };
 #[doc(hidden)]
 pub use device_failure::{DeviceFailure, DeviceFailureReason, DeviceFaultCode};

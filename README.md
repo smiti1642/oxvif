@@ -31,6 +31,7 @@ health diagnostics, and camera-free testing.
 | --- | --- | --- |
 | Rust library | Applications that need typed ONVIF access and full routing control. | [Quick start](#quick-start) |
 | `oxvif` CLI | Operators, diagnostics, CI, Agents, and fleet inventory. | [CLI overview](#command-line-interface) |
+| HTTP service | Backends and test suites that are not written in Rust. | [HTTP service guide](docs/http-service.md) |
 | Mock device | Tests that need ONVIF behavior without camera hardware. | [Testing without a camera](#testing-without-a-camera) |
 
 ## Installation
@@ -190,9 +191,10 @@ async fn updates_a_mock_camera() {
 }
 ```
 
-Use `mock-server` for HTTP endpoints (loopback by default). Version 0.17 also
-provides a [configurable multi-camera runner](docs/mock-fleet.md) with opt-in LAN
-access and basic shared WS-Discovery. See
+Use `mock-server` for HTTP endpoints (loopback by default). Test suites that are
+not written in Rust can run the CLI instead: `oxvif serve --mock` starts
+[simulated cameras from a file](docs/mock-fleet.md), with opt-in LAN access and
+basic shared WS-Discovery. See
 the [mock device reference](docs/mock-server.md) for routing, state, supported
 operations, fault injection, and limitations.
 

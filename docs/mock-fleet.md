@@ -2,14 +2,18 @@
 
 [English](mock-fleet.md) | [繁體中文](mock-fleet_zh.md)
 
-The 0.17 `mock_fleet_serve` example runs multiple
-independent ONVIF test devices in one foreground process, using one IPv4 address
-and different HTTP ports. This runner is a Rust example, not an installed `oxvif`
-CLI command. It does not provide RTSP streams or a production security boundary.
+`oxvif serve --mock` runs multiple independent ONVIF test devices in one
+foreground process, using one IPv4 address and different HTTP ports. The same
+process offers them as HTTP/JSON; see the [HTTP service guide](http-service.md)
+for that side. It does not provide RTSP streams or a production security boundary.
+
+Up to 0.19 this was the Rust example `mock_fleet_serve`. Its manifests still
+work, with one difference: device IDs are registry IDs now, so uppercase letters
+and dots are refused.
 
 | Section | Contents |
 | --- | --- |
-| [Quick start](#quick-start) | Generate, validate and serve four cameras |
+| [Quick start](#quick-start) | Serve two cameras |
 | [Configuration](#configuration) | Stable identities and initial state |
 | [LAN discovery](#lan-discovery) | Explicit interface and exposure settings |
 | [Lifecycle and limits](#lifecycle-and-limits) | Cleanup, persistence and protocol boundaries |
@@ -18,33 +22,44 @@ CLI command. It does not provide RTSP streams or a production security boundary.
 
 ## Quick start
 
-From a checkout containing this example:
+Write `lab.toml`:
 
-```sh
-cargo run --example mock_fleet_serve --features mock-server -- init lab.toml --count 4 --base-port 18080
-cargo run --example mock_fleet_serve --features mock-server -- check lab.toml
-cargo run --example mock_fleet_serve --features mock-server -- serve lab.toml
+```toml
+schema_version = 1
+
+[[devices]]
+id = "front-door"
+port = 18080
+
+[[devices]]
+id = "yard"
+port = 18081
+manufacturer = "Example"
+model = "Dome 2"
 ```
 
-`init` refuses to overwrite an existing file. `check` validates settings without
-opening listeners. `serve` prints the actual device count, discovery/authentication
-status and each device URL, then runs until Ctrl+C. Default settings allow only
-local HTTP access and disable discovery. In another terminal, for example:
+Start the cameras. The token protects the HTTP/JSON side only; the
+[service guide](http-service.md#quick-start) shows how to create it:
+
+```sh
+oxvif serve --mock lab.toml --token-file oxvif-token
+```
+
+The process validates the whole manifest before it opens a port, prints one ready
+line and runs until Ctrl+C. By default only this machine can reach the cameras,
+and discovery is off. In another terminal, for example:
 
 ```sh
 oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-interactive
 ```
 
-Use the URLs printed by your runner. An installed CLI can query the example;
-it does not need the `mock-server` feature. Stop the process before changing
-settings. Reuse the same manifest to preserve identities on restart.
+Stop the process before changing settings. The same manifest gives the same
+identities after a restart.
 
 ## Configuration
 
-`init --count 64` or `--count 256` generates a larger manifest; this is not a
-promise of VMS capacity. Counts must be 1–256 and the sequential port range must
-fit in 1–65535. Every `[[devices]]` entry is authoritative; there is no additional
-runtime template expansion.
+A manifest has 1–256 devices; this is not a promise of VMS capacity. Only
+`schema_version` and one `id` per device are required.
 
 | Field | Meaning |
 | --- | --- |
@@ -53,11 +68,11 @@ runtime template expansion.
 | Root `advertise_ip` | Optional concrete local IPv4 address; required with wildcard binding |
 | Root `discovery` | Default `false`; enable the shared responder explicitly |
 | Root `discovery_interface` | Required when discovery is enabled; must match the advertised, non-loopback local address |
-| Device `id` | Unique ASCII identifier, used as the initial hostname |
-| Device `uuid` | Persisted unique UUID used as the discovery endpoint identity |
-| Device `port` | Unique fixed HTTP port |
-| Device `name` | Name advertised through an encoded ONVIF name scope |
-| Device `manufacturer`, `model`, `serial_number` | Device-information identity; serial numbers must be unique |
+| Device `id` | Required and unique: lowercase letters, digits, `_` and `-`. The registry ID in the service and the initial hostname |
+| Device `uuid` | Unique UUID used as the discovery endpoint identity; derived from `id` when omitted, so it stays the same |
+| Device `port` | Unique HTTP port; omitted or `0` selects a free one |
+| Device `name` | Name advertised through an encoded ONVIF name scope; default `id` |
+| Device `manufacturer`, `model`, `serial_number` | Device-information identity; serial numbers must be unique. Defaults: `oxvif-mock`, `MockCamera`, `MOCK-` and the ID |
 | Device `scopes` | Optional absolute scope URIs, advertised but not used for scope-filter matching |
 | Device `state_file` | Optional existing `DeviceState` TOML; relative paths resolve from the manifest directory |
 
@@ -66,20 +81,21 @@ network combinations. Manifest and referenced state files are each limited to
 4 MiB. A missing or malformed referenced file is an error, not a request to use
 factory defaults. State files use the existing `DeviceState` parser.
 
-Without `state_file`, factory state is used. After loading, the manifest overrides
-hostname, manufacturer, model, serial number and scopes (including the generated
-name scope). Other loaded fields are retained. Input files are read-only: runtime
+Without `state_file`, factory state is used. With it, the ID replaces the
+hostname, and identity fields and scopes replace those of the file only where the
+manifest sets them. A `name` adds its scope. Input files are read-only: runtime
 ONVIF writes change only that member's memory and are discarded on restart.
 
 ## LAN discovery
 
-Use only an isolated, authorized test network. The runner does **not enforce
-authentication**, and exposing HTTP also exposes the mock control endpoints.
-It never changes firewall rules or assigns host addresses.
+Use only an isolated, authorized test network. The cameras do **not enforce
+authentication**, and exposing them also exposes their `/mock` control endpoints.
+A warning is printed in this case. The process never changes firewall rules or
+assigns host addresses.
 
-Edit the generated root settings **before the first `[[devices]]` table**. Replace
-the documentation address below with the IPv4 address already assigned to your
-test interface; do not append a second copy of existing TOML keys:
+Put these root settings **before the first `[[devices]]` table**. Replace the
+documentation address with the IPv4 address already assigned to your test
+interface:
 
 ```toml
 schema_version = 1
@@ -89,8 +105,9 @@ discovery = true
 discovery_interface = "192.0.2.10"
 ```
 
-Run `check`, then `serve`. One UDP 3702 listener advertises the ready HTTP members
-with distinct UUIDs and their actual device URLs. A port conflict is fatal and
+One UDP 3702 listener advertises the ready HTTP members
+with distinct UUIDs and their actual device URLs. The HTTP/JSON side stays on
+loopback. A port conflict is fatal and
 rolls back the fleet; it never terminates another process. The advertised IP must
 be local and concrete. With a concrete bind address it must match that address;
 `0.0.0.0` binding requires an explicit advertised address.
@@ -122,7 +139,7 @@ that identifies devices only by IP may also collapse this same-IP fleet.
 
 ## Validation
 
-The recorded Windows batch completed with **1,316 passed, 0 failed and 6 ignored**
+The recorded Windows batch of 0.17 completed with **1,316 passed, 0 failed and 6 ignored**
 under all features; the default-feature batch completed with **1,204 passed,
 0 failed and 6 ignored**. Ignored tests are skipped, not failed or passed. The
 capacity test was run separately and passed; the other five were not executed
@@ -139,11 +156,7 @@ in normal test runs:
 cargo test --features mock-server --lib configured_fleet_capacity_smoke -- --ignored --nocapture
 ```
 
-The CI test matrix separately runs the example's configuration tests with
-`cargo test --example mock_fleet_serve --all-features --locked`; ordinary workspace
-tests do not automatically execute tests inside examples.
-
-It starts 64, then 256 devices on Windows in the recorded local run, collects
+This check starts 64, then 256 devices on Windows in the recorded local run, collects
 distinct loopback-unicast announcements and performs 64/256 concurrent basic
 device-information reads with deadlines. It does not measure native multicast,
 VMS onboarding, streaming, sustained load or peak memory/CPU. See the

@@ -126,6 +126,18 @@ impl Application {
         &self.registry
     }
 
+    /// Resolve one exact registered ID for a long-running adapter.
+    pub(crate) fn resolve_device(&self, id: &str) -> Result<ResolvedTarget, AppError> {
+        self.resolve_registered(id.to_owned(), id)
+            .map_err(|(_, _, error)| error)
+    }
+
+    /// Whether a login exists for the device, without reading a password that
+    /// the registry already refers to.
+    pub(crate) fn has_credentials(&self, device: &crate::DeviceView) -> bool {
+        device.has_credentials || !matches!(self.credentials.unregistered(&device.id), Ok(None))
+    }
+
     #[doc(hidden)]
     pub fn validate_shared_config(&self, report: &mut crate::share::Report) -> u8 {
         self.registry
@@ -1202,21 +1214,36 @@ impl Application {
             .as_ref()
             .map(|profile| profile.credential_ref())
             .or_else(|| stored.credential_ref());
-        let password = match credential_ref {
-            Some(reference) => Some(self.credentials.get(reference).map_err(|error| {
+        let unregistered = match credential_ref {
+            Some(_) => None,
+            None => self
+                .credentials
+                .unregistered(&canonical_id)
+                .map_err(|error| {
+                    (
+                        Stage::CredentialStore,
+                        Reason::CredentialStoreUnavailable,
+                        error,
+                    )
+                })?,
+        };
+        let password = match (credential_ref, &unregistered) {
+            (None, Some((_, password))) => Some(password.clone()),
+            (Some(reference), _) => Some(self.credentials.get(reference).map_err(|error| {
                 (Stage::CredentialStore, Reason::CredentialStoreUnavailable, error)
             })?.ok_or_else(|| {
                 (Stage::CredentialStore, Reason::CredentialMissing, AppError::credential_unavailable(format!(
                     "Credential `{reference}` is referenced by `{canonical_id}` but does not exist."
                 )))
             })?),
-            None => self.environment("OXVIF_PASSWORD")
+            (None, None) => self.environment("OXVIF_PASSWORD")
                 .map(SecretString::new)
                 .transpose().map_err(|error| (Stage::Credentials, Reason::CredentialIncomplete, error))?,
         };
         let username = profile
             .as_ref()
             .map(|profile| profile.username().to_owned())
+            .or(unregistered.map(|(username, _)| username))
             .or_else(|| stored.username().map(str::to_owned))
             .or_else(|| self.environment("OXVIF_USERNAME"));
         if password.is_some() && username.is_none() {

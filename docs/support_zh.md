@@ -22,7 +22,8 @@
 | macOS x86_64/arm64 | 已涵蓋測試、binary smoke test、Keychain lifecycle contract 與 formula／bottle 安裝證據 |
 | 結構化輸出 | Schema version 3；允許新增欄位，破壞性變更必須遞增 schema version |
 | Agent 指南 | 與 stdout schema 分別進行版本管理 |
-| 原生憑證 | 支援 Credential Manager、Keychain 與 Secret Service；所有支援 target 的 lifecycle contract 均已驗證，且不提供明文 fallback |
+| 原生憑證 | 支援 Credential Manager、Keychain 與 Secret Service；所有支援 target 的 lifecycle contract 均已驗證。不會自動退回明文；`oxvif serve` 可讀取明確指定、由外部管理的 secret 目錄 |
+| HTTP 服務 | `oxvif serve`：loopback 上的唯讀 HTTP/JSON，以 `/v1` 路徑標示版本，`/v1` 內允許新增內容 |
 | TLS | 使用平台信任根與可重現的明確 PEM `--ca-certificate` bundle；不提供略過安全檢查或主機名稱驗證的選項 |
 
 `OXVIF_USERNAME` 與 `OXVIF_PASSWORD` 僅供受信任的 process-scoped 自動化使用，並非持久化憑證後端。若 headless Linux 無法使用或解鎖 Secret Service，CLI 會回傳 `CREDENTIAL_UNAVAILABLE`；此時應改用上述 process-scoped 方式。

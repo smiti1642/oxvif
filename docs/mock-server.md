@@ -123,8 +123,9 @@ receiving a loopback URL on another computer does not make it reachable there.
   Automated responder tests cover loopback unicast, not native multicast/VMS acceptance.
 
 For persistent configurable fleets, explicit LAN setup, startup rollback and
-security limitations, see the [Mock Fleet guide](mock-fleet.md). The runner leaves
-authentication unenforced and never rewrites configuration or state files.
+security limitations, see the [Mock Fleet guide](mock-fleet.md). `oxvif serve
+--mock` leaves authentication unenforced and never rewrites configuration or
+state files.
 
 ---
 

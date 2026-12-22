@@ -3,6 +3,7 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, IsTerminal, Read, Write},
+    net::SocketAddr,
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
@@ -33,6 +34,7 @@ mod grammar;
 mod interactive;
 mod manage;
 mod navigation;
+mod service;
 #[cfg(test)]
 mod terminal_fixture;
 mod ui_settings;
@@ -238,6 +240,30 @@ enum Commands {
         /// Device IP address, hostname or ONVIF URL; connect without saving a device.
         #[arg(long, conflicts_with = "id")]
         target: Option<String>,
+    },
+    /// Serve registered cameras to local programs over read-only HTTP and JSON.
+    #[command(
+        after_help = "Every request needs `Authorization: Bearer TOKEN` with the token from --token-file.\nWhen ready, one JSON line with the URL is printed on stdout; requests are logged on stderr.\nOXVIF_USERNAME and OXVIF_PASSWORD are not used. Stop the service with Ctrl+C."
+    )]
+    Serve {
+        /// File holding the service token: at least 16 visible ASCII characters on one line.
+        #[arg(long, value_name = "FILE")]
+        token_file: PathBuf,
+        /// Loopback address and port to listen on; port 0 selects a free port.
+        #[arg(long, default_value = "127.0.0.1:8787")]
+        listen: SocketAddr,
+        /// Read camera passwords from files in this directory instead of the operating-system credential store; oxvif never writes there.
+        #[arg(long, value_name = "DIR", conflicts_with = "mock")]
+        credentials_dir: Option<PathBuf>,
+        /// Serve the simulated cameras of this TOML manifest instead of registered cameras.
+        #[arg(long, value_name = "MANIFEST")]
+        mock: Option<PathBuf>,
+        /// Limit simultaneous requests to one camera.
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=16))]
+        max_per_device: u8,
+        /// Limit simultaneous requests to all cameras.
+        #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u16).range(1..=256))]
+        max_concurrent: u16,
     },
     /// Securely register, authenticate, verify, and select a device.
     Setup {
@@ -816,6 +842,7 @@ fn surface_command_id(command: &Commands) -> CommandId {
     match command {
         Commands::Inspect { .. } => CommandId::Inspect,
         Commands::Manage { .. } => CommandId::Manage,
+        Commands::Serve { .. } => CommandId::Serve,
         Commands::Setup { .. } => CommandId::Setup,
         Commands::Auth { .. } => CommandId::Auth,
         Commands::Info { .. } => CommandId::Info,
@@ -1169,6 +1196,48 @@ async fn run(arguments: Vec<OsString>) -> u8 {
         });
         return match request {
             Ok(request) => Box::pin(execute_inspect(request, &options, format)).await,
+            Err(error) => {
+                emit_error(format, &error, Some(name));
+                error.exit_code()
+            }
+        };
+    }
+    if let Commands::Serve {
+        token_file,
+        listen,
+        credentials_dir,
+        mock,
+        max_per_device,
+        max_concurrent,
+    } = &cli.command
+    {
+        let name = CommandId::Serve.as_str();
+        let result = match reject_root_selector(
+            cli.device.as_deref(),
+            cli.group.as_deref(),
+            cli.view.as_deref(),
+            name,
+        ) {
+            Ok(()) if options.retries > 0 || options.rtsp_probe.is_some() => {
+                Err(AppError::invalid_argument(
+                    "serve does not take --retries or --rtsp-probe; each response says whether a retry can help.",
+                ))
+            }
+            Ok(()) => {
+                let settings = service::Settings {
+                    token_file,
+                    listen: *listen,
+                    credentials_dir: credentials_dir.as_deref(),
+                    mock: mock.as_deref(),
+                    max_per_device: (*max_per_device).into(),
+                    max_concurrent: (*max_concurrent).into(),
+                };
+                Box::pin(service::run(settings, options)).await
+            }
+            Err(error) => Err(error),
+        };
+        return match result {
+            Ok(()) => 0,
             Err(error) => {
                 emit_error(format, &error, Some(name));
                 error.exit_code()
@@ -1785,6 +1854,9 @@ fn build_request(
         )),
         Commands::Events { .. } => Err(AppError::internal(
             "Event watch requires the streaming command adapter.",
+        )),
+        Commands::Serve { .. } => Err(AppError::internal(
+            "Serve requires the HTTP service adapter.",
         )),
         Commands::Setup {
             target,
@@ -2655,6 +2727,7 @@ fn normalize_human_arguments(mut arguments: Vec<OsString>) -> Vec<OsString> {
             "health"
                 | "inspect"
                 | "manage"
+                | "serve"
                 | "diagnose"
                 | "snapshot"
                 | "stream"
@@ -2685,6 +2758,9 @@ fn normalize_human_arguments(mut arguments: Vec<OsString>) -> Vec<OsString> {
                         | "--output"
                         | "--username"
                         | "--read"
+                        | "--token-file"
+                        | "--credentials-dir"
+                        | "--mock"
                 )
             ) || (inspect && arguments[scan] == "--password")
             {

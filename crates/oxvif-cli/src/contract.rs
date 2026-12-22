@@ -145,6 +145,7 @@ command_ids! {
     ConfigExport => "config.export",
     ConfigDiff => "config.diff",
     Manage => "manage",
+    Serve => "serve",
 }
 
 /// A request understood by the application layer.

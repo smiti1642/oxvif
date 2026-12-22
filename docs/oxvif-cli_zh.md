@@ -64,6 +64,9 @@ command、明確 selector、structured output 與 `--non-interactive`。
 
 直接執行 `oxvif discover` 是安全的一次性掃描；人類終端會開啟可分頁、搜尋並加入裝置的
 互動介面，但不會自動註冊任何裝置。直接執行 `oxvif setup` 也會先進入同一個探索介面。
+其他程式可以透過 `oxvif serve` 以 HTTP/JSON 讀取已登錄或模擬的攝影機，見
+[HTTP 服務指南](http-service_zh.md)。
+
 Shell completion 可用下列指令產生：
 
 ```sh
@@ -161,7 +164,8 @@ oxvif --device front-door device info --output json
 密碼不會寫入 `devices.toml`。原生儲存分別使用 Windows Credential Manager、macOS Keychain，
 以及目前 D-Bus session 中的 Linux Secret Service。後端不存在、鎖定或拒絕存取時會回傳
 `CREDENTIAL_UNAVAILABLE`，不會降級為明文 credential 檔案。headless Linux 或 container
-可由可信任環境注入 `OXVIF_USERNAME`、`OXVIF_PASSWORD` 做不持久化的暫時性操作。
+可由可信任環境注入 `OXVIF_USERNAME`、`OXVIF_PASSWORD` 做不持久化的暫時性操作；`oxvif serve`
+則可讀取明確指定的 secret 目錄，見[攝影機憑證](http-service_zh.md#攝影機憑證)。
 原生憑證生命週期合約已在 Windows x64、macOS Intel／Apple Silicon，以及 Ubuntu
 x86_64／aarch64 CI 通過；Linux CI 也另外驗證缺少 D-Bus session 時會以
 `CREDENTIAL_UNAVAILABLE` 安全失敗。
@@ -442,7 +446,7 @@ oxvif media profiles --target 192.168.1.100 --output json --non-interactive
 共用應用層，所有操作均不修改攝影機設定。範例、下載／認證限制、基準檔格式與
 人工驗收請參閱[維運指南](cli-maintenance_zh.md)。
 診斷於互動終端提供名稱／token 分頁選單，報告先呈現摘要，以 `-v` 展開階段。
-JSON／JSONL 與重新導向呼叫不會要求互動。0.17 Agent guide v8 說明新增的選取
+JSON／JSONL 與重新導向呼叫不會要求互動。Agent guide 說明新增的選取
 原因與未測試原因，schema v3 維持不變。維運 root selector 及執行選項可放在指令前後。
 `oxvif manage` 提供保留設備／profile 的[引導式工作區](cli-maintenance_zh.md#引導式工作區)，
 僅限人類終端。Agent 維持使用個別命令，透過結構化輸出取得相同診斷判讀及設備回報的

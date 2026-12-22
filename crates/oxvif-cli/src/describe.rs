@@ -411,6 +411,21 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
                 optional("target", "url | host"),
             ],
         ),
+        descriptor(
+            "serve",
+            "Serve registered cameras, or a simulated fleet, to local programs over read-only HTTP and JSON until interrupted. Prints one JSON line with the URL on stdout when ready.",
+            RiskLevel::Read,
+            false,
+            false,
+            vec![
+                required("token-file", "file path"),
+                optional("listen", "loopback address and port"),
+                optional("credentials-dir", "directory path"),
+                optional("mock", "fleet manifest path"),
+                optional("max-per-device", "integer 1..=16"),
+                optional("max-concurrent", "integer 1..=256"),
+            ],
+        ),
     ];
     assert_eq!(
         commands.len(),
@@ -990,6 +1005,7 @@ fn argument_allowed_values(name: &str) -> Vec<String> {
 fn command_example(name: &str) -> &'static str {
     match name {
         "manage" => "oxvif manage",
+        "serve" => "oxvif serve --token-file ./oxvif-token --listen 127.0.0.1:8787",
         "media.snapshot-save" => {
             "oxvif --device front-door media snapshot-save --profile profile-1 --save camera.jpg --output json --non-interactive"
         }

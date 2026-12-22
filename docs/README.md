@@ -24,7 +24,8 @@ with the top-level [`README.md`](../README.md), the
 | [`done/`](done/) | **Completed plans** — finished design/audit docs, kept as a record. |
 | [`mock-server.md`](mock-server.md) | **Reference for `oxvif::mock`** — routing, envelope/namespace contracts, modeled state, seeded fixtures, operation behavior, request/response examples, faults and explicit simulation limits. The operation ledger owns current route counts; this reference is not a conformance certificate. |
 | [`mock-server_zh.md`](mock-server_zh.md) | **Mock 裝置參考（繁體中文）** — the Traditional Chinese counterpart to the complete Mock behavior and fidelity contract. |
-| [`mock-fleet.md`](mock-fleet.md) · [繁體中文](mock-fleet_zh.md) | Configurable multi-camera development runner: init/check/serve, explicit LAN discovery, state isolation and capacity-smoke limits. |
+| [`mock-fleet.md`](mock-fleet.md) · [繁體中文](mock-fleet_zh.md) | Simulated cameras from a manifest with `oxvif serve --mock`: explicit LAN discovery, state isolation and capacity-smoke limits. |
+| [`http-service.md`](http-service.md) · [繁體中文](http-service_zh.md) | **HTTP service guide** — `oxvif serve`: endpoints, errors, generated clients, credentials, limits, simulated cameras and security boundaries. |
 | [`oxvif-cli.md`](oxvif-cli.md) | **Complete CLI guide** — installation, human and Agent workflows, inventory, discovery, fleet execution, credentials, TLS, structured output, typed errors, and exit codes. |
 | [`oxvif-cli_zh.md`](oxvif-cli_zh.md) | **CLI 使用指南（繁體中文）** — the Traditional Chinese companion to the complete CLI guide. |
 | [`cli-maintenance.md`](cli-maintenance.md) · [繁體中文](cli-maintenance_zh.md) | CLI 0.17 image downloads, layered diagnosis, configuration inventory/diff, safety boundaries and manual acceptance. |
@@ -32,7 +33,7 @@ with the top-level [`README.md`](../README.md), the
 | [`support.md`](support.md) | Versioned support boundaries for the Rust library and CLI beta, including OS, credential, schema, TLS, camera-evidence, and commercial-claim limits. |
 | [`support_zh.md`](support_zh.md) | **支援與相容性政策（繁體中文）** — the Traditional Chinese counterpart to the support policy. |
 | [`releases/`](releases/) | Version-specific release notes and verification evidence. Entries marked unreleased describe staging, not public availability. |
-| [0.19.0 release notes](releases/0.19.0.md) · [繁體中文](releases/0.19.0_zh.md) | Rust upgrade, discovery and Mock notes for the 0.19.0 candidate; not yet released. CLI unchanged. |
+| [0.19.0 release notes](releases/0.19.0.md) · [繁體中文](releases/0.19.0_zh.md) | Rust upgrade, discovery and Mock notes for 0.19.0, released 2026-12-18. CLI unchanged. |
 | [0.18.0 release notes](releases/0.18.0.md) · [繁體中文](releases/0.18.0_zh.md) | CLI, Rust and Mock upgrade notes for 0.18.0, released 2026-11-19. |
 | [0.17.1 security patch](releases/0.17.1.md) · [繁體中文](releases/0.17.1_zh.md) | Security-only release based on 0.17.0; later master features shipped in 0.18.0. |
 | [0.17 summary](releases/0.17.0.md) · [繁體中文](releases/0.17.0_zh.md) | 0.17 user-facing release notes and publication status. |

@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 | Range | Releases |
 | --- | --- |
+| Next | [Unreleased](#unreleased) |
 | Latest | [0.19.0](#0190---2026-12-18) |
 | Previous | [0.18.0](#0180---2026-11-19) |
 | 0.17 series | [0.17.1](#0171---2026-10-23) · [0.17.0](#0170---2026-09-14) |
@@ -18,6 +19,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 | 0.3–0.1 | [0.3.0](#030---2026-04-02) · [0.2.0](#020---2026-04-02) · [0.1.3](#013---2026-04-02) · [0.1.2](#012---2026-04-02) · [0.1.1](#011---2026-04-02) · [0.1.0](#010---2026-04-02) |
 
 ---
+
+## [Unreleased]
+
+### Added
+
+- **`oxvif serve`**: a read-only HTTP/JSON service over the cameras registered
+  with the CLI, for backends that are not written in Rust. It offers device
+  information, capabilities, profiles, stream URIs, snapshot images and health
+  checks, described by an OpenAPI 3.0.3 document at `/openapi.json`. It listens
+  on loopback, needs a token, reuses one session per camera, limits simultaneous
+  requests, and stops sending a password that a camera refused. See the
+  [HTTP service guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md).
+- `oxvif serve --mock` offers simulated cameras from a TOML file instead, for test
+  suites in any language.
+- `oxvif serve --credentials-dir` reads camera passwords from a directory that
+  another tool manages, for hosts without a credential store. There is still no
+  automatic fallback to files.
+- Example clients in Python and C#, using only their standard libraries.
+- Agent guide version 9 explains how `serve` differs from one-shot commands.
+
+### Changed
+
+- `oxvif-cli` now contains axum and the mock server.
+
+### Removed
+
+- The Rust example `mock_fleet_serve`. Use `oxvif serve --mock`: it takes the same
+  manifests, except that device IDs must be lowercase. `init` and `check` have no
+  replacement; only `id` is required now, and startup validates the file.
 
 ## [0.19.0] - 2026-12-18
 

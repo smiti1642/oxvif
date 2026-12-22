@@ -1831,7 +1831,7 @@ fn agent_guide_and_prompt_are_embedded_and_versioned() {
     let document: Value = serde_json::from_slice(&guide.stdout).expect("guide should be JSON");
     assert_eq!(document["schema_version"], "3");
     assert_eq!(document["data"]["kind"], "agent_guide");
-    assert_eq!(document["data"]["guide"]["guide_version"], "8");
+    assert_eq!(document["data"]["guide"]["guide_version"], "9");
     assert!(
         document["data"]["guide"]["security_requirements"]
             .as_array()

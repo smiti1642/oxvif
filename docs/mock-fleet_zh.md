@@ -2,13 +2,16 @@
 
 [English](mock-fleet.md) | [繁體中文](mock-fleet_zh.md)
 
-0.17 的 `mock_fleet_serve` 範例以單一前景程序執行多台
-獨立的 ONVIF 測試設備，使用同一個 IPv4 位址及不同 HTTP 埠。啟動器是 Rust
-範例，不是已安裝 `oxvif` CLI 的子命令；不提供 RTSP 串流或正式環境安全邊界。
+`oxvif serve --mock` 以單一前景程序執行多台獨立的 ONVIF 測試設備，使用同一個 IPv4 位址及
+不同 HTTP 埠。同一個程序也以 HTTP/JSON 提供這些設備，見 [HTTP 服務指南](http-service_zh.md)。
+不提供 RTSP 串流或正式環境安全邊界。
+
+在 0.19 以前，這是名為 `mock_fleet_serve` 的 Rust 範例。原有的 manifest 仍可使用，但有一項差異：
+設備 ID 現在就是 registry ID，因此不接受大寫字母和句點。
 
 | 章節 | 內容 |
 | --- | --- |
-| [快速開始](#快速開始) | 產生、驗證及啟動四台攝影機 |
+| [快速開始](#快速開始) | 啟動兩台攝影機 |
 | [設定](#設定) | 穩定身分及初始狀態 |
 | [LAN 探索](#lan-探索) | 明確指定網路介面及暴露範圍 |
 | [生命週期與限制](#生命週期與限制) | 清理、持久化及協議邊界 |
@@ -17,31 +20,41 @@
 
 ## 快速開始
 
-在包含此範例的原始碼目錄中執行：
+建立 `lab.toml`：
 
-```sh
-cargo run --example mock_fleet_serve --features mock-server -- init lab.toml --count 4 --base-port 18080
-cargo run --example mock_fleet_serve --features mock-server -- check lab.toml
-cargo run --example mock_fleet_serve --features mock-server -- serve lab.toml
+```toml
+schema_version = 1
+
+[[devices]]
+id = "front-door"
+port = 18080
+
+[[devices]]
+id = "yard"
+port = 18081
+manufacturer = "Example"
+model = "Dome 2"
 ```
 
-`init` 拒絕覆寫既有檔案。`check` 驗證設定但不開啟 listener。`serve` 列出實際
-設備數、探索／認證狀態及各設備 URL，然後持續執行至按下 Ctrl+C。預設僅允許
-本機 HTTP 存取，且不啟用探索。例如可在另一個終端機執行：
+啟動攝影機。Token 只保護 HTTP/JSON 這一側，建立方式見[服務指南](http-service_zh.md#快速開始)：
+
+```sh
+oxvif serve --mock lab.toml --token-file oxvif-token
+```
+
+程序會先驗證完整的 manifest 才開啟埠，印出一行就緒訊息後持續執行至按下 Ctrl+C。預設只有本機可以
+連到攝影機，且不啟用探索。例如可在另一個終端機執行：
 
 ```sh
 oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-interactive
 ```
 
-請以啟動器實際輸出的 URL 為準。已安裝的 CLI 可以查詢此範例，不需要啟用
-`mock-server` feature。修改設定前先停止程序；重新使用同一份 manifest，
-即可在重啟後保留設備身分。
+修改設定前先停止程序。使用同一份 manifest 重新啟動，設備身分不變。
 
 ## 設定
 
-`init --count 64` 或 `--count 256` 可產生較大的 manifest，但不代表承諾 VMS
-容量。數量須為 1–256，連續埠範圍須介於 1–65535。每筆 `[[devices]]` 都是
-實際設備設定，不另設執行期間的範本展開機制。
+一份 manifest 有 1–256 台設備，但不代表承諾 VMS 容量。必填的只有 `schema_version` 和每台設備的
+`id`。
 
 | 欄位 | 意義 |
 | --- | --- |
@@ -50,11 +63,11 @@ oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-inte
 | 根層 `advertise_ip` | 選填的明確本機 IPv4 位址；wildcard 繫結時必填 |
 | 根層 `discovery` | 預設 `false`；須明確啟用共用 responder |
 | 根層 `discovery_interface` | 啟用探索時必填；須等於公告的非 loopback 本機位址 |
-| 設備 `id` | 唯一 ASCII 識別字，亦作為初始 hostname |
-| 設備 `uuid` | 儲存在設定檔中的唯一 UUID，作為探索端點身分 |
-| 設備 `port` | 唯一且固定的 HTTP 埠 |
-| 設備 `name` | 經編碼後透過 ONVIF name scope 公告的名稱 |
-| 設備 `manufacturer`、`model`、`serial_number` | 裝置資訊身分；序號必須唯一 |
+| 設備 `id` | 必填且唯一：小寫字母、數字、`_`、`-`。即服務中的 registry ID，亦作為初始 hostname |
+| 設備 `uuid` | 唯一 UUID，作為探索端點身分；省略時由 `id` 推算，因此固定不變 |
+| 設備 `port` | 唯一的 HTTP 埠；省略或 `0` 時使用空閒的埠 |
+| 設備 `name` | 經編碼後透過 ONVIF name scope 公告的名稱；預設為 `id` |
+| 設備 `manufacturer`、`model`、`serial_number` | 裝置資訊身分；序號必須唯一。預設為 `oxvif-mock`、`MockCamera`、`MOCK-` 加上 ID |
 | 設備 `scopes` | 選填的絕對 scope URI；會公告，但不支援 scope 篩選比對 |
 | 設備 `state_file` | 選填的既有 `DeviceState` TOML；相對路徑以 manifest 所在目錄為基準 |
 
@@ -62,17 +75,16 @@ Manifest 拒絕未知欄位、無效／重複身分及無效網路組合。Manif
 狀態檔上限均為 4 MiB。引用檔不存在或格式錯誤時直接失敗，不回退為出廠設定。
 狀態檔使用既有的 `DeviceState` parser。
 
-未指定 `state_file` 時使用出廠狀態。載入後，manifest 會覆蓋 hostname、廠商、
-型號、序號與 scopes（包含產生的 name scope），其他載入欄位保留。輸入檔案
-均為唯讀；執行期間的 ONVIF 寫入只改變該成員的記憶體，重啟後不保留。
+未指定 `state_file` 時使用出廠狀態。有指定時，hostname 改為 ID；身分欄位與 scopes 只有在 manifest
+有設定時才取代檔案內容，設定 `name` 則會加上對應的 scope。輸入檔案均為唯讀；執行期間的 ONVIF 寫入只改變該成員的記憶體，重啟後不保留。
 
 ## LAN 探索
 
-僅限隔離且已授權的測試網路。啟動器**不強制認證**，暴露 HTTP 亦會暴露 Mock
-控制端點。它不會修改防火牆或替主機新增位址。
+僅限隔離且已授權的測試網路。攝影機**不強制認證**，對外開放也會開放它們的 `/mock` 控制端點；
+這時程序會印出警告。它不會修改防火牆或替主機新增位址。
 
-修改產生檔案中、**第一個 `[[devices]]` 表格之前**的根層設定。下列文件示範
-位址須替換為測試介面已配置的 IPv4 位址；不要重複附加既有 TOML 欄位：
+把這些根層設定放在**第一個 `[[devices]]` 表格之前**，並將文件示範位址替換為測試介面已配置的
+IPv4 位址：
 
 ```toml
 schema_version = 1
@@ -82,8 +94,8 @@ discovery = true
 discovery_interface = "192.0.2.10"
 ```
 
-先執行 `check`，再執行 `serve`。單一 UDP 3702 listener 會以各自的 UUID 及
-實際裝置 URL 公告已就緒的 HTTP 成員。埠衝突會使啟動失敗並清理整個 Fleet，
+單一 UDP 3702 listener 會以各自的 UUID 及實際裝置 URL 公告已就緒的 HTTP 成員。HTTP/JSON
+這一側仍只在 loopback。埠衝突會使啟動失敗並清理整個 Fleet，
 不會終止其他程序。公告 IP 必須明確且屬於本機；指定明確繫結位址時兩者須相同，
 使用 `0.0.0.0` 繫結時則必須指定公告位址。
 
@@ -110,7 +122,7 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
 
 ## 驗證
 
-已記錄的 Windows 全功能批次為 **1,316 通過、0 失敗、6 項跳過**；預設功能批次為
+0.17 已記錄的 Windows 全功能批次為 **1,316 通過、0 失敗、6 項跳過**；預設功能批次為
 **1,204 通過、0 失敗、6 項跳過**。`ignored` 表示未執行，不是失敗，也不能計入
 通過。容量測試已另外執行並通過，其餘五項未於本批次執行。前置條件及兩個未驗證
 文件範例詳見[六項跳過明細](active/mock-fleet-basic-plan_zh.md#跳過測試明細)。
@@ -122,9 +134,6 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
 ```sh
 cargo test --features mock-server --lib configured_fleet_capacity_smoke -- --ignored --nocapture
 ```
-
-CI 測試矩陣另以 `cargo test --example mock_fleet_serve --all-features --locked`
-執行範例內的設定測試；一般 workspace 測試不會自動執行 example 內的測試。
 
 已記錄的 Windows 本機執行先後啟動 64、256 台設備，收集不同的 loopback unicast
 公告，並以期限限制執行 64／256 個同時裝置資訊讀取。此測試不量測原生 multicast、

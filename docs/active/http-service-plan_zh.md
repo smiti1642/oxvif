@@ -60,7 +60,8 @@ crates/oxvif-cli/src/
    實作。[CLI 計畫](oxvif-cli-plan.md)對未來的 MCP adapter 也是同樣要求，H1 的整理兩邊都用得到。
 2. **服務放在 `oxvif-cli`，不放進 `oxvif` 函式庫。** 這符合 [Metamorph 的 D6](metamorph.md#1-locked-decisions)：
    控制介面只在執行檔裡，函式庫維持 headless。
-3. **`serve` 模組只使用 crate 的公開應用層 API**，日後若要拆成獨立 crate，不必改行為。
+3. **`serve` 模組只使用 CLI crate 的應用層**（`Application`、`device_read`、`device_failure`），不解析
+   CLI 的輸出。其中 `device_read` 只在 crate 內可見，日後若要拆成獨立 crate，要先公開它。
 
 ## HTTP 契約
 
@@ -218,16 +219,15 @@ fault code 和訊息各不相同；改掉 fixture 後測試要在斷言處失敗
 
 ### H2 — 唯讀 gateway
 
-- [ ] `oxvif serve`：`--listen`、`--token-file`、`--credentials-dir`、`--mock`。`--listen` 可用埠 0；
+- [x] `oxvif serve`：`--listen`、`--token-file`、`--credentials-dir`、`--mock`。`--listen` 可用埠 0；
       就緒後在 stdout 印出一行含實際 URL 的 JSON，供測試程式讀取。
-- [ ] 上表 H2 的端點與 `/openapi.json`。
-- [ ] Session 重用、並行上限、認證失敗後的暫停。
-- [ ] `--mock` 啟動 fleet；fleet 設定檔解析從 example 移到 CLI。設定檔目前[允許大寫 ID](../../examples/mock_fleet_serve/config.rs#L197)，
-      registry [不允許](../../crates/oxvif-cli/src/registry.rs#L2024)，不符的 ID 要在啟動時拒絕並指出是哪一台。設定檔也要求固定埠；要允許埠 0，
-      測試才能平行執行。
-- [ ] `describe`、command grammar、Agent guide、shell completion、man page 納入 `serve`；中英文
+- [x] 上表 H2 的端點與 `/openapi.json`。
+- [x] Session 重用、並行上限、認證失敗後的暫停。
+- [x] `--mock` 啟動 fleet；fleet 設定檔解析從 example 移到 CLI（`serve/fleet.rs`），example 移除。
+      ID 遵守 registry 的規則，不符時拒絕啟動並指出是哪一台；埠可以省略或設為 0，測試才能平行執行。
+- [x] `describe`、command grammar、Agent guide、shell completion、man page 納入 `serve`；中英文
       CLI 指南和 `support.md` 同步。
-- [ ] C# 和 Python 的最小範例，並在 CI 對 `--mock` 執行。
+- [x] C# 和 Python 的最小範例，並在 CI 對 `--mock` 執行。
 
 **驗收**
 
@@ -240,6 +240,21 @@ fault code 和訊息各不相同；改掉 fixture 後測試要在斷言處失敗
 - `--mock` 模式下，使用者的 registry 檔案內容和憑證庫都沒有變動。
 - `/openapi.json` 和實際路由一致：每個路由都有文件，每個文件端點都可呼叫，實際回應通過 schema。
 - 記錄執行檔增加的大小；MSRV 1.88、五個平台的封裝和 SBOM 檢查通過。
+
+**結果（2026-12-22）**：除下列兩項外全部通過，測試在
+[`tests/service/`](../../crates/oxvif-cli/tests/service)。每項保護都曾刻意弄壞一次，確認對應測試會失敗。
+
+- 執行檔大小在 H5 完成後一次量測。
+- 五個平台的封裝和 SBOM 要等推送後由 CI 和 release staging 執行；本機只驗證了 Windows 與 MSRV 1.88。
+
+實作時多發現兩件事，都已處理：
+
+- 有些攝影機把 `wsse:FailedAuthentication` 放在 SOAP Fault 的主代碼，原本的判斷只看 subcode 和文字，
+  會漏掉並繼續送出錯誤密碼。
+- 無桌面主機連使用者名稱都無法登錄，因此 `--credentials-dir` 另接受 `device.{id}.username`。
+
+用正式契約對執行中的服務重跑三套產生器，型別、錯誤和圖片都正確，包含 H0 沒測到的
+openapi-generator C# 圖片。
 
 ### H3 — 事件串流
 

@@ -29,7 +29,8 @@ but it does not expose device-setting writes.
 | macOS x86_64/arm64 | Tests, binary smoke, Keychain lifecycle contract, and formula/bottle install evidence |
 | Structured output | Schema version 3; additive fields allowed, breaking changes require a schema-version increment |
 | Agent guide | Versioned independently from the stdout schema |
-| Native credentials | Credential Manager, Keychain, and Secret Service; native lifecycle contracts are verified on all supported targets; no plaintext fallback |
+| Native credentials | Credential Manager, Keychain, and Secret Service; native lifecycle contracts are verified on all supported targets. There is no automatic plaintext fallback; `oxvif serve` can read an explicitly named, externally managed directory of secrets |
+| HTTP service | `oxvif serve`: read-only HTTP/JSON on loopback, versioned by its `/v1` path. Additive changes are allowed within `/v1` |
 | TLS | Platform trust roots plus repeatable explicit PEM `--ca-certificate` bundles; no insecure or hostname-verification bypass |
 
 `OXVIF_USERNAME` and `OXVIF_PASSWORD` are intended only for trusted,

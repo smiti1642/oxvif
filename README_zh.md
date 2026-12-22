@@ -29,6 +29,7 @@ library 與命令列工具，涵蓋裝置探索、裝置管理、Media1／Media2
 | --- | --- | --- |
 | Rust library | 需要 typed ONVIF access 與完整路由控制的應用程式。 | [快速開始](#快速開始) |
 | `oxvif` CLI | 操作人員、診斷、CI、Agent 與 fleet inventory。 | [CLI 概覽](#命令列介面) |
+| HTTP 服務 | 不是用 Rust 寫的後端與測試套件。 | [HTTP 服務指南](docs/http-service_zh.md) |
 | Mock 裝置 | 不使用實體攝影機也需要 ONVIF 行為的測試。 | [不使用攝影機進行測試](#不使用攝影機進行測試) |
 
 ## 安裝
@@ -180,8 +181,9 @@ async fn updates_a_mock_camera() {
 }
 ```
 
-需要 HTTP 端點時，請啟用 `mock-server`（預設繫結 loopback）。0.17 另提供
-[可設定的多台啟動器](docs/mock-fleet_zh.md)，可明確啟用 LAN 存取及基本共用 WS-Discovery。完整的路由、
+需要 HTTP 端點時，請啟用 `mock-server`（預設繫結 loopback）。不是用 Rust 寫的測試套件可以改用
+CLI：`oxvif serve --mock` 依[設定檔啟動模擬攝影機](docs/mock-fleet_zh.md)，可明確啟用 LAN
+存取及基本共用 WS-Discovery。完整的路由、
 狀態、支援 operation、fault injection 與限制，請參閱
 [Mock 裝置參考](docs/mock-server_zh.md)。
 

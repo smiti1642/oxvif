@@ -1,0 +1,235 @@
+# HTTP service
+
+[English](http-service.md) | [繁體中文](http-service_zh.md)
+
+`oxvif serve` makes the cameras registered with the oxvif CLI available to
+other programs as HTTP/JSON. It is meant for backends that are not written in
+Rust, and for test suites that need simulated cameras.
+
+The service reads from cameras and never changes them. It does not relay video:
+a caller gets the RTSP address and connects to the camera itself.
+
+| Section | Contents |
+| --- | --- |
+| [Quick start](#quick-start) | Token, start, first request |
+| [Endpoints](#endpoints) | What can be read |
+| [Answers and errors](#answers-and-errors) | Envelope, status codes, `reason` |
+| [Generated clients](#generated-clients) | OpenAPI document and tested generators |
+| [Camera credentials](#camera-credentials) | Credential store or a directory of secrets |
+| [Limits](#limits) | Concurrency, sessions, wrong passwords |
+| [Simulated cameras](#simulated-cameras) | `--mock` for tests |
+| [Running it](#running-it) | Ready line, log, shutdown |
+| [Security boundaries](#security-boundaries) | What is protected and what is not |
+
+## Quick start
+
+The service needs a token of at least 16 visible ASCII characters in a file.
+Every program that knows the token can read every registered camera, so keep the
+file readable by the service account only.
+
+```sh
+openssl rand -hex 32 > oxvif-token
+chmod 600 oxvif-token
+oxvif device add front-door --target 192.168.1.100
+oxvif device credential set front-door --username viewer --password-stdin
+oxvif serve --token-file oxvif-token
+```
+
+In another terminal:
+
+```sh
+curl -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devices/front-door/info
+```
+
+Devices are addressed by their registry ID. No endpoint accepts an address, so
+the service cannot be used to reach other hosts. Changes made with the CLI, such
+as a new device, address or password, apply to the next request without a restart.
+
+## Endpoints
+
+| `GET` | Answer |
+| --- | --- |
+| `/healthz` | The process answers. The only endpoint without a token; it does not contact a camera. |
+| `/openapi.json` | The contract of this version. |
+| `/v1/devices` | Registered cameras. Does not contact them. |
+| `/v1/devices/{id}` | One registered camera. Does not contact it. |
+| `/v1/devices/{id}/info` | Manufacturer, model, firmware, serial number. |
+| `/v1/devices/{id}/capabilities` | ONVIF services the camera offers. |
+| `/v1/devices/{id}/profiles` | Media profiles with configured video settings. |
+| `/v1/devices/{id}/stream-uri?profile=TOKEN` | RTSP address of one profile, without credentials. |
+| `/v1/devices/{id}/snapshot?profile=TOKEN` | Still image of one profile: JPEG, PNG or BMP. |
+| `/v1/devices/{id}/health` | The checks of `oxvif health`. |
+
+`profile` is required. A camera with several lenses answers for its first lens
+when it is asked without a profile, and nothing in that answer shows it.
+
+Media1 or Media2 is selected per camera. `--media-service media1` or `media2`
+selects one for all of them.
+
+## Answers and errors
+
+```json
+{
+  "ok": true,
+  "data": { "manufacturer": "…", "model": "…" },
+  "warnings": [],
+  "meta": { "request_id": "5f…-12", "device_id": "front-door", "elapsed_ms": 84 }
+}
+```
+
+A snapshot has the image itself as body. Errors are always JSON:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "DEVICE_CONNECTION_FAILED",
+    "message": "…",
+    "reason": "device_auth_rejected",
+    "retryable": false
+  },
+  "meta": { "request_id": "5f…-13", "device_id": "front-door", "elapsed_ms": 61 }
+}
+```
+
+Fields without a value are left out, never `null`. Within `/v1`, fields, codes
+and reasons may be added; clients have to accept values they do not know. A
+breaking change gets a new path prefix.
+
+| Status | `reason` | Who has to act |
+| --- | --- | --- |
+| 400, 404, 405 | | The caller: argument, device ID, profile token or method. |
+| 401 | | The caller: the service token is missing or wrong. |
+| 421 | | The caller: the `Host` header is not a name of this machine. |
+| 502 | `device_auth_rejected` | The camera refused the stored login. Not a problem of the service token. |
+| 502 | `device_fault` | The camera answered with a SOAP fault. `error.fault` holds its code. |
+| 502 | `device_response_invalid` | The camera sent something that is not a usable answer. |
+| 502 | `device_unreachable` | No connection to the camera. |
+| 504 | `device_timeout` | The camera did not answer in time. |
+| 503 | `busy` | Too many requests. Wait for `Retry-After` and try again. |
+| 503 | `credential_unavailable` | The operator: the stored password cannot be read. |
+
+`retryable` says whether the same request can succeed later without a change.
+A failed health check is not an error: the answer is 200 with `healthy: false`.
+
+## Generated clients
+
+The document at `/openapi.json` is OpenAPI 3.0.3. It is also part of the release
+archives and packages as `schema/oxvif-service-v1.openapi.json`. These generators
+were run against it and the result was compiled and used against the service:
+
+| Generator | Result |
+| --- | --- |
+| openapi-generator 7.28.0, Python | Types, error branches and images work. |
+| openapi-generator 7.28.0, C# | Types, error branches and images work. |
+| NSwag 14.8.0, C# | Works with `/GenerateOptionalPropertiesAsNullable:true`. Without it a missing number becomes `0`. |
+
+Generators usually do not cover the snapshot's three media types as separate
+types; the body is a file or stream in each of them.
+
+Complete programs without a generator, using only the standard library:
+[Python](../crates/oxvif-cli/examples/http-service/python) and
+[C#](../crates/oxvif-cli/examples/http-service/csharp).
+
+## Camera credentials
+
+By default the service reads passwords from the operating system's credential
+store, as the CLI does. Most servers have no unlocked Secret Service. For these,
+name a directory that another tool fills:
+
+```sh
+oxvif serve --token-file oxvif-token --credentials-dir /run/oxvif-credentials
+```
+
+| File | Content |
+| --- | --- |
+| `device.ID` | Password of the device with this registry ID. |
+| `device.ID.username` | User name. Needed only when the registry holds no login for the device. |
+| `profile.ID` | Password of a credential profile that devices use. |
+
+Each file holds one value; a line break at the end is ignored. This matches
+systemd credentials and secrets mounted into a container. oxvif only reads the
+directory, and reads it for every request, so a new password needs no restart.
+The files are as safe as their permissions: oxvif does not encrypt or check them.
+Without this option there is no fallback to files.
+
+`OXVIF_USERNAME` and `OXVIF_PASSWORD` have no effect on the service. They would
+be sent to every camera that has no login of its own.
+
+## Limits
+
+| Limit | Default | Option |
+| --- | --- | --- |
+| Simultaneous requests to one camera | 2 | `--max-per-device` (1–16) |
+| Simultaneous requests to all cameras | 32 | `--max-concurrent` (1–256) |
+| Waiting for a turn before the answer is `busy` | 5 s | |
+| Each step with the camera | 10 s | `--timeout` |
+
+The per-camera default is an assumption. It has not been calibrated on real
+cameras; lower it if a camera fails under load.
+
+The first request to a camera opens a session, which later requests share for up
+to five minutes. A refused login is not sent again for one minute, then for up to
+15 minutes, because cameras lock an account after a few wrong passwords. A
+changed password is used at once.
+
+`--timeout` applies to each step: opening a session, reading, and downloading an
+image. A request that needs all three can take longer.
+
+## Simulated cameras
+
+`--mock` starts the cameras of a TOML file and serves these instead of the
+registered ones. Your registry and credential store are not opened.
+
+```toml
+schema_version = 1
+
+[[devices]]
+id = "front-door"
+
+[[devices]]
+id = "yard"
+model = "Dome 2"
+```
+
+```sh
+oxvif serve --mock cameras.toml --token-file oxvif-token --listen 127.0.0.1:0
+```
+
+Ports are free ones unless the file sets them, so several test runs can work side
+by side. The [Mock Fleet guide](mock-fleet.md) describes the file, and how to
+offer the simulated cameras to a VMS.
+
+## Running it
+
+When the service accepts requests, it prints one line to standard output:
+
+```json
+{"event":"ready","mode":"gateway","url":"http://127.0.0.1:8787","version":"0.19.0"}
+```
+
+Read `url` from it when you use port 0. Startup errors appear in the format
+selected with `--output`, with the exit codes of the CLI.
+
+Standard error gets one JSON line per request, unless `--quiet` is set:
+
+```json
+{"unix_ms":1798000000000,"request_id":"5f…-13","method":"GET","endpoint":"/v1/devices/{id}/info","device_id":"front-door","status":502,"elapsed_ms":61,"reason":"device_auth_rejected"}
+```
+
+Ctrl+C or SIGTERM stops the service. Running requests have ten seconds to finish.
+
+## Security boundaries
+
+- The service listens on loopback addresses only. Other programs and web pages on
+  the same machine can reach these too, so the token is always required, the
+  `Host` header is checked, and no CORS headers are sent.
+- The token is compared in constant time and is accepted only in the
+  `Authorization` header. Query parameters end up in logs.
+- User names and passwords in a camera's URIs are removed. A camera that puts a
+  secret into the path or query of an address does reveal it to the caller.
+- Answers and logs contain no password and no token. The log holds the registry
+  ID, never an address.
+- There are no users or roles: the token gives access to all registered cameras.
+- A `--mock` process that is killed leaves a small `oxvif-mock-*` directory in the
+  system's temporary directory. It holds no secret.

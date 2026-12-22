@@ -1,0 +1,12 @@
+# Simulated cameras for the example clients. Free ports are used.
+schema_version = 1
+
+[[devices]]
+id = "front-door"
+manufacturer = "Example"
+model = "Dome 1"
+
+[[devices]]
+id = "yard"
+manufacturer = "Example"
+model = "Dome 2"

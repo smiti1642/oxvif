@@ -188,8 +188,6 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       - name: Run tests
         run: cargo test --workspace --all-features --locked
-      - name: Test Mock Fleet manifest example
-        run: cargo test --example mock_fleet_serve --all-features --locked
 
   cli-smoke:
     name: CLI smoke (${{ matrix.os }})
@@ -252,6 +250,28 @@ jobs:
             & $bin completion $shell | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "completion generation failed for $shell" }
           }
+      - name: Run the Python example client against simulated cameras
+        shell: bash
+        env:
+          OXVIF: ${{ github.workspace }}/target/release/oxvif
+        run: |
+          set -euo pipefail
+          python=$(command -v python3 || command -v python)
+          "$python" crates/oxvif-cli/examples/http-service/python/test_service.py
+      - name: Run the C# example client against simulated cameras
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          examples=crates/oxvif-cli/examples/http-service
+          openssl rand -hex 32 > "$RUNNER_TEMP/token"
+          target/release/oxvif serve --mock "$examples/cameras.toml" --token-file "$RUNNER_TEMP/token" \
+            --listen 127.0.0.1:0 > "$RUNNER_TEMP/ready" &
+          trap 'kill %1' EXIT
+          for _ in $(seq 50); do test -s "$RUNNER_TEMP/ready" && break; sleep 0.2; done
+          url=$(jq -r .url "$RUNNER_TEMP/ready")
+          dotnet run --project "$examples/csharp" -- "$url" "$RUNNER_TEMP/token" | tee "$RUNNER_TEMP/streams"
+          test "$(grep -c 'rtsp://' "$RUNNER_TEMP/streams")" -ge 4
 
   credential-contract:
     name: Native credentials (${{ matrix.os }})

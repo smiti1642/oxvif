@@ -290,9 +290,9 @@
 //! drive an [`OnvifClient`] against it — no network, no real camera. The
 //! **`mock-server`** feature additionally provides a bound-port `mock::MockServer`
 //! for cross-process / non-Rust clients. See the `mock` module for details.
-//! HTTP defaults to loopback. The `mock_fleet_serve` example adds startup-only
-//! TOML configuration for multiple devices, explicit LAN access and optional
-//! shared, unscoped discovery. It provides no RTSP streams or production auth.
+//! HTTP defaults to loopback. The command `oxvif serve --mock` of the `oxvif-cli`
+//! crate adds TOML configuration for multiple devices, explicit LAN access and
+//! optional shared, unscoped discovery. It provides no RTSP streams.
 //! Synthetic requests share bounded XML and operation-identity checks; full
 //! field fidelity remains separate from that validation. HTTP checks SOAP
 //! Content-Type/UTF-8 representation before dispatch and maps recognized SOAP

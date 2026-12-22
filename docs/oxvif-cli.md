@@ -104,6 +104,7 @@ The primary command groups are:
 | `health` | Run read-only device health diagnostics. |
 | `use`, `current` | Manage the ambient device selection for interactive sessions. |
 | `completion` | Generate Bash, Zsh, Fish, or PowerShell completion. |
+| `serve` | Offer registered or simulated cameras to other programs over HTTP/JSON. See the [HTTP service guide](http-service.md). |
 
 Use `oxvif <command> --help` for the authoritative syntax of an installed
 version.
@@ -551,7 +552,9 @@ Secret Service provider in the current D-Bus session. The registry contains
 only non-secret references. Native-backend errors are mapped to
 `CREDENTIAL_UNAVAILABLE` without forwarding backend text that could contain an
 account identifier. A missing, locked, or denied backend never causes a
-plaintext fallback.
+plaintext fallback. On a host without a credential store, `oxvif serve` can read
+a directory of secrets that you name explicitly; see
+[camera credentials](http-service.md#camera-credentials).
 
 `OXVIF_USERNAME` and `OXVIF_PASSWORD` may be used for ephemeral automation and
 direct targets when a trusted execution environment injects them. This is the
@@ -654,7 +657,7 @@ and do not modify camera configuration. See the [maintenance guide](cli-maintena
 for examples, download/authentication limits, baseline format and manual acceptance.
 Diagnosis offers a paginated name/token selector in interactive terminals and
 summary-first reports (`-v` expands stages). JSON/JSONL and redirected calls never
-prompt. Agent guide v8 describes additive selection reasons and
+prompt. The Agent guide describes additive selection reasons and
 untested-stage reasons without changing schema v3. Maintenance root selectors and
 execution options are accepted before or after the command.
 Use `oxvif manage` for a [guided workspace](cli-maintenance.md#guided-workspace)

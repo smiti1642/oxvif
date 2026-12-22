@@ -104,7 +104,7 @@ HTTP server 仍會啟動，但不可被探索。這些獨立 server 不共用 li
   不代表原生 multicast／VMS 已驗收。
 
 長駐多台設定、明確 LAN 設定、啟動失敗清理及安全限制，請參閱
-[Mock Fleet 指南](mock-fleet_zh.md)。啟動器不強制認證，也不回寫設定或狀態檔。
+[Mock Fleet 指南](mock-fleet_zh.md)。`oxvif serve --mock` 不強制認證，也不回寫設定或狀態檔。
 
 ---
 

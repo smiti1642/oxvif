@@ -57,7 +57,7 @@ configuration exports are not restorable backups. See the
 [maintenance guide](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/cli-maintenance.md)
 for file safety, retained failure reports, JSON/exit semantics and acceptance tests.
 Diagnosis provides a paginated profile selector in human terminals, summary-first
-reports and `-v` details. JSON/JSONL never prompt; Agent guide v8 documents additive
+reports and `-v` details. JSON/JSONL never prompt; the Agent guide documents additive
 selection reasons/candidates while retaining schema v3 and existing exit meanings.
 `oxvif manage` provides a guided terminal workspace for these operations,
 with retained device/profile context, session-only credentials and bounded session reuse.
@@ -348,7 +348,7 @@ version-controlled file.
 Native credential persistence uses Windows Credential Manager, macOS Keychain,
 or Linux Secret Service over D-Bus. A missing, locked, or denied native backend
 returns `CREDENTIAL_UNAVAILABLE`; oxvif never creates a plaintext credential
-fallback. Headless/container automation can use trusted environment injection
+fallback, and only `serve` can read a directory of secrets, when you name one. Headless/container automation can use trusted environment injection
 for ephemeral operations without persisting the secret. The native lifecycle
 contract passes on Windows x64, macOS Intel/Apple Silicon, and Ubuntu
 x86_64/aarch64 CI; Linux CI separately proves the unavailable D-Bus mapping.

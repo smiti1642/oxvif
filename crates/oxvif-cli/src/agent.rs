@@ -1,6 +1,6 @@
 use crate::{AgentGuide, SCHEMA_VERSION};
 
-pub const GUIDE_VERSION: &str = "8";
+pub const GUIDE_VERSION: &str = "9";
 
 pub fn guide() -> AgentGuide {
     AgentGuide {
@@ -18,6 +18,7 @@ pub fn guide() -> AgentGuide {
             "Inspect a command with `oxvif describe <command> --output json` before invoking it.",
             "Use structured output and --non-interactive for automation.",
             "Use events watch with one explicit camera and --output jsonl for live notifications. Handle event_gap, then inspect event_watch_summary.complete and the process exit code.",
+            "serve runs until it is interrupted and is not a one-shot command. Start it only when another program needs HTTP access; it prints one ready line with the URL on stdout. Its answers follow /openapi.json, not this stdout schema.",
             "Select a device explicitly; never depend on the ambient current device.",
             "Treat global device IDs as canonical and group/local-alias values as selectors.",
             "Check ok, schema_version, warnings, error.code, and retryable on every result.",

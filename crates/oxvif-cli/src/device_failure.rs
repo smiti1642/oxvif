@@ -111,9 +111,15 @@ impl From<&OnvifError> for DeviceFailure {
             ) => Reason::ResponseInvalid,
             OnvifError::Transport(_) => Reason::Unreachable,
             // Devices spell a refusal in several ways, so this uses the same
-            // predicate as the health check. A refusal taken for an ordinary
-            // fault would keep sending the password and can lock the account.
-            OnvifError::Soap(SoapError::Fault { .. }) if CheckError::from(error).is_auth() => {
+            // predicate as the health check, which does not see the main code.
+            // A refusal taken for an ordinary fault would keep sending the
+            // password and can lock the account.
+            OnvifError::Soap(SoapError::Fault { code, .. })
+                if CheckError::from(error).is_auth()
+                    || ["NotAuthorized", "FailedAuthentication"]
+                        .iter()
+                        .any(|refusal| code.ends_with(refusal)) =>
+            {
                 Reason::AuthRejected
             }
             OnvifError::Soap(SoapError::Fault { .. }) => Reason::Fault,
@@ -265,6 +271,11 @@ mod tests {
             (
                 fault("s:Sender-43", "x:Vendor-43", "Sender not Authorized"),
                 codes("s:Sender-43", "x:Vendor-43"),
+            ),
+            // As the main code, which is how WS-Security puts it in SOAP 1.1.
+            (
+                fault("wsse:FailedAuthentication", "x:Vendor-46", "Zugriff 46"),
+                codes("wsse:FailedAuthentication", "x:Vendor-46"),
             ),
             (http("401 Unauthorized", "no realm 44"), None),
             (http("403 Forbidden", "locked 45"), None),

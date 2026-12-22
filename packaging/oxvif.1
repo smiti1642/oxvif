@@ -76,6 +76,12 @@ scopes. Automation can pass
 --filter registration=saved or --filter registration=unregistered and receives
 the same status and saved device ID in structured output.
 .TP
+.B serve \-\-token\-file FILE
+Offer the registered cameras to local programs as read-only HTTP and JSON until
+interrupted. \-\-mock MANIFEST serves simulated cameras instead. Every request
+needs the token of FILE in an Authorization: Bearer header. Prints one JSON line
+with the URL when ready, and one line per request on standard error.
+.TP
 .B describe [COMMAND]
 Print machine-readable command metadata.
 .TP
@@ -124,7 +130,9 @@ unchanged.
 Persistent passwords use Windows Credential Manager, macOS Keychain, or Linux
 Secret Service. The local registry stores references, never passwords. If a
 native backend is unavailable, oxvif returns CREDENTIAL_UNAVAILABLE and does
-not create a plaintext fallback. OXVIF_USERNAME and OXVIF_PASSWORD are intended
+not create a plaintext fallback. For hosts without such a backend,
+.B serve \-\-credentials\-dir
+reads passwords from a directory that another tool manages. OXVIF_USERNAME and OXVIF_PASSWORD are intended
 only for trusted, process-scoped automation.
 .SH FILES
 The platform configuration directory contains devices.toml and discovery

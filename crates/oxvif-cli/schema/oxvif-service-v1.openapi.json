@@ -1,0 +1,1597 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "oxvif service",
+    "version": "1",
+    "description": "Read-only access to registered ONVIF cameras. Within /v1, fields, codes and endpoints can be added; nothing is removed or renamed. Absent values are omitted, never null.",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/smiti1642/oxvif/blob/master/LICENSE"
+    }
+  },
+  "tags": [
+    {
+      "name": "service",
+      "description": "The service itself."
+    },
+    {
+      "name": "devices",
+      "description": "Registered cameras."
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "getLiveness",
+        "tags": [
+          "service"
+        ],
+        "summary": "Check that the service is running.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liveness"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "tags": [
+          "service"
+        ],
+        "summary": "Get this document.",
+        "responses": {
+          "200": {
+            "description": "OpenAPI document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "tags": [
+          "devices"
+        ],
+        "summary": "List registered devices.",
+        "description": "Reads the registry only; no camera is contacted.",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}": {
+      "get": {
+        "operationId": "getDevice",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Get one registered device.",
+        "description": "Reads the registry only; the camera is not contacted.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/info": {
+      "get": {
+        "operationId": "getDeviceInfo",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Read manufacturer, model, firmware and serial number.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceInformationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/capabilities": {
+      "get": {
+        "operationId": "getDeviceCapabilities",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Read which services the device offers.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/profiles": {
+      "get": {
+        "operationId": "listProfiles",
+        "tags": [
+          "devices"
+        ],
+        "summary": "List media profiles.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProfileListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/stream-uri": {
+      "get": {
+        "operationId": "getStreamUri",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Get the RTSP URI of one profile.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "description": "Profile token. Required because a device with several lenses answers a request without it for its default lens.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamUriResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile parameter is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered. PROFILE_NOT_FOUND: the device has no profile with this token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/snapshot": {
+      "get": {
+        "operationId": "getSnapshot",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Download a still image of one profile.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "description": "Profile token. Required because a device with several lenses answers a request without it for its default lens.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes in the format that the camera sends. Images are at most 16 MiB.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/bmp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile parameter is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered. PROFILE_NOT_FOUND: the device has no profile with this token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/health": {
+      "get": {
+        "operationId": "getDeviceHealth",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Run the read-only health checks.",
+        "description": "Returns 200 when the checks ran, even if some of them failed. A camera that cannot be reached or refuses the login is an error status.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceHealthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token from the file given to --token-file."
+      }
+    },
+    "schemas": {
+      "Meta": {
+        "type": "object",
+        "description": "Identification and timing of one request.",
+        "required": [
+          "request_id",
+          "elapsed_ms"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "Also written to the service log."
+          },
+          "device_id": {
+            "type": "string",
+            "description": "The device ID from the path."
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Time the service needed."
+          }
+        }
+      },
+      "Warning": {
+        "type": "object",
+        "description": "Something is missing from an otherwise successful result.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Known value: VIDEO_SETTINGS_UNAVAILABLE. More can be added."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DeviceFault": {
+        "type": "object",
+        "description": "SOAP Fault codes as the device spelled them.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "subcode": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "description": "What failed and who has to act.",
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Known values: INVALID_ARGUMENT, UNAUTHORIZED, HOST_NOT_ALLOWED, NOT_FOUND, METHOD_NOT_ALLOWED, DEVICE_NOT_FOUND, PROFILE_NOT_FOUND, SERVICE_BUSY, CREDENTIAL_UNAVAILABLE, DEVICE_CONNECTION_FAILED, and the registry codes of the oxvif CLI. More can be added."
+          },
+          "message": {
+            "type": "string",
+            "description": "For people. Never holds an address, a password or device text."
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "Whether the same request may succeed later without any change."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why a device request failed; branch on this value. Known values: busy, credential_unavailable, device_auth_rejected, device_fault, device_response_invalid, device_unreachable, device_timeout. More can be added. Absent when no device was involved."
+          },
+          "fault": {
+            "$ref": "#/components/schemas/DeviceFault"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Body of every error status.",
+        "required": [
+          "ok",
+          "error",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always false."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Liveness": {
+        "type": "object",
+        "description": "The service process is running. Says nothing about devices.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always ok."
+          }
+        }
+      },
+      "Device": {
+        "type": "object",
+        "description": "One registered device. Identity fields come from the registry and can be out of date; read info for live values.",
+        "required": [
+          "id",
+          "name",
+          "target",
+          "has_credentials",
+          "tags"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable device ID, used in every device path."
+          },
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "description": "ONVIF device service URL."
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "firmware_version": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "has_credentials": {
+            "type": "boolean",
+            "description": "Whether the service has a login for this device."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DeviceList": {
+        "type": "object",
+        "description": "All registered devices.",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          }
+        }
+      },
+      "DeviceInformation": {
+        "type": "object",
+        "description": "Identity read from the device.",
+        "required": [
+          "manufacturer",
+          "model",
+          "firmware_version",
+          "serial_number",
+          "hardware_id"
+        ],
+        "properties": {
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "firmware_version": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "hardware_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceSupport": {
+        "type": "object",
+        "description": "ONVIF services that the device advertises.",
+        "required": [
+          "media1",
+          "media2",
+          "events",
+          "ptz",
+          "imaging",
+          "analytics",
+          "device_io",
+          "recording",
+          "search",
+          "replay"
+        ],
+        "properties": {
+          "media1": {
+            "type": "boolean"
+          },
+          "media2": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "boolean"
+          },
+          "ptz": {
+            "type": "boolean"
+          },
+          "imaging": {
+            "type": "boolean"
+          },
+          "analytics": {
+            "type": "boolean"
+          },
+          "device_io": {
+            "type": "boolean"
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "search": {
+            "type": "boolean"
+          },
+          "replay": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeviceCapabilities": {
+        "type": "object",
+        "description": "Services and abilities that the device advertises. false can also mean that the device did not say.",
+        "required": [
+          "services",
+          "pull_point_events",
+          "rtsp_over_tcp",
+          "rtp_multicast"
+        ],
+        "properties": {
+          "services": {
+            "$ref": "#/components/schemas/ServiceSupport"
+          },
+          "pull_point_events": {
+            "type": "boolean",
+            "description": "Events can be polled, which the events endpoint needs."
+          },
+          "rtsp_over_tcp": {
+            "type": "boolean"
+          },
+          "rtp_multicast": {
+            "type": "boolean"
+          },
+          "max_profiles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Absent when the device does not say."
+          },
+          "digital_inputs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Absent when the device does not say."
+          },
+          "relay_outputs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Absent when the device does not say."
+          }
+        }
+      },
+      "MediaServiceName": {
+        "type": "string",
+        "description": "ONVIF service that the result came from.",
+        "enum": [
+          "media1",
+          "media2"
+        ]
+      },
+      "VideoSettings": {
+        "type": "object",
+        "description": "What the device is configured to send; not a measurement.",
+        "required": [
+          "encoding",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "encoding": {
+            "type": "string",
+            "description": "For example H264, H265 or JPEG."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Pixels."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Pixels."
+          },
+          "fps_limit": {
+            "type": "number",
+            "format": "double",
+            "description": "Configured maximum frame rate."
+          }
+        }
+      },
+      "MediaProfile": {
+        "type": "object",
+        "description": "One stream of a device.",
+        "required": [
+          "token",
+          "name"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Value of the profile query parameter."
+          },
+          "name": {
+            "type": "string"
+          },
+          "video_source_token": {
+            "type": "string",
+            "description": "Lens or channel. Devices with several lenses have several values."
+          },
+          "video": {
+            "$ref": "#/components/schemas/VideoSettings"
+          }
+        }
+      },
+      "MediaProfileList": {
+        "type": "object",
+        "description": "All media profiles of a device.",
+        "required": [
+          "media_service",
+          "profiles"
+        ],
+        "properties": {
+          "media_service": {
+            "$ref": "#/components/schemas/MediaServiceName"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaProfile"
+            }
+          }
+        }
+      },
+      "StreamUri": {
+        "type": "object",
+        "description": "Where to play one profile. The service does not relay video.",
+        "required": [
+          "uri",
+          "profile",
+          "media_service"
+        ],
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "RTSP URI without a user name and password; the player has to supply them."
+          },
+          "profile": {
+            "type": "string",
+            "description": "The requested token."
+          },
+          "media_service": {
+            "$ref": "#/components/schemas/MediaServiceName"
+          }
+        }
+      },
+      "HealthCounts": {
+        "type": "object",
+        "description": "Number of checks per status.",
+        "required": [
+          "passed",
+          "warned",
+          "failed",
+          "skipped"
+        ],
+        "properties": {
+          "passed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Checks that passed."
+          },
+          "warned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Checks with a remark."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Checks that failed."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Checks that do not apply."
+          }
+        }
+      },
+      "HealthCheck": {
+        "type": "object",
+        "description": "One read-only check.",
+        "required": [
+          "id",
+          "category",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable check ID, for example get_profiles."
+          },
+          "category": {
+            "type": "string",
+            "description": "For example media. More can be added."
+          },
+          "status": {
+            "type": "string",
+            "description": "Known values: pass, warn, fail, skip."
+          },
+          "detail": {
+            "type": "string",
+            "description": "For people."
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Absent for a skipped check."
+          }
+        }
+      },
+      "DeviceHealth": {
+        "type": "object",
+        "description": "Result of all checks. A failed check is a result, not an error status.",
+        "required": [
+          "healthy",
+          "summary",
+          "checks"
+        ],
+        "properties": {
+          "healthy": {
+            "type": "boolean",
+            "description": "No check failed."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/HealthCounts"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            }
+          }
+        }
+      },
+      "DeviceListResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceList"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "DeviceResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/Device"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "DeviceInformationResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceInformation"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "DeviceCapabilitiesResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceCapabilities"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "MediaProfileListResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/MediaProfileList"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "StreamUriResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/StreamUri"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "DeviceHealthResponse": {
+        "type": "object",
+        "description": "Successful result.",
+        "required": [
+          "ok",
+          "data",
+          "warnings",
+          "meta"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeviceHealth"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      }
+    }
+  }
+}

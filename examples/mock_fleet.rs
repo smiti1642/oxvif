@@ -2,7 +2,7 @@
 //!
 //! Each device binds its own ephemeral port with a distinct identity, so this
 //! exercises URL-based fleet queries without hardware. This example uses loopback
-//! HTTP without WS-Discovery; see `mock_fleet_serve` for configurable serving. It queries
+//! HTTP without WS-Discovery; see `oxvif serve --mock` for configurable serving. It queries
 //! five devices and exits, dropping the `Fleet` and shutting every device down.
 //!
 //! ```text
