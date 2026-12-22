@@ -1,10 +1,11 @@
 use std::{collections::BTreeMap, future::Future, io, time::Duration};
 
 use oxvif::events::{
-    EventTopicFilter, ManagedEvent, ManagedEventOptions, ManagedEventPolicy, ManagedEventStop,
-    ManagedEventSubscription, QualifiedNotification,
+    EventItem, EventTopicFilter, ManagedEvent, ManagedEventOptions, ManagedEventPolicy,
+    ManagedEventStop, ManagedEventSubscription, QualifiedNotification,
 };
 use serde::Serialize;
+use serde_json::{Value, json};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep, timeout};
 
 use crate::{AppError, Application, ExecutionOptions, ResultMeta, TargetSelector, maintenance};
@@ -434,6 +435,46 @@ async fn write_update(
 
 fn elapsed(start: Instant) -> u64 {
     start.elapsed().as_millis().try_into().unwrap_or(u64::MAX)
+}
+
+/// JSON projection of one notification, shared by every adapter.
+#[doc(hidden)]
+pub fn event_data(event: &QualifiedNotification) -> Value {
+    let topic = event.topic_expression();
+    let topic_namespace = event.topic.as_ref().and_then(|node| {
+        let root = topic.as_deref()?.split('/').next()?;
+        let prefix = root.split_once(':').map_or("", |(prefix, _)| prefix);
+        node.namespace_for_prefix(prefix)
+    });
+    let dialect = event.topic.as_ref().and_then(|node| {
+        node.attributes()
+            .iter()
+            .find(|attr| attr.namespace().is_empty() && attr.local_name() == "Dialect")
+            .map(|attr| attr.value())
+    });
+    json!({
+        "topic": topic,
+        "topic_namespace": topic_namespace,
+        "topic_dialect": dialect,
+        "utc_time": event.utc_time,
+        "property_operation": event.property_operation,
+        "source": items(&event.source),
+        "key": items(&event.key),
+        "data": items(&event.data),
+    })
+}
+
+fn items(items: &[EventItem]) -> Vec<Value> {
+    items
+        .iter()
+        .map(|item| match item {
+            EventItem::Simple { name, value } => {
+                json!({"kind": "simple", "name": name, "value": value})
+            }
+            EventItem::Element(element) => json!({"kind": "element", "xml": element.to_xml()}),
+            _ => json!({"kind": "unknown"}),
+        })
+        .collect()
 }
 
 #[cfg(test)]

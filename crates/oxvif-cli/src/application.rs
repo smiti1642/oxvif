@@ -13,12 +13,13 @@ use std::{
 
 use oxvif::{
     DeviceInfo, OnvifClient, OnvifError, OnvifSession,
-    health::{ErrorClass, HealthCheck, HealthReport},
+    health::{ErrorClass, HealthReport},
     transport::{HttpTransport, HttpTransportOptions, Transport, TransportError},
 };
 use percent_encoding::percent_decode_str;
 use tokio::time::{Instant, sleep, timeout};
 
+use crate::device_read;
 use crate::inventory::discovery_view_matches;
 use crate::{
     AppError, CommandData, CommandId, CommandRequest, CommandSuccess, CredentialStore,
@@ -87,6 +88,7 @@ impl Default for ExecutionOptions {
 pub struct Application {
     registry: RegistryStore,
     credentials: Arc<dyn CredentialStore>,
+    environment_credentials: bool,
 }
 
 impl Application {
@@ -94,6 +96,7 @@ impl Application {
         Ok(Self {
             registry: RegistryStore::system()?,
             credentials: Arc::new(SystemCredentialStore),
+            environment_credentials: true,
         })
     }
 
@@ -101,7 +104,22 @@ impl Application {
         Self {
             registry,
             credentials,
+            environment_credentials: true,
         }
+    }
+
+    /// Never fill in a missing device credential from `OXVIF_USERNAME` and
+    /// `OXVIF_PASSWORD`. A one-shot command applies them to the device it was
+    /// given; a long-running adapter would send them to every such device.
+    pub fn without_environment_credentials(mut self) -> Self {
+        self.environment_credentials = false;
+        self
+    }
+
+    fn environment(&self, name: &str) -> Option<String> {
+        self.environment_credentials
+            .then(|| env::var(name).ok())
+            .flatten()
     }
 
     pub fn registry(&self) -> &RegistryStore {
@@ -1157,11 +1175,20 @@ impl Application {
     }
 
     fn resolve_saved_with_reason(&self, id: &str) -> Result<ResolvedTarget, ResolutionError> {
-        use crate::share::{Reason, Stage};
         let canonical_id = self
             .registry
             .resolve_device_selector(id)
             .map_err(resolution_error)?;
+        self.resolve_registered(canonical_id, id)
+    }
+
+    /// Resolve an exact device ID, without Group aliases or other selectors.
+    fn resolve_registered(
+        &self,
+        canonical_id: String,
+        selected_by: &str,
+    ) -> Result<ResolvedTarget, ResolutionError> {
+        use crate::share::{Reason, Stage};
         let stored = self
             .registry
             .get_stored(&canonical_id)
@@ -1183,8 +1210,7 @@ impl Application {
                     "Credential `{reference}` is referenced by `{canonical_id}` but does not exist."
                 )))
             })?),
-            None => env::var("OXVIF_PASSWORD")
-                .ok()
+            None => self.environment("OXVIF_PASSWORD")
                 .map(SecretString::new)
                 .transpose().map_err(|error| (Stage::Credentials, Reason::CredentialIncomplete, error))?,
         };
@@ -1192,7 +1218,7 @@ impl Application {
             .as_ref()
             .map(|profile| profile.username().to_owned())
             .or_else(|| stored.username().map(str::to_owned))
-            .or_else(|| env::var("OXVIF_USERNAME").ok());
+            .or_else(|| self.environment("OXVIF_USERNAME"));
         if password.is_some() && username.is_none() {
             return Err((
                 Stage::Credentials,
@@ -1203,7 +1229,7 @@ impl Application {
             ));
         }
         Ok(ResolvedTarget {
-            selected_by: Some(id.to_owned()),
+            selected_by: Some(selected_by.to_owned()),
             device_id: Some(canonical_id),
             target: stored.target().to_owned(),
             username,
@@ -1636,56 +1662,13 @@ async fn execute_diagnostic(
     let mut last_retryable = true;
     for attempt in 0..attempts {
         let future = async {
-            let mut builder =
-                OnvifSession::builder(&resolved.target).with_authentication_mode(options.soap_auth);
-            if let (Some(username), Some(password)) =
-                (resolved.username.as_deref(), resolved.password())
-            {
-                builder = builder.with_credentials(username, password);
-            }
-            builder = builder.with_transport(transport.clone());
-            if should_sync_clock(
-                options.clock_sync,
-                resolved.password.is_some() && options.soap_auth.uses_ws_security(),
-            ) {
-                builder = builder.with_clock_sync();
-            }
-            let session = crate::diagnostics::initialize(builder).await?;
-            let mut value = match &operation {
-                DiagnosticOperation::DeviceTest => {
-                    let information = session.get_device_info().await?;
-                    serde_json::json!({
-                        "authenticated": resolved.password.is_some(),
-                        "information": information,
-                    })
-                }
-                DiagnosticOperation::DeviceInformation => {
-                    serde_json::to_value(session.get_device_info().await?)?
-                }
-                DiagnosticOperation::Capabilities => serde_json::to_value(session.capabilities())?,
-                DiagnosticOperation::Services => {
-                    serde_json::to_value(session.get_services().await?)?
-                }
-                DiagnosticOperation::MediaProfiles => {
-                    serde_json::to_value(session.get_profiles().await?)?
-                }
-                DiagnosticOperation::MediaStreamUri(profile) => {
-                    crate::maintenance::stream_uri_value(&session, options, profile).await?
-                }
-                DiagnosticOperation::MediaSnapshotUri(profile) => {
-                    crate::maintenance::snapshot_uri_value(&session, options, profile).await?
-                }
-                DiagnosticOperation::PtzStatus(profile) => {
-                    serde_json::to_value(session.ptz_get_status(profile).await?)?
-                }
-                DiagnosticOperation::PtzPresets(profile) => {
-                    serde_json::to_value(session.ptz_get_presets(profile).await?)?
-                }
-                DiagnosticOperation::Health => unreachable!("health is handled above"),
-                DiagnosticOperation::Workflow(_) => unreachable!("workflows are handled above"),
-            };
-            sanitize_uri_values(&mut value);
-            Ok::<_, DiagnosticAttemptFailure>(value)
+            let session = crate::diagnostics::initialize(device_read::session_builder(
+                resolved,
+                options,
+                transport.clone(),
+            ))
+            .await?;
+            read_diagnostic(&session, resolved, &operation, options).await
         };
         match timeout(options.timeout, future).await {
             Ok(Ok(value)) => {
@@ -1729,6 +1712,47 @@ async fn execute_diagnostic(
     ))
 }
 
+/// Read one diagnostic from an established session, as command JSON.
+async fn read_diagnostic(
+    session: &OnvifSession,
+    resolved: &ResolvedTarget,
+    operation: &DiagnosticOperation,
+    options: &ExecutionOptions,
+) -> Result<serde_json::Value, DiagnosticAttemptFailure> {
+    let mut value = match operation {
+        DiagnosticOperation::DeviceTest => serde_json::json!({
+            "authenticated": resolved.password.is_some(),
+            "information": session.get_device_info().await?,
+        }),
+        DiagnosticOperation::DeviceInformation => {
+            serde_json::to_value(session.get_device_info().await?)?
+        }
+        DiagnosticOperation::Capabilities => serde_json::to_value(session.capabilities())?,
+        DiagnosticOperation::Services => serde_json::to_value(session.get_services().await?)?,
+        DiagnosticOperation::MediaStreamUri(profile) => crate::maintenance::uri_value(
+            device_read::stream_uri(session, options, profile).await?,
+            options,
+        ),
+        DiagnosticOperation::MediaSnapshotUri(profile) => crate::maintenance::uri_value(
+            device_read::snapshot_uri(session, options, profile).await?,
+            options,
+        ),
+        DiagnosticOperation::PtzStatus(profile) => {
+            serde_json::to_value(session.ptz_get_status(profile).await?)?
+        }
+        DiagnosticOperation::PtzPresets(profile) => {
+            serde_json::to_value(session.ptz_get_presets(profile).await?)?
+        }
+        DiagnosticOperation::MediaProfiles
+        | DiagnosticOperation::Health
+        | DiagnosticOperation::Workflow(_) => {
+            unreachable!("{} does not use a shared read", operation.name())
+        }
+    };
+    sanitize_uri_values(&mut value);
+    Ok(value)
+}
+
 async fn execute_health_check(
     resolved: &ResolvedTarget,
     options: &ExecutionOptions,
@@ -1737,25 +1761,11 @@ async fn execute_health_check(
         build_http_transport(options, resolved.username.as_deref(), resolved.password())?;
     let attempts = options.retries.saturating_add(1);
     for attempt in 0..attempts {
-        let mut check =
-            HealthCheck::new(&resolved.target).with_authentication_mode(options.soap_auth);
-        if let Some(service) = options.media_service {
-            check = check.with_media_selection(service);
-        }
         let observed = Arc::new(HealthRetryTransport {
             inner: transport.clone(),
             failures: AtomicU8::new(0),
         });
-        if let (Some(username), Some(password)) =
-            (resolved.username.as_deref(), resolved.password())
-        {
-            check = check.with_credentials(username, password);
-        }
-        check = check.with_transport(observed.clone());
-        check = check.with_clock_sync(should_sync_clock(
-            options.clock_sync,
-            resolved.password.is_some() && options.soap_auth.uses_ws_security(),
-        ));
+        let check = device_read::health_check(resolved, options, observed.clone());
         // An inner deadline can win the race with the whole-attempt deadline.
         // Preserve the timeout outcome rather than returning a partial report
         // whose only difference is scheduler ordering at the same deadline.
@@ -1834,29 +1844,14 @@ fn health_report_is_retryable(report: &HealthReport) -> bool {
 }
 
 fn health_report_value(report: HealthReport) -> Result<serde_json::Value, AppError> {
-    let passed = report
-        .checks
-        .iter()
-        .filter(|check| matches!(check.status, oxvif::health::CheckStatus::Pass))
-        .count();
-    let warned = report
-        .checks
-        .iter()
-        .filter(|check| matches!(check.status, oxvif::health::CheckStatus::Warn(_)))
-        .count();
-    let failed = report
-        .checks
-        .iter()
-        .filter(|check| matches!(check.status, oxvif::health::CheckStatus::Fail(_)))
-        .count();
-    let skipped = report.checks.len() - passed - warned - failed;
+    let summary = device_read::HealthSummary::of(&report);
     let mut value = serde_json::json!({
         "healthy": report.ok(),
         "summary": {
-            "passed": passed,
-            "warned": warned,
-            "failed": failed,
-            "skipped": skipped,
+            "passed": summary.passed,
+            "warned": summary.warned,
+            "failed": summary.failed,
+            "skipped": summary.skipped,
         },
         "report": report,
     });

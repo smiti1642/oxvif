@@ -1,7 +1,7 @@
 # oxvif HTTP 服務模式計畫
 
-2026-12-22 依 `develop` 的 `eeb88d4`（0.19.0）走訪。**狀態：H0 完成，
-H1 至 H5 進行中。** 決定事項都已定案，見[決定事項](#決定事項)。
+2026-12-22 依 `develop` 的 `eeb88d4`（0.19.0）走訪。**狀態：H0、H1 完成，
+H2 至 H5 進行中。** 決定事項都已定案，見[決定事項](#決定事項)。
 
 ## 目標
 
@@ -202,14 +202,19 @@ H2 增加唯讀的 `--credentials-dir DIR`：一個檔案放一個密碼，由�
 
 CLI 的輸出、結束碼和 JSON schema 都不變。
 
-- [ ] 把 `execute_diagnostic` 拆成「取得 session」和「用 session 讀取」，CLI 和服務共用後者。
-- [ ] 讀取結果改為型別化，CLI 在輸出前才轉成 `Value`。
-- [ ] 新增裝置錯誤的內部分類，涵蓋[錯誤對應](#錯誤對應)的每一種 `reason`。
-- [ ] 憑證解析可停用環境變數；CLI 維持預設啟用。
-- [ ] 事件 JSON 投影移到應用層。
+- [x] 把 `execute_diagnostic` 拆成「取得 session」和「用 session 讀取」，CLI 和服務共用後者
+      （[`device_read.rs`](../../crates/oxvif-cli/src/device_read.rs)）。
+- [x] 讀取結果改為型別化，CLI 在輸出前才轉成 `Value`。
+- [x] 新增裝置錯誤的內部分類，涵蓋[錯誤對應](#錯誤對應)的每一種 `reason`
+      （[`device_failure.rs`](../../crates/oxvif-cli/src/device_failure.rs)）。
+- [x] 憑證解析可停用環境變數；CLI 維持預設啟用。
+- [x] 事件 JSON 投影移到應用層。
 
 **驗收**：既有 CLI 測試和 schema 驗證不改預期值就通過。每種 `reason` 都有一個測試，fixture 的
 fault code 和訊息各不相同；改掉 fixture 後測試要在斷言處失敗。
+
+**結果**：既有 CLI 測試全數通過，沒有改動任何預期值。五種由攝影機造成的 `reason` 都有測試；
+`busy` 和 `credential_unavailable` 由服務本身產生，和停用環境變數一起在 H2 測試。
 
 ### H2 — 唯讀 gateway
 

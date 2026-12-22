@@ -5,10 +5,9 @@ use std::{
     time::Duration,
 };
 
-use oxvif::events::{EventItem, QualifiedNotification};
 use oxvif_cli::{
     AppError, Application, EventWatchCounts, EventWatchResult, EventWatchUpdate, ExecutionOptions,
-    OutputFormat, ResultMeta, SCHEMA_VERSION, WatchEventsRequest,
+    OutputFormat, ResultMeta, SCHEMA_VERSION, WatchEventsRequest, event_data,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -175,44 +174,6 @@ fn update_line(
         }
         _ => None,
     }
-}
-
-fn event_data(event: &QualifiedNotification) -> Value {
-    let topic = event.topic_expression();
-    let topic_namespace = event.topic.as_ref().and_then(|node| {
-        let root = topic.as_deref()?.split('/').next()?;
-        let prefix = root.split_once(':').map_or("", |(prefix, _)| prefix);
-        node.namespace_for_prefix(prefix)
-    });
-    let dialect = event.topic.as_ref().and_then(|node| {
-        node.attributes()
-            .iter()
-            .find(|attr| attr.namespace().is_empty() && attr.local_name() == "Dialect")
-            .map(|attr| attr.value())
-    });
-    json!({
-        "topic": topic,
-        "topic_namespace": topic_namespace,
-        "topic_dialect": dialect,
-        "utc_time": event.utc_time,
-        "property_operation": event.property_operation,
-        "source": items(&event.source),
-        "key": items(&event.key),
-        "data": items(&event.data),
-    })
-}
-
-fn items(items: &[EventItem]) -> Vec<Value> {
-    items
-        .iter()
-        .map(|item| match item {
-            EventItem::Simple { name, value } => {
-                json!({"kind": "simple", "name": name, "value": value})
-            }
-            EventItem::Element(element) => json!({"kind": "element", "xml": element.to_xml()}),
-            _ => json!({"kind": "unknown"}),
-        })
-        .collect()
 }
 
 fn summary_line(format: OutputFormat, result: &EventWatchResult) -> String {

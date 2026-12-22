@@ -24,6 +24,8 @@ mod application;
 mod contract;
 mod credential;
 mod describe;
+mod device_failure;
+mod device_read;
 mod diagnostics;
 mod error;
 mod event_watch;
@@ -59,7 +61,11 @@ pub use credential::{
     CredentialStore, MemoryCredentialStore, SystemCredentialStore, credential_profile_reference,
     credential_reference,
 };
+#[doc(hidden)]
+pub use device_failure::{DeviceFailure, DeviceFailureReason, DeviceFaultCode};
 pub use error::{AppError, ErrorCode};
+#[doc(hidden)]
+pub use event_watch::event_data;
 pub use event_watch::{
     EventWatchCounts, EventWatchEnd, EventWatchGap, EventWatchResult, EventWatchSummary,
     EventWatchUpdate, WatchEventsRequest,

@@ -15,10 +15,11 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, timeout};
 
 use crate::application::{ResolvedTarget, build_http_transport};
+use crate::device_read;
 use crate::share::{self, Reason, Stage};
-use crate::{AppError, ClockSyncPolicy, ExecutionOptions, TargetSelector};
+use crate::{AppError, ExecutionOptions, TargetSelector};
 use oxvif::media_workflow::{
-    MediaCatalogue, MediaEncoders, MediaService, MediaUri, NativeMediaProfile, StreamRequest,
+    MediaCatalogue, MediaEncoders, MediaUri, NativeMediaProfile, StreamRequest,
 };
 
 #[cfg(test)]
@@ -226,44 +227,6 @@ impl ManagedDevice {
     }
 }
 
-async fn read_catalogue(
-    session: &OnvifSession,
-    options: &ExecutionOptions,
-) -> Result<MediaCatalogue, OnvifError> {
-    if let Some(service) = options.media_service {
-        session
-            .media_catalogue(service)
-            .await
-            .map_err(|error| error.cause)
-    } else {
-        let profiles = session.get_profiles().await?;
-        Ok(MediaCatalogue {
-            service: MediaService::Media1,
-            endpoint_source: oxvif::session::ServiceUrlSource::Capabilities,
-            profiles: profiles
-                .into_iter()
-                .map(NativeMediaProfile::Media1)
-                .collect(),
-            attempts: Vec::new(),
-        })
-    }
-}
-
-async fn read_encoders(
-    session: &OnvifSession,
-    options: &ExecutionOptions,
-    service: MediaService,
-) -> Result<MediaEncoders, OnvifError> {
-    if options.media_service.is_some() {
-        session.media_video_encoders(service).await
-    } else {
-        session
-            .get_video_encoder_configurations()
-            .await
-            .map(MediaEncoders::Media1)
-    }
-}
-
 fn native_profile(profile: &NativeMediaProfile) -> Value {
     match profile {
         NativeMediaProfile::Media1(profile) => json!(profile),
@@ -280,26 +243,38 @@ async fn profile_choices(
     if catalogue.profiles.is_empty() {
         return Vec::new();
     }
-    let (step, configs) = onvif_step("profile_details", options, || {
-        read_encoders(session, options, catalogue.service)
+    let (step, encoders) = onvif_step("profile_details", options, || {
+        device_read::encoders(session, options, catalogue.service)
     })
     .await;
-    catalogue.profiles.iter().map(|profile| {
-        let token = profile.encoder_token();
-        let config = match configs.as_ref() {
-            Some(MediaEncoders::Media1(configs)) => configs.iter().find(|c| Some(c.token.as_str()) == token).map(|c| json!({
-                "encoding": c.encoding.to_string(), "width": c.resolution.width, "height": c.resolution.height,
-                "fps_limit": c.rate_control.as_ref().map(|r| r.frame_rate_limit), "source": "device_configuration_not_measured",
-            })),
-            Some(MediaEncoders::Media2(configs)) => configs.iter().find(|c| Some(c.token.as_str()) == token).map(|c| json!({
-                "encoding": c.encoding.to_string(), "width": c.resolution.width, "height": c.resolution.height,
-                "fps_limit": c.rate_control.as_ref().map(|r| r.frame_rate_limit), "source": "device_configuration_not_measured",
-            })),
-            _ => None,
-        };
-        let details_status = if config.is_some() { "reported" } else if matches!(step.status, Status::Fail) { "query_failed" } else { "not_provided" };
-        ProfileChoice {token: profile.token().to_owned(), name: profile.name().to_owned(), video: config, details_status: details_status.into()}
-    }).collect()
+    catalogue
+        .profiles
+        .iter()
+        .map(|profile| {
+            let video = encoders
+                .as_ref()
+                .and_then(|encoders| device_read::profile_video(profile, encoders))
+                .map(|video| {
+                    json!({
+                        "encoding": video.encoding, "width": video.width, "height": video.height,
+                        "fps_limit": video.fps_limit, "source": "device_configuration_not_measured",
+                    })
+                });
+            let details_status = if video.is_some() {
+                "reported"
+            } else if matches!(step.status, Status::Fail) {
+                "query_failed"
+            } else {
+                "not_provided"
+            };
+            ProfileChoice {
+                token: profile.token().to_owned(),
+                name: profile.name().to_owned(),
+                video,
+                details_status: details_status.into(),
+            }
+        })
+        .collect()
 }
 
 pub(crate) async fn profile_report(
@@ -307,7 +282,7 @@ pub(crate) async fn profile_report(
     options: &ExecutionOptions,
 ) -> Result<Value, AppError> {
     let (step, catalogue) = onvif_step("media_profiles", options, || {
-        read_catalogue(session, options)
+        device_read::catalogue(session, options)
     })
     .await;
     let catalogue =
@@ -332,33 +307,8 @@ pub(crate) async fn profile_report(
     })
 }
 
-pub(crate) async fn stream_uri_value(
-    session: &OnvifSession,
-    options: &ExecutionOptions,
-    token: &str,
-) -> Result<Value, OnvifError> {
-    if options.media_service.is_none() {
-        return Ok(json!(session.get_stream_uri(token).await?));
-    }
-    let catalogue = read_catalogue(session, options).await?;
-    let profile = catalogue.select(Some(token))?;
-    let uri = session
-        .media_stream_uri(&profile, StreamRequest::Rtsp)
-        .await?;
-    let mut value = match uri {
-        MediaUri::Media1(uri) => json!(uri),
-        MediaUri::Media2(uri) => json!({"uri": uri}),
-    };
-    value["media_service"] = json!(catalogue.service);
-    Ok(value)
-}
-
-pub(crate) async fn snapshot_uri_value(
-    session: &OnvifSession,
-    options: &ExecutionOptions,
-    token: &str,
-) -> Result<Value, OnvifError> {
-    let uri = read_snapshot_uri(session, options, token).await?;
+/// Command JSON of a media URI; names the service only when one was selected.
+pub(crate) fn uri_value<T: Serialize>(uri: MediaUri<T>, options: &ExecutionOptions) -> Value {
     let service = uri.service();
     let mut value = match uri {
         MediaUri::Media1(uri) => json!(uri),
@@ -367,20 +317,7 @@ pub(crate) async fn snapshot_uri_value(
     if options.media_service.is_some() {
         value["media_service"] = json!(service);
     }
-    Ok(value)
-}
-
-async fn read_snapshot_uri(
-    session: &OnvifSession,
-    options: &ExecutionOptions,
-    token: &str,
-) -> Result<MediaUri<oxvif::SnapshotUri>, OnvifError> {
-    if options.media_service.is_none() {
-        return session.get_snapshot_uri(token).await.map(MediaUri::Media1);
-    }
-    let catalogue = read_catalogue(session, options).await?;
-    let profile = catalogue.select(Some(token))?;
-    session.media_snapshot_uri(&profile).await
+    value
 }
 
 pub(crate) async fn standalone_profiles(
@@ -670,7 +607,7 @@ async fn execute_connected(
                 ));
             }
             let (step, uri) = onvif_step("snapshot_uri", options, || {
-                read_snapshot_uri(session, options, profile)
+                device_read::snapshot_uri(session, options, profile)
             })
             .await;
             let uri = uri.ok_or_else(|| AppError::device_operation_failed(step.detail, false))?;
@@ -724,19 +661,7 @@ async fn connect_observed(
     let transport =
         build_http_transport(options, resolved.username.as_deref(), resolved.password())?;
     Ok(onvif_step("onvif_session", options, || {
-        let mut builder = OnvifSession::builder(&resolved.target)
-            .with_transport(transport.clone())
-            .with_authentication_mode(options.soap_auth);
-        if let (Some(user), Some(password)) = (resolved.username.as_deref(), resolved.password()) {
-            builder = builder.with_credentials(user, password);
-        }
-        if options.clock_sync == ClockSyncPolicy::Always
-            || (options.clock_sync == ClockSyncPolicy::Auto
-                && resolved.password.is_some()
-                && options.soap_auth.uses_ws_security())
-        {
-            builder = builder.with_clock_sync();
-        }
+        let builder = device_read::session_builder(resolved, options, transport.clone());
         async move {
             if let Some(observed) = observed {
                 *observed.lock().expect("session report lock poisoned") = None;
@@ -1038,7 +963,7 @@ async fn diagnose(
                         error.cause
                     });
                 }
-                read_catalogue(session, options).await
+                device_read::catalogue(session, options).await
             })
             .await;
         if profiles.is_none()
@@ -1166,7 +1091,7 @@ async fn diagnose(
                 let snapshot = tokio::select! {
                     biased;
                     () = wait_for_share_cancellation(cancellation.clone()) => None,
-                    result = fetch_snapshot(&uri, resolved, options) => Some(result),
+                    result = device_read::snapshot_image(&uri, resolved, options) => Some(result),
                 };
                 let snapshot_reason = snapshot
                     .as_ref()
@@ -1497,26 +1422,9 @@ async fn fetch_image(
     resolved: &ResolvedTarget,
     options: &ExecutionOptions,
 ) -> Result<(Vec<u8>, &'static str), AppError> {
-    fetch_snapshot(uri, resolved, options)
+    device_read::snapshot_image(uri, resolved, options)
         .await
         .map_err(snapshot_error)
-}
-
-async fn fetch_snapshot(
-    uri: &str,
-    resolved: &ResolvedTarget,
-    options: &ExecutionOptions,
-) -> Result<(Vec<u8>, &'static str), oxvif::health::snapshot::SnapshotError> {
-    oxvif::health::snapshot::fetch(
-        uri,
-        &resolved.target,
-        resolved.username.as_deref().zip(resolved.password()),
-        &oxvif::health::snapshot::SnapshotOptions {
-            timeout: options.timeout,
-            ca_certificates: options.ca_certificates.clone(),
-        },
-    )
-    .await
 }
 
 async fn collect_inventory(
@@ -1555,8 +1463,10 @@ async fn collect_inventory(
     collect!("protocols", get_network_protocols);
     collect!("gateway", get_network_default_gateway);
     if options.media_service.is_some() {
-        let (mut step, catalogue) =
-            onvif_step("profiles", options, || read_catalogue(session, options)).await;
+        let (mut step, catalogue) = onvif_step("profiles", options, || {
+            device_read::catalogue(session, options)
+        })
+        .await;
         if let Some(catalogue) = catalogue {
             let service = catalogue.service;
             let mut profiles = Value::Array(
@@ -1573,7 +1483,7 @@ async fn collect_inventory(
             normalize(&mut profiles);
             step.data = Some(profiles);
             let (mut encoder_step, encoders) = onvif_step("video_encoders", options, || {
-                read_encoders(session, options, service)
+                device_read::encoders(session, options, service)
             })
             .await;
             if let Some(encoders) = encoders {
@@ -1771,7 +1681,7 @@ mod tests {
         ExecutionOptions {
             timeout: FUNCTIONAL_TIMEOUT,
             non_interactive: true,
-            clock_sync: ClockSyncPolicy::Never,
+            clock_sync: crate::ClockSyncPolicy::Never,
             ..Default::default()
         }
     }
