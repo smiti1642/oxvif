@@ -440,8 +440,8 @@ impl MockServer {
         self.ctx.faults.clear_all();
     }
 
-    /// The recorded requests, oldest first. Empty unless
-    /// [`MockServerBuilder::record_requests`] was set.
+    /// The recorded requests, oldest first. Empty unless the server was built
+    /// with `MockServer::builder().record_requests(true)`.
     pub fn requests(&self) -> RecordedRequests {
         self.ctx
             .requests

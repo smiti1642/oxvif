@@ -9,8 +9,8 @@ use crate::redact::scrub_url_userinfo;
 const MAX_REQUESTS: usize = 1000;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
-/// One SOAP request as the mock received it, see
-/// [`MockServerBuilder::record_requests`](super::MockServerBuilder::record_requests).
+/// One SOAP request as the mock received it. Requests are kept only by a server
+/// built with `MockServer::builder().record_requests(true)`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct RecordedRequest {
