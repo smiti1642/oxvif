@@ -81,6 +81,8 @@ pub(super) enum Failure {
     NotFound,
     MethodNotAllowed,
     DeviceNotFound,
+    GroupNotFound,
+    ViewNotFound,
     ProfileNotFound,
     DigitalInputNotFound,
     Device(DeviceFailure),
@@ -148,6 +150,8 @@ impl Failure {
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
             Self::NotFound
             | Self::DeviceNotFound
+            | Self::GroupNotFound
+            | Self::ViewNotFound
             | Self::ProfileNotFound
             | Self::DigitalInputNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -194,6 +198,18 @@ impl Failure {
             Self::DeviceNotFound => (
                 "DEVICE_NOT_FOUND",
                 "No device is registered under this ID.".to_owned(),
+                false,
+                None,
+            ),
+            Self::GroupNotFound => (
+                "GROUP_NOT_FOUND",
+                "There is no Group with this ID.".to_owned(),
+                false,
+                None,
+            ),
+            Self::ViewNotFound => (
+                "VIEW_NOT_FOUND",
+                "There is no View with this ID.".to_owned(),
                 false,
                 None,
             ),

@@ -173,6 +173,33 @@ async fn a_mock_fleet_needs_little_and_leaves_the_user_registry_alone() {
     assert_eq!(contents(&config), before);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn certificate_options_lead_to_an_encrypted_service() {
+    let directory = tempfile::tempdir().unwrap();
+    let certified = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let (chain, key) = (
+        directory.path().join("chain.pem"),
+        directory.path().join("key.pem"),
+    );
+    fs::write(&chain, certified.cert.pem()).unwrap();
+    fs::write(&key, certified.signing_key.serialize_pem()).unwrap();
+    let arguments = [
+        "--tls-cert",
+        chain.to_str().unwrap(),
+        "--tls-key",
+        key.to_str().unwrap(),
+        "--allow-host",
+        "localhost",
+    ];
+    let service = start(command(directory.path(), &arguments));
+    let url = service.ready["url"].as_str().unwrap();
+    assert!(url.starts_with("https://localhost:"), "{url}");
+    let authority = reqwest::Certificate::from_pem(certified.cert.pem().as_bytes()).unwrap();
+    let client = reqwest::Client::builder().add_root_certificate(authority);
+    let request = client.build().unwrap().get(format!("{url}/healthz"));
+    assert_eq!(request.send().await.unwrap().status(), 200);
+}
+
 #[test]
 fn startup_errors_name_the_cause_and_print_no_ready_line() {
     let directory = tempfile::tempdir().unwrap();
@@ -198,6 +225,12 @@ fn startup_errors_name_the_cause_and_print_no_ready_line() {
         ),
         (vec!["--retries", "2"], "--retries"),
         (vec!["--max-per-device", "0"], "--max-per-device"),
+        (vec!["--tls-cert", manifest], "--tls-key"),
+        (
+            vec!["--tls-cert", manifest, "--tls-key", manifest],
+            "no PEM certificate",
+        ),
+        (vec!["--allow-host", "https://a.example"], "--allow-host"),
     ] {
         let output = command(directory.path(), &arguments)
             .arg("--json")

@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use oxvif_cli::{
     Application, DeviceUpdate, ExecutionOptions, MemoryCredentialStore, RegistryStore,
     SecretString,
-    serve::{Cameras, ServeOptions, Server, load_token},
+    serve::{Cameras, Encryption, ServeOptions, Server, load_token},
 };
 use serde_json::{Value, json};
 
@@ -37,11 +37,18 @@ async fn every_documented_endpoint_answers_and_every_route_is_documented() {
         if parameters.is_some_and(|all| all.iter().any(|p| p["name"] == "profile")) {
             url = format!("{url}?profile={profile}");
         }
+        if !pattern.starts_with("/v1/devices") && pattern.ends_with("/health") {
+            // Lines of JSON, which have tests of their own.
+            called += 1;
+            continue;
+        }
         let response = service.request(&url).send().await.unwrap();
         assert_eq!(response.status(), 200, "{url}");
         if pattern.ends_with("/snapshot") {
             assert_eq!(response.headers()["content-type"], "image/jpeg");
             assert_eq!(response.bytes().await.unwrap(), image_of(&profile));
+        } else if pattern == "/metrics" {
+            assert!(response.text().await.unwrap().starts_with("# HELP "));
         } else if pattern.ends_with("/events") {
             // The stream has no end; its records have tests of their own.
             assert_eq!(response.headers()["content-type"], "text/event-stream");
@@ -69,6 +76,36 @@ async fn every_documented_endpoint_answers_and_every_route_is_documented() {
     for route in read.into_iter().chain(control) {
         assert!(document["paths"][route].is_object(), "{route}");
     }
+}
+
+/// Generated clients parse everything else as one JSON value, and fail.
+#[test]
+fn answers_that_are_neither_json_nor_text_are_binary() {
+    let document = document();
+    let mut binary = Vec::new();
+    for (pattern, path) in document["paths"].as_object().unwrap() {
+        for operation in path.as_object().unwrap().values() {
+            let Some(content) = operation["responses"]["200"]["content"].as_object() else {
+                continue;
+            };
+            for (media_type, content) in content {
+                if media_type != "application/json" && !media_type.starts_with("text/") {
+                    assert_eq!(
+                        content["schema"],
+                        json!({"type": "string", "format": "binary"}),
+                        "{pattern} {media_type}"
+                    );
+                    binary.push(media_type.as_str());
+                }
+            }
+        }
+    }
+    binary.sort_unstable();
+    let lines = "application/x-ndjson";
+    assert_eq!(
+        binary,
+        [lines, lines, "image/bmp", "image/jpeg", "image/png"]
+    );
 }
 
 #[test]
@@ -413,6 +450,8 @@ async fn a_public_address_and_a_weak_token_are_refused_at_startup() {
             ExecutionOptions::default(),
             ServeOptions {
                 listen: listen.parse().unwrap(),
+                encryption: Encryption::None,
+                allowed_hosts: vec!["cameras.example".to_owned()],
                 token: SecretString::new(TOKEN).unwrap(),
                 max_per_device: 1,
                 max_concurrent: 1,
@@ -422,7 +461,7 @@ async fn a_public_address_and_a_weak_token_are_refused_at_startup() {
         .await
         .err()
         .unwrap();
-        assert!(error.message.contains("loopback only"), "{listen}");
+        assert!(error.message.contains("--tls-cert"), "{listen}");
     }
 
     let file = directory.path().join("token");

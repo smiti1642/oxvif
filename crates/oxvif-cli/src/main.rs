@@ -3,7 +3,6 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, IsTerminal, Read, Write},
-    net::SocketAddr,
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
@@ -241,30 +240,11 @@ enum Commands {
         #[arg(long, conflicts_with = "id")]
         target: Option<String>,
     },
-    /// Serve registered cameras to local programs over read-only HTTP and JSON.
+    /// Serve registered cameras to other programs over read-only HTTP and JSON.
     #[command(
         after_help = "Every request needs `Authorization: Bearer TOKEN` with the token from --token-file.\nWhen ready, one JSON line with the URL is printed on stdout; requests are logged on stderr.\nOXVIF_USERNAME and OXVIF_PASSWORD are not used. Stop the service with Ctrl+C."
     )]
-    Serve {
-        /// File holding the service token: at least 16 visible ASCII characters on one line.
-        #[arg(long, value_name = "FILE")]
-        token_file: PathBuf,
-        /// Loopback address and port to listen on; port 0 selects a free port.
-        #[arg(long, default_value = "127.0.0.1:8787")]
-        listen: SocketAddr,
-        /// Read camera passwords from files in this directory instead of the operating-system credential store; oxvif never writes there.
-        #[arg(long, value_name = "DIR", conflicts_with = "mock")]
-        credentials_dir: Option<PathBuf>,
-        /// Serve the simulated cameras of this TOML manifest instead of registered cameras.
-        #[arg(long, value_name = "MANIFEST")]
-        mock: Option<PathBuf>,
-        /// Limit simultaneous requests to one camera.
-        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=16))]
-        max_per_device: u8,
-        /// Limit simultaneous requests to all cameras.
-        #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u16).range(1..=256))]
-        max_concurrent: u16,
-    },
+    Serve(service::ServeArgs),
     /// Securely register, authenticate, verify, and select a device.
     Setup {
         /// Device host, IP address, or ONVIF device-service URL.
@@ -842,7 +822,7 @@ fn surface_command_id(command: &Commands) -> CommandId {
     match command {
         Commands::Inspect { .. } => CommandId::Inspect,
         Commands::Manage { .. } => CommandId::Manage,
-        Commands::Serve { .. } => CommandId::Serve,
+        Commands::Serve(_) => CommandId::Serve,
         Commands::Setup { .. } => CommandId::Setup,
         Commands::Auth { .. } => CommandId::Auth,
         Commands::Info { .. } => CommandId::Info,
@@ -1202,15 +1182,7 @@ async fn run(arguments: Vec<OsString>) -> u8 {
             }
         };
     }
-    if let Commands::Serve {
-        token_file,
-        listen,
-        credentials_dir,
-        mock,
-        max_per_device,
-        max_concurrent,
-    } = &cli.command
-    {
+    if let Commands::Serve(arguments) = &cli.command {
         let name = CommandId::Serve.as_str();
         let result = match reject_root_selector(
             cli.device.as_deref(),
@@ -1223,17 +1195,7 @@ async fn run(arguments: Vec<OsString>) -> u8 {
                     "serve does not take --retries or --rtsp-probe; each response says whether a retry can help.",
                 ))
             }
-            Ok(()) => {
-                let settings = service::Settings {
-                    token_file,
-                    listen: *listen,
-                    credentials_dir: credentials_dir.as_deref(),
-                    mock: mock.as_deref(),
-                    max_per_device: (*max_per_device).into(),
-                    max_concurrent: (*max_concurrent).into(),
-                };
-                Box::pin(service::run(settings, options)).await
-            }
+            Ok(()) => Box::pin(service::run(arguments, options)).await,
             Err(error) => Err(error),
         };
         return match result {
@@ -1855,7 +1817,7 @@ fn build_request(
         Commands::Events { .. } => Err(AppError::internal(
             "Event watch requires the streaming command adapter.",
         )),
-        Commands::Serve { .. } => Err(AppError::internal(
+        Commands::Serve(_) => Err(AppError::internal(
             "Serve requires the HTTP service adapter.",
         )),
         Commands::Setup {
@@ -3277,6 +3239,10 @@ mod tests {
             "docs/cli-maintenance_zh.md",
             "docs/mock-fleet.md",
             "docs/mock-fleet_zh.md",
+            "docs/http-service.md",
+            "docs/http-service_zh.md",
+            "docs/http-service-deployment.md",
+            "docs/http-service-deployment_zh.md",
         ] {
             let document = fs::read_to_string(root.join(name))
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -3306,6 +3272,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_command_of_the_systemd_unit_parses() {
+        let unit =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/http-service/oxvif.service");
+        // Not part of published crates.
+        let Ok(unit) = fs::read_to_string(unit) else {
+            return;
+        };
+        let unit = unit.replace("\r\n", "\n").replace("\\\n", " ");
+        let command = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        let cli = Cli::try_parse_from(shlex::split(command).unwrap()).unwrap();
+        assert!(matches!(cli.command, Commands::Serve(_)));
     }
 
     #[test]

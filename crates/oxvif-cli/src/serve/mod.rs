@@ -4,17 +4,20 @@
 //! (`Application`, `device_read`, `device_failure`) and never parses command
 //! output. Nothing here writes to a camera or to the registry.
 
+mod access;
 mod api;
+mod batch;
 mod contract;
 mod control;
 mod device;
 mod events;
 mod fleet;
 mod listener;
+mod metrics;
 
 use std::{
     hash::{BuildHasher, Hasher, RandomState},
-    net::{IpAddr, SocketAddr},
+    net::SocketAddr,
     path::Path,
     sync::{
         Arc,
@@ -34,13 +37,15 @@ use serde::Serialize;
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot, task::JoinHandle, time::timeout};
 
+use access::Names;
+pub use access::{Certificate, Encryption};
 pub use api::OPENAPI;
 use api::{Call, LIVENESS_PATH, Outcome};
 use contract::Failure;
 use device::Devices;
 use events::Events;
 use fleet::MockFleet;
-use listener::Listener;
+use metrics::{Gauges, Metrics};
 
 use crate::{AppError, Application, ExecutionOptions, SecretString, credential::read_secret_file};
 
@@ -52,8 +57,12 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct ServeOptions {
-    /// Loopback address to listen on. Port 0 selects a free port.
+    /// Where to listen. Port 0 selects a free port.
     pub listen: SocketAddr,
+    /// Has to be set to listen beyond loopback.
+    pub encryption: Encryption,
+    /// Names or addresses that clients use for the service, besides loopback ones.
+    pub allowed_hosts: Vec<String>,
     pub token: SecretString,
     pub max_per_device: usize,
     pub max_concurrent: usize,
@@ -106,6 +115,9 @@ struct Service {
     devices: Arc<Devices>,
     events: Events,
     fleet: Option<Arc<MockFleet>>,
+    metrics: Metrics,
+    max_concurrent: usize,
+    names: Names,
     token: SecretString,
     log: Option<LogSink>,
     /// Differs for every start, so that IDs of two runs cannot be confused.
@@ -150,17 +162,17 @@ impl Service {
             )
     }
 
-    /// A web page can make a browser reach a loopback port under a domain name
-    /// of its own, so only names of this machine are accepted.
-    fn is_addressed(headers: &HeaderMap) -> bool {
-        let Some(authority) = single(headers, header::HOST)
+    fn is_addressed(&self, headers: &HeaderMap) -> bool {
+        single(headers, header::HOST)
             .and_then(|value| Authority::try_from(value.as_bytes()).ok())
-        else {
-            return false;
-        };
-        let host = authority.host().trim_matches(['[', ']']);
-        host.eq_ignore_ascii_case("localhost")
-            || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+            .is_some_and(|authority| self.names.contain(authority.host()))
+    }
+
+    fn metrics(&self) -> String {
+        self.metrics.render(Gauges {
+            running: self.max_concurrent - self.devices.free_places(),
+            events: self.events.usage(),
+        })
     }
 
     fn log(&self, line: &LogLine<'_>) {
@@ -186,7 +198,7 @@ async fn admit(State(service): State<Arc<Service>>, mut request: Request, next: 
         .get::<MatchedPath>()
         .map_or("unknown", MatchedPath::as_str)
         .to_owned();
-    let refusal = if !Service::is_addressed(request.headers()) {
+    let refusal = if !service.is_addressed(request.headers()) {
         Some(Failure::HostNotAllowed)
     } else if endpoint != LIVENESS_PATH && !service.is_authorized(request.headers()) {
         Some(Failure::Unauthorized)
@@ -207,6 +219,15 @@ async fn admit(State(service): State<Arc<Service>>, mut request: Request, next: 
         .extensions_mut()
         .remove::<Outcome>()
         .unwrap_or_default();
+    let status = response.status().as_u16();
+    service
+        .metrics
+        .request(&endpoint, status, call.started.elapsed());
+    if let Some(id) = &outcome.device_id
+        && endpoint.starts_with("/v1/devices/{id}/")
+    {
+        service.metrics.device(id, outcome.reason);
+    }
     service.log(&LogLine {
         unix_ms: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -217,7 +238,7 @@ async fn admit(State(service): State<Arc<Service>>, mut request: Request, next: 
         method: method.as_str(),
         endpoint: &endpoint,
         device_id: outcome.device_id,
-        status: response.status().as_u16(),
+        status,
         elapsed_ms: call.elapsed_ms(),
         reason: outcome.reason,
     });
@@ -226,7 +247,7 @@ async fn admit(State(service): State<Arc<Service>>, mut request: Request, next: 
 
 /// A running service.
 pub struct Server {
-    address: SocketAddr,
+    url: String,
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
     service: Arc<Service>,
@@ -238,11 +259,11 @@ impl Server {
         mut execution: ExecutionOptions,
         options: ServeOptions,
     ) -> Result<Self, AppError> {
-        if !options.listen.ip().is_loopback() {
-            return Err(AppError::invalid_argument(
-                "The service listens on loopback only, for example 127.0.0.1:8787.",
-            ));
-        }
+        let names = Names::admit(options.listen, &options.encryption, &options.allowed_hosts)?;
+        let certificate = match &options.encryption {
+            Encryption::Certificate(certificate) => Some(certificate.acceptor()),
+            Encryption::None | Encryption::Proxy => None,
+        };
         execution.media_service.get_or_insert(MediaSelection::Auto);
         let listener = TcpListener::bind(options.listen).await.map_err(|error| {
             AppError::invalid_argument(format!("Cannot listen on {}: {error}", options.listen))
@@ -250,6 +271,12 @@ impl Server {
         let address = listener
             .local_addr()
             .map_err(|error| AppError::internal(format!("No listening address: {error}")))?;
+        // A certificate is for a name; a reverse proxy connects to the address.
+        let url = match names.first().filter(|_| certificate.is_some()) {
+            Some(name) => format!("https://{name}:{}", address.port()),
+            None if certificate.is_some() => format!("https://{address}"),
+            None => format!("http://{address}"),
+        };
         let devices = Arc::new(Devices::new(
             Arc::new(cameras.application),
             execution,
@@ -261,6 +288,9 @@ impl Server {
             events: Events::new(devices.clone(), run),
             devices,
             fleet: cameras.fleet.map(Arc::new),
+            metrics: Metrics::default(),
+            max_concurrent: options.max_concurrent,
+            names,
             token: options.token,
             log: options.log,
             run,
@@ -270,24 +300,25 @@ impl Server {
             .layer(from_fn_with_state(service.clone(), admit))
             .with_state(service.clone());
         let (stop, stopped) = oneshot::channel::<()>();
-        let task = tokio::spawn(async move {
-            // `serve` never returns an error; it retries failed accepts.
-            let _ = axum::serve(Listener(listener), router)
-                .with_graceful_shutdown(async move {
-                    let _ = stopped.await;
-                })
-                .await;
-        });
+        let task = tokio::spawn(listener::serve(
+            listener,
+            certificate,
+            router,
+            listener::LIMITS,
+            async {
+                let _ = stopped.await;
+            },
+        ));
         Ok(Self {
-            address,
+            url,
             stop,
             task,
             service,
         })
     }
 
-    pub fn url(&self) -> String {
-        format!("http://{}", self.address)
+    pub fn url(&self) -> &str {
+        &self.url
     }
 
     /// One JSON line for a parent process that waits for the service.

@@ -7,7 +7,7 @@ use axum::http::Method;
 use oxvif::{OnvifClient, OnvifError, soap::SoapError};
 use oxvif_cli::{
     ExecutionOptions, SecretString,
-    serve::{Cameras, ServeOptions, Server},
+    serve::{Cameras, Encryption, ServeOptions, Server},
 };
 use reqwest::RequestBuilder;
 use serde_json::{Value, json};
@@ -31,6 +31,8 @@ impl Mock {
             ExecutionOptions::default(),
             ServeOptions {
                 listen: "127.0.0.1:0".parse().unwrap(),
+                encryption: Encryption::None,
+                allowed_hosts: Vec::new(),
                 token: SecretString::new(TOKEN).unwrap(),
                 max_per_device: 2,
                 max_concurrent: 32,

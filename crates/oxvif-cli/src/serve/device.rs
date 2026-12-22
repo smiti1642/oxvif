@@ -97,6 +97,9 @@ pub(super) struct Devices {
     options: ExecutionOptions,
     max_per_device: usize,
     running: Arc<Semaphore>,
+    /// Places among the running ones for requests about many cameras. They would
+    /// otherwise take all of them, and the others would be refused as busy.
+    many: Arc<Semaphore>,
     slots: Mutex<HashMap<String, Arc<Slot>>>,
 }
 
@@ -112,6 +115,7 @@ impl Devices {
             options,
             max_per_device,
             running: Arc::new(Semaphore::new(max_concurrent)),
+            many: Arc::new(Semaphore::new((max_concurrent / 2).max(1))),
             slots: Mutex::default(),
         }
     }
@@ -132,6 +136,22 @@ impl Devices {
     /// Wait for a turn on one registered device. Its address and login are read
     /// again for every request, so changes need no restart.
     pub(super) async fn turn(&self, id: &str) -> Result<Turn<'_>, Failure> {
+        self.turn_within(id, TURN_TIMEOUT).await
+    }
+
+    /// Wait for a turn as long as it takes, for one of many cameras in one request.
+    pub(super) async fn patient_turn(&self, id: &str) -> Result<Turn<'_>, Failure> {
+        let place = self.many.clone().acquire_owned().await;
+        let mut turn = self.turn_within(id, Duration::MAX).await?;
+        turn.permits.extend(place);
+        Ok(turn)
+    }
+
+    pub(super) fn free_places(&self) -> usize {
+        self.running.available_permits()
+    }
+
+    async fn turn_within(&self, id: &str, patience: Duration) -> Result<Turn<'_>, Failure> {
         let resolved = self.resolve(id).await?;
         let slot = self
             .slots()
@@ -146,7 +166,7 @@ impl Devices {
             .clone();
         // The device limit comes first: requests that queue for one slow camera
         // must not hold the places of the others.
-        let permits = timeout(TURN_TIMEOUT, async {
+        let permits = timeout(patience, async {
             let device = slot.running.clone().acquire_owned().await;
             (device, self.running.clone().acquire_owned().await)
         })
@@ -160,7 +180,7 @@ impl Devices {
             identity: Identity::of(&resolved),
             resolved,
             slot,
-            _permits: [device, global],
+            permits: vec![device, global],
         })
     }
 
@@ -197,7 +217,7 @@ pub(super) struct Turn<'a> {
     identity: Identity,
     resolved: ResolvedTarget,
     slot: Arc<Slot>,
-    _permits: [OwnedSemaphorePermit; 2],
+    permits: Vec<OwnedSemaphorePermit>,
 }
 
 impl Turn<'_> {

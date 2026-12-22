@@ -4,7 +4,7 @@ use std::{sync::Arc, time::Instant};
 
 use axum::{
     Json, Router,
-    body::Body,
+    body::{Body, Bytes},
     extract::{
         Extension, Path, Query, State,
         rejection::{PathRejection, QueryRejection},
@@ -17,7 +17,7 @@ use oxvif::media_workflow::StreamRequest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Service,
+    Service, batch,
     contract::{
         Answer, Device, DeviceCapabilities, DeviceHealth, DeviceInformation, DeviceList,
         ErrorResponse, Failure, Liveness, MediaProfileList, Meta, StreamUri, Success, Warning,
@@ -45,7 +45,8 @@ pub(super) struct Outcome {
     pub(super) reason: Option<&'static str>,
 }
 
-pub(super) type DeviceId = Result<Path<String>, PathRejection>;
+/// An ID from the path; an error if it is not even text.
+pub(super) type ResourceId = Result<Path<String>, PathRejection>;
 type ProfileToken = Result<Query<ProfileQuery>, QueryRejection>;
 
 #[derive(Deserialize)]
@@ -63,7 +64,7 @@ impl Call {
     }
 
     /// Take the device ID from the path.
-    pub(super) fn device(&mut self, id: DeviceId) -> Result<String, Failure> {
+    pub(super) fn device(&mut self, id: ResourceId) -> Result<String, Failure> {
         let Ok(Path(id)) = id else {
             return Err(Failure::DeviceNotFound);
         };
@@ -114,6 +115,31 @@ impl Call {
         }
     }
 
+    /// The answer for one of several devices, as one line.
+    pub(super) fn line<T: Serialize>(
+        mut self,
+        id: String,
+        result: Result<T, Failure>,
+    ) -> Result<Bytes, serde_json::Error> {
+        self.device_id = Some(id);
+        let meta = self.meta();
+        let mut line = match result {
+            Ok(data) => serde_json::to_vec(&Success {
+                ok: true,
+                data,
+                warnings: Vec::new(),
+                meta,
+            }),
+            Err(failure) => serde_json::to_vec(&ErrorResponse {
+                ok: false,
+                error: failure.detail(),
+                meta,
+            }),
+        }?;
+        line.push(b'\n');
+        Ok(line.into())
+    }
+
     pub(super) fn fail(mut self, failure: Failure) -> Response {
         // Only a registered ID is repeated in the answer and in the log. An
         // unknown one can be anything, including a misplaced secret.
@@ -159,7 +185,10 @@ pub(super) fn router(is_mock: bool) -> Router<Arc<Service>> {
         .route("/v1/devices/{id}/stream-uri", get(stream_uri))
         .route("/v1/devices/{id}/snapshot", get(snapshot))
         .route("/v1/devices/{id}/health", get(health))
-        .route("/v1/devices/{id}/events", get(events));
+        .route("/v1/devices/{id}/events", get(events))
+        .route("/v1/groups/{id}/health", get(batch::group_health))
+        .route("/v1/views/{id}/health", get(batch::view_health))
+        .route("/metrics", get(metrics));
     let router = if is_mock {
         router.merge(control::router())
     } else {
@@ -186,6 +215,11 @@ async fn openapi() -> Response {
     ([(header::CONTENT_TYPE, "application/json")], OPENAPI).into_response()
 }
 
+async fn metrics(State(service): State<Arc<Service>>) -> Response {
+    let content_type = "text/plain; version=0.0.4; charset=utf-8";
+    ([(header::CONTENT_TYPE, content_type)], service.metrics()).into_response()
+}
+
 async fn devices(
     State(service): State<Arc<Service>>,
     Extension(call): Extension<Call>,
@@ -209,7 +243,7 @@ async fn devices(
 async fn device(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let id = call.device(id)?;
@@ -229,7 +263,7 @@ async fn device(
 async fn information(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let turn = service.devices.turn(&call.device(id)?).await?;
@@ -245,7 +279,7 @@ async fn information(
 async fn capabilities(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let turn = service.devices.turn(&call.device(id)?).await?;
@@ -259,7 +293,7 @@ async fn capabilities(
 async fn profiles(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let turn = service.devices.turn(&call.device(id)?).await?;
@@ -301,7 +335,7 @@ fn required_profile(query: ProfileToken) -> Result<String, Failure> {
 async fn stream_uri(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
     profile: ProfileToken,
 ) -> Response {
     let result = async {
@@ -332,7 +366,7 @@ async fn stream_uri(
 async fn snapshot(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
     profile: ProfileToken,
 ) -> Response {
     let result = async {
@@ -369,7 +403,7 @@ async fn snapshot(
 async fn health(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let turn = service.devices.turn(&call.device(id)?).await?;
@@ -382,7 +416,7 @@ async fn health(
 async fn events(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
     headers: HeaderMap,
 ) -> Response {
     let result = async {

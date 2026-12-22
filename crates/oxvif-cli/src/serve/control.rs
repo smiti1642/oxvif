@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Service,
-    api::{Call, DeviceId},
+    api::{Call, ResourceId},
     contract::Failure,
     fleet::{MAX_FILE_BYTES, MockFleet, parse_state},
 };
@@ -137,7 +137,7 @@ async fn reset(State(service): State<Arc<Service>>, Extension(call): Extension<C
 async fn state(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let id = call.device(id)?;
@@ -152,7 +152,7 @@ async fn state(
 async fn set_state(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
@@ -187,7 +187,7 @@ fn read_state(headers: &HeaderMap, body: &[u8]) -> Option<DeviceState> {
 async fn inject_fault(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
     fault: Result<Json<InjectedFault>, JsonRejection>,
 ) -> Response {
     let result = async {
@@ -209,7 +209,7 @@ async fn inject_fault(
 async fn clear_faults(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let id = call.device(id)?;
@@ -252,7 +252,7 @@ async fn set_digital_input(
 async fn requests(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let id = call.device(id)?;
@@ -277,7 +277,7 @@ async fn requests(
 async fn clear_requests(
     State(service): State<Arc<Service>>,
     Extension(mut call): Extension<Call>,
-    id: DeviceId,
+    id: ResourceId,
 ) -> Response {
     let result = async {
         let id = call.device(id)?;

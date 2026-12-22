@@ -28,7 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with the CLI, for backends that are not written in Rust. It offers device
   information, capabilities, profiles, stream URIs, snapshot images and health
   checks, described by an OpenAPI 3.0.3 document at `/openapi.json`. It listens
-  on loopback, needs a token, reuses one session per camera, limits simultaneous
+  on loopback by default, needs a token, reuses one session per camera, limits simultaneous
   requests, and stops sending a password that a camera refused. Camera events
   arrive as server-sent events over one shared subscription per camera, with a
   replay after a lost connection and an explicit `event_gap` when events can be
@@ -38,6 +38,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   suites in any language. A test can reset them, replace the state of one, let the
   next request fail, switch a digital input, and read the SOAP requests that
   arrived, with masked passwords.
+- `oxvif serve` can check all cameras of a Group or View in one request, with one
+  line per camera as soon as it is done, and offers counters for Prometheus at
+  `/metrics`.
+- `oxvif serve` can be reached from other machines with `--tls-cert` and
+  `--tls-key`, or with `--behind-tls-proxy`, and `--allow-host`. Without encryption
+  it still refuses to listen beyond loopback. The
+  [deployment guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service-deployment.md)
+  covers these, a systemd unit, Windows and monitoring.
 - Mock server: `MockServerBuilder::record_requests`, `MockServer::requests` and
   `clear_requests`, `MockServer::set_digital_input` and `pulse_digital_input`, and
   `MockState::replace`, which gives a running device another state as if it had been

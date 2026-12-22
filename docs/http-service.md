@@ -14,13 +14,14 @@ a caller gets the RTSP address and connects to the camera itself.
 | [Quick start](#quick-start) | Token, start, first request |
 | [Endpoints](#endpoints) | What can be read |
 | [Answers and errors](#answers-and-errors) | Envelope, status codes, `reason` |
+| [Many cameras at once](#many-cameras-at-once) | Health of a Group or View |
 | [Events](#events) | Server-sent events, gaps, reconnecting |
 | [Generated clients](#generated-clients) | OpenAPI document and tested generators |
 | [Camera credentials](#camera-credentials) | Credential store or a directory of secrets |
 | [Limits](#limits) | Concurrency, sessions, wrong passwords |
 | [Simulated cameras](#simulated-cameras) | `--mock` for tests |
 | [Control from a test](#control-from-a-test) | Reset, prepare, let fail, inspect |
-| [Running it](#running-it) | Ready line, log, shutdown |
+| [Running it](#running-it) | Ready line, log, shutdown, other machines |
 | [Security boundaries](#security-boundaries) | What is protected and what is not |
 
 ## Quick start
@@ -53,6 +54,7 @@ as a new device, address or password, apply to the next request without a restar
 | --- | --- |
 | `/healthz` | The process answers. The only endpoint without a token; it does not contact a camera. |
 | `/openapi.json` | The contract of this version. |
+| `/metrics` | Counters for a [monitoring system](http-service-deployment.md#monitoring). |
 | `/v1/devices` | Registered cameras. Does not contact them. |
 | `/v1/devices/{id}` | One registered camera. Does not contact it. |
 | `/v1/devices/{id}/info` | Manufacturer, model, firmware, serial number. |
@@ -62,6 +64,8 @@ as a new device, address or password, apply to the next request without a restar
 | `/v1/devices/{id}/snapshot?profile=TOKEN` | Still image of one profile: JPEG, PNG or BMP. |
 | `/v1/devices/{id}/health` | The checks of `oxvif health`. |
 | `/v1/devices/{id}/events` | [Events](#events) as they happen. |
+| `/v1/groups/{id}/health` | The checks for [every camera of a Group](#many-cameras-at-once). |
+| `/v1/views/{id}/health` | The same for a View. |
 
 `profile` is required. A camera with several lenses answers for its first lens
 when it is asked without a profile, and nothing in that answer shows it.
@@ -103,7 +107,7 @@ breaking change gets a new path prefix.
 | --- | --- | --- |
 | 400, 404, 405 | | The caller: argument, device ID, profile token or method. |
 | 401 | | The caller: the service token is missing or wrong. |
-| 421 | | The caller: the `Host` header is not a name of this machine. |
+| 421 | | The caller: the `Host` header is neither a loopback name nor one from `--allow-host`. |
 | 502 | `device_auth_rejected` | The camera refused the stored login. Not a problem of the service token. |
 | 502 | `device_fault` | The camera answered with a SOAP fault. `error.fault` holds its code. |
 | 502 | `device_response_invalid` | The camera sent something that is not a usable answer. |
@@ -114,6 +118,31 @@ breaking change gets a new path prefix.
 
 `retryable` says whether the same request can succeed later without a change.
 A failed health check is not an error: the answer is 200 with `healthy: false`.
+
+## Many cameras at once
+
+`/v1/groups/{id}/health` checks every member of a Group, and `/v1/views/{id}/health`
+every camera that a View selects now. Groups and Views are managed with the CLI,
+see its [guide](oxvif-cli.md).
+
+```sh
+curl -N -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/groups/outside/health
+```
+
+```text
+{"ok":true,"data":{"healthy":true,…},"warnings":[],"meta":{"request_id":"5f…-20","device_id":"front-door","elapsed_ms":740}}
+{"ok":false,"error":{"code":"DEVICE_CONNECTION_FAILED","reason":"device_unreachable",…},"meta":{"request_id":"5f…-20","device_id":"yard","elapsed_ms":10022}}
+```
+
+The answer has one line for each camera, in the order in which the checks finish.
+A line is what `/v1/devices/{id}/health` would answer, so one camera that fails
+does not spoil the others. The status is 200 as soon as the Group is found.
+
+The answer is complete when it ends normally. If the connection breaks before that,
+HTTP libraries report an error; `curl` ends with exit code 18.
+
+These checks wait for their turn instead of failing as `busy`. Together they use
+at most half of `--max-concurrent`, so other requests keep getting answers.
 
 ## Events
 
@@ -167,7 +196,8 @@ were run against it and the result was compiled and used against the service:
 
 Generators usually do not cover the snapshot's three media types as separate
 types; the body is a file or stream in each of them. They do not support event
-streams at all; the programs below show how to read one.
+streams at all; the programs below show how to read one. The answer of a Group or
+View check is a file or stream like an image; read it line by line.
 
 Complete programs without a generator, using only the standard library:
 [Python](../crates/oxvif-cli/examples/http-service/python) and
@@ -206,6 +236,8 @@ be sent to every camera that has no login of its own.
 | Simultaneous requests to all cameras | 32 | `--max-concurrent` (1–256) |
 | Waiting for a turn before the answer is `busy` | 5 s | |
 | Each step with the camera | 10 s | `--timeout` |
+| Connections | 512 | |
+| Connection without a request | 75 s | |
 
 The per-camera default is an assumption. It has not been calibrated on real
 cameras; lower it if a camera fails under load.
@@ -306,11 +338,16 @@ Standard error gets one JSON line per request, unless `--quiet` is set:
 Ctrl+C or SIGTERM stops the service. It ends the event streams, unsubscribes from
 the cameras, and gives running requests ten seconds to finish.
 
+To start the service with a server, reach it from other machines, or monitor it,
+see [Running the HTTP service permanently](http-service-deployment.md).
+
 ## Security boundaries
 
-- The service listens on loopback addresses only. Other programs and web pages on
-  the same machine can reach these too, so the token is always required, the
+- By default the service listens on loopback only. Other programs and web pages on
+  the same machine can reach it there too, so the token is always required, the
   `Host` header is checked, and no CORS headers are sent.
+- It refuses to listen on another address without [encryption](http-service-deployment.md#access-from-other-machines).
+  `--behind-tls-proxy` is a statement of the operator that oxvif cannot check.
 - The token is compared in constant time and is accepted only in the
   `Authorization` header. Query parameters end up in logs.
 - User names and passwords in a camera's URIs are removed. A camera that puts a

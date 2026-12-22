@@ -25,7 +25,8 @@ with the top-level [`README.md`](../README.md), the
 | [`mock-server.md`](mock-server.md) | **Reference for `oxvif::mock`** — routing, envelope/namespace contracts, modeled state, seeded fixtures, operation behavior, request/response examples, faults and explicit simulation limits. The operation ledger owns current route counts; this reference is not a conformance certificate. |
 | [`mock-server_zh.md`](mock-server_zh.md) | **Mock 裝置參考（繁體中文）** — the Traditional Chinese counterpart to the complete Mock behavior and fidelity contract. |
 | [`mock-fleet.md`](mock-fleet.md) · [繁體中文](mock-fleet_zh.md) | Simulated cameras from a manifest with `oxvif serve --mock`: explicit LAN discovery, state isolation and capacity-smoke limits. |
-| [`http-service.md`](http-service.md) · [繁體中文](http-service_zh.md) | **HTTP service guide** — `oxvif serve`: endpoints, errors, generated clients, credentials, limits, simulated cameras and security boundaries. |
+| [`http-service.md`](http-service.md) · [繁體中文](http-service_zh.md) | **HTTP service guide** — `oxvif serve`: endpoints, errors, events, generated clients, credentials, limits, simulated cameras and security boundaries. |
+| [`http-service-deployment.md`](http-service-deployment.md) · [繁體中文](http-service-deployment_zh.md) | Running that service permanently: TLS, reverse proxy, systemd, Windows and monitoring. |
 | [`oxvif-cli.md`](oxvif-cli.md) | **Complete CLI guide** — installation, human and Agent workflows, inventory, discovery, fleet execution, credentials, TLS, structured output, typed errors, and exit codes. |
 | [`oxvif-cli_zh.md`](oxvif-cli_zh.md) | **CLI 使用指南（繁體中文）** — the Traditional Chinese companion to the complete CLI guide. |
 | [`cli-maintenance.md`](cli-maintenance.md) · [繁體中文](cli-maintenance_zh.md) | CLI 0.17 image downloads, layered diagnosis, configuration inventory/diff, safety boundaries and manual acceptance. |

@@ -1,0 +1,42 @@
+# /etc/systemd/system/oxvif.service
+# The deployment guide describes the account, the files and the options for TLS.
+
+[Unit]
+Description=oxvif HTTP service for ONVIF cameras
+Documentation=https://github.com/smiti1642/oxvif/blob/master/docs/http-service-deployment.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=oxvif
+Group=oxvif
+Environment=OXVIF_CONFIG_DIR=/var/lib/oxvif
+ExecStart=/usr/local/bin/oxvif serve \
+    --token-file /etc/oxvif/token \
+    --credentials-dir /etc/oxvif/credentials
+Restart=on-failure
+RestartSec=5
+# Unsubscribing from cameras and finishing requests takes up to 15 seconds.
+TimeoutStopSec=30
+
+# The device registry. Everything else is read-only or invisible.
+StateDirectory=oxvif
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

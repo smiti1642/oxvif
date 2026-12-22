@@ -135,8 +135,9 @@ lists of the doc-example tests below. At 2026-12-17 these are read:
   and commit it; `wrapped_doc_examples_are_current` fails until you do. A block
   that uses an undeclared name needs that name in `FREE_NAMES` there.
 - The `oxvif` commands in the `sh` and `bash` fences of `README.md`,
-  `LIBRARY_GUIDE.md`, `docs/oxvif-cli.md`, `docs/cli-maintenance.md` and
-  `docs/mock-fleet.md`, each with its `_zh` counterpart, and of
+  `LIBRARY_GUIDE.md`, `docs/oxvif-cli.md`, `docs/cli-maintenance.md`,
+  `docs/mock-fleet.md`, `docs/http-service.md` and
+  `docs/http-service-deployment.md`, each with its `_zh` counterpart, and of
   `crates/oxvif-cli/README.md`, which `documented_cli_examples_parse` in
   `crates/oxvif-cli/src/main.rs` parses (`cargo test -p oxvif-cli`).
 

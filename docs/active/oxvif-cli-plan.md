@@ -761,13 +761,22 @@ plus a final aggregate, partial success exits 6, and total failure is the typed
 - Begin with reversible operations; network, firmware, factory reset, and user
   management land only with dedicated integration tests and recovery notes.
 
+### HTTP service — delivered 2026-12-22
+
+`oxvif serve` offers the read-only operations to other programs over HTTP and JSON.
+It has its own plan, [http-service-plan_zh.md](http-service-plan_zh.md), and changes
+nothing in the stages here. Device writes over HTTP wait for the safety model of
+Stage 4.
+
 ### Stage 5 — optional MCP adapter
 
 - Expose typed tools such as `discover_devices`, `inspect_device`,
   `list_media_profiles`, `get_stream_uri`, `get_ptz_status`,
   `plan_device_change`, and `apply_device_change`.
 - Reuse the CLI application's requests, results, errors, credential lookup,
-  and safety policy. MCP must not become a second implementation.
+  and safety policy. MCP must not become a second implementation. The device
+  reads in [device_read.rs](../../crates/oxvif-cli/src/device_read.rs) are already
+  separate from the command line; the CLI and the HTTP service share them.
 
 ---
 

@@ -19,7 +19,7 @@ use oxvif::mock::{DeviceState, MockServer};
 use oxvif_cli::{
     Application, CommandRequest, CredentialStore, DeviceIdRequest, ExecutionOptions,
     MemoryCredentialStore, NewDevice, RegistryStore, SecretString, credential_reference,
-    serve::{Cameras, ServeOptions, Server},
+    serve::{Cameras, Encryption, ServeOptions, Server},
 };
 use serde_json::{Value, json};
 
@@ -252,6 +252,8 @@ pub struct Settings {
     pub timeout: Duration,
     pub max_per_device: usize,
     pub max_concurrent: usize,
+    pub encryption: Encryption,
+    pub allowed_hosts: Vec<String>,
 }
 
 impl Default for Settings {
@@ -260,6 +262,8 @@ impl Default for Settings {
             timeout: Duration::from_secs(10),
             max_per_device: 2,
             max_concurrent: 32,
+            encryption: Encryption::None,
+            allowed_hosts: Vec::new(),
         }
     }
 }
@@ -284,6 +288,8 @@ impl Service {
             },
             ServeOptions {
                 listen: "127.0.0.1:0".parse().unwrap(),
+                encryption: settings.encryption,
+                allowed_hosts: settings.allowed_hosts,
                 token: SecretString::new(TOKEN).unwrap(),
                 max_per_device: settings.max_per_device,
                 max_concurrent: settings.max_concurrent,

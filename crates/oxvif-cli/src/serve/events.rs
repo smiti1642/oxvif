@@ -77,6 +77,7 @@ struct Feed {
     kept: VecDeque<Bytes>,
     kept_bytes: usize,
     clients: Vec<mpsc::Sender<Bytes>>,
+    gaps: u64,
     idle_since: Option<Instant>,
 }
 
@@ -153,6 +154,16 @@ impl Events {
         Ok(lock(&hub.feed).connect(last_event_id))
     }
 
+    /// Device ID, connected clients and gaps of every camera that was listened to.
+    pub(super) fn usage(&self) -> Vec<(String, usize, u64)> {
+        let usage = |(id, hub): (&String, &Arc<Hub>)| {
+            let feed = lock(&hub.feed);
+            let clients = feed.clients.iter().filter(|client| !client.is_closed());
+            (id.clone(), clients.count(), feed.gaps)
+        };
+        lock(&self.hubs).iter().map(usage).collect()
+    }
+
     /// End all streams and unsubscribe from every camera.
     pub(super) async fn close(&self) {
         self.stop.send_replace(true);
@@ -182,6 +193,7 @@ impl Feed {
     /// Number a record, keep it, and hand it to every client that keeps up.
     fn publish(&mut self, name: &str, data: &Value) {
         self.last += 1;
+        self.gaps += u64::from(name == "event_gap");
         let record = self.record(self.last, name, data);
         self.clients
             .retain(|client| client.try_send(record.clone()).is_ok());

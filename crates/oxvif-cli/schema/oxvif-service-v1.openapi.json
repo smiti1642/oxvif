@@ -102,6 +102,48 @@
         }
       }
     },
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "tags": [
+          "service"
+        ],
+        "summary": "Counters for a monitoring system.",
+        "description": "Prometheus text format. Labels hold device IDs and codes only. The names are stable within /v1 of the service; new ones can be added.",
+        "responses": {
+          "200": {
+            "description": "The counters.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/devices": {
       "get": {
         "operationId": "listDevices",
@@ -1596,6 +1638,154 @@
           }
         }
       }
+    },
+    "/v1/groups/{id}/health": {
+      "get": {
+        "operationId": "getGroupHealth",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Run the read-only health checks on every device of a Group.",
+        "description": "One line of JSON per device, in the order in which the checks finish. A line is a DeviceHealthResponse, or an ErrorResponse if the device could not be checked; `meta.device_id` says which device it is about. The answer is complete when it ends properly; HTTP libraries report a broken one as an error. Generated clients offer the answer as a file or stream; read it line by line. Checks of many devices use at most half of the service's places, so single requests keep getting a turn.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Group ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One line per device. Empty if there are none.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GROUP_NOT_FOUND: there is no Group with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/views/{id}/health": {
+      "get": {
+        "operationId": "getViewHealth",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Run the read-only health checks on every device of a View.",
+        "description": "One line of JSON per device, in the order in which the checks finish. A line is a DeviceHealthResponse, or an ErrorResponse if the device could not be checked; `meta.device_id` says which device it is about. The answer is complete when it ends properly; HTTP libraries report a broken one as an error. Generated clients offer the answer as a file or stream; read it line by line. Checks of many devices use at most half of the service's places, so single requests keep getting a turn.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "View ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One line per device. Empty if there are none.",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "VIEW_NOT_FOUND: there is no View with this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1674,7 +1864,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Known values: INVALID_ARGUMENT, UNAUTHORIZED, HOST_NOT_ALLOWED, NOT_FOUND, METHOD_NOT_ALLOWED, DEVICE_NOT_FOUND, PROFILE_NOT_FOUND, DIGITAL_INPUT_NOT_FOUND, SERVICE_BUSY, CREDENTIAL_UNAVAILABLE, DEVICE_CONNECTION_FAILED, and the registry codes of the oxvif CLI. More can be added."
+            "description": "Known values: INVALID_ARGUMENT, UNAUTHORIZED, HOST_NOT_ALLOWED, NOT_FOUND, METHOD_NOT_ALLOWED, DEVICE_NOT_FOUND, GROUP_NOT_FOUND, VIEW_NOT_FOUND, PROFILE_NOT_FOUND, DIGITAL_INPUT_NOT_FOUND, SERVICE_BUSY, CREDENTIAL_UNAVAILABLE, DEVICE_CONNECTION_FAILED, and the registry codes of the oxvif CLI. More can be added."
           },
           "message": {
             "type": "string",

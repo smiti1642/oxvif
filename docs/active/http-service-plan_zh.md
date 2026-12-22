@@ -80,7 +80,7 @@ crates/oxvif-cli/src/
 | `GET /v1/devices/{id}/health` | 健康檢查的摘要與各項結果 | H2 |
 | `GET /v1/devices/{id}/events` | SSE 事件串流 | H3 |
 | `/v1/mock/...` | 見 [H4](#h4--mock-控制端點)；只在 `--mock` 模式註冊 | H4 |
-| `GET /v1/groups/{id}/health`、`GET /metrics` | 整批健康檢查與監控指標 | H5 |
+| `GET /v1/groups/{id}/health`、`GET /v1/views/{id}/health`、`GET /metrics` | 整批健康檢查與監控指標 | H5 |
 
 - **`profile` 必填。** 多鏡頭裝置在沒有 token 時會回答預設鏡頭的資料，而且看不出錯。
 - `profile` 放在 query 而不放在路徑：token 是裝置自訂的字串，可能含 `/`，部分 reverse
@@ -151,7 +151,7 @@ HTTP 狀態碼表示服務有沒有完成這次請求。健康檢查跑完但有
 | 同一台電腦上的其他程式和瀏覽器都連得到本機埠 | 綁本機也必須有 token；檢查 `Host`，擋 DNS rebinding；不送 CORS 標頭 |
 | Token 外洩 | 只從 `--token-file` 讀；不接受命令列參數或 query；固定時間比較；不寫入日誌 |
 | 服務被當成進入攝影機網段的跳板 | 只能用已登錄的裝置 ID，沒有任何端點接受 URL 或 IP；H2 沒有修改 registry 的端點 |
-| 服務意外對外開放 | H2 拒絕非 loopback 位址。H5 才開放，且必須有 TLS |
+| 服務意外對外開放 | 非 loopback 位址必須有憑證，或聲明 TLS 由 proxy 處理，而且要用 `--allow-host` 指定名稱；缺一項就拒絕啟動 |
 | 密碼誤送其他裝置 | 停用環境變數憑證的自動套用，見[現況](#現況哪些能重用哪些要先改) |
 | 回應或日誌含機密 | URI 一律移除帳密；日誌只記裝置 ID、端點、狀態、耗時和 `reason` |
 
@@ -307,12 +307,30 @@ CI 執行；服務端測試在 [`tests/service/control.rs`](../../crates/oxvif-c
 
 ### H5 — 部署與維運
 
-- [ ] 對外綁定：內建 TLS，或明確宣告由 reverse proxy 終止 TLS；兩者都沒有就拒絕啟動。
-- [ ] systemd unit 範例與 Windows 常駐方式。
-- [ ] Group／View 的整批健康檢查，逐台輸出，允許部分成功；和單台請求共用全域並行上限。
-- [ ] `/metrics`。標籤只用裝置 ID 和固定代碼，不放位址或錯誤文字。
+- [x] 對外綁定：內建 TLS，或明確宣告由 reverse proxy 終止 TLS；兩者都沒有就拒絕啟動
+      （`serve/access.rs`、`serve/listener.rs`）。
+- [x] systemd unit 範例與 Windows 常駐方式（[部署指南](../http-service-deployment_zh.md)）。
+- [x] Group／View 的整批健康檢查，逐台輸出，允許部分成功；和單台請求共用全域並行上限
+      （`serve/batch.rs`）。
+- [x] `/metrics`。標籤只用裝置 ID 和固定代碼，不放位址或錯誤文字（`serve/metrics.rs`）。
 
-各項彼此獨立，可以分開排入。
+**結果（2026-12-22）**：全部通過，測試在
+[`tests/service/deployment.rs`](../../crates/oxvif-cli/tests/service/deployment.rs) 和兩個模組的單元測試。
+15 項保護都曾刻意弄壞一次，確認對應測試會失敗。CLI crate 的全部測試另外在 Linux（WSL2）通過。
+
+- **實際跑過**：指南中的 nginx 設定（事件即時送達、中斷的整批檢查看得出來）、TLS 1.2／1.3 與拒絕 1.1、
+  有事件串流時以 SIGTERM 停止、Windows 啟動腳本。
+- **只檢查過寫法**：systemd unit 以 `systemd-analyze verify` 檢查，排程工作只建立物件而沒有註冊。兩者都
+  需要管理員權限，沒有真的安裝成常駐服務。
+- 用三套產生器的 client 讀整批檢查時，發現契約原本把它標成一般字串，三套都讀不了。已改為二進位，並加上
+  測試。
+
+設計上的選擇：
+
+- 整批檢查以 NDJSON 逐行輸出，每行就是單台檢查的回應。合計最多用掉全域並行上限的一半，其他請求才不會
+  因為一次大批檢查而全部得到 `busy`。
+- 憑證更新後要重新啟動服務，沒有做自動重新載入。
+- Windows 用工作排程器，沒有做成 Windows 服務。工作排程器會直接結束程式，來不及退訂。
 
 ## 不在範圍內
 

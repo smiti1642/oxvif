@@ -3,31 +3,62 @@
 use std::{
     io::{self, Write},
     net::SocketAddr,
-    path::Path,
+    path::PathBuf,
     sync::Arc,
 };
 
+use clap::Args;
 use oxvif_cli::{
     AppError, Application, DirectoryCredentialStore, ExecutionOptions, RegistryStore,
-    serve::{Cameras, ServeOptions, Server, load_token},
+    serve::{Cameras, Certificate, Encryption, ServeOptions, Server, load_token},
 };
 
-pub(crate) struct Settings<'a> {
-    pub(crate) token_file: &'a Path,
-    pub(crate) listen: SocketAddr,
-    pub(crate) credentials_dir: Option<&'a Path>,
-    pub(crate) mock: Option<&'a Path>,
-    pub(crate) max_per_device: usize,
-    pub(crate) max_concurrent: usize,
+#[derive(Args, Debug)]
+pub(crate) struct ServeArgs {
+    /// File holding the service token: at least 16 visible ASCII characters on one line.
+    #[arg(long, value_name = "FILE")]
+    token_file: PathBuf,
+    /// Address and port to listen on; port 0 selects a free port. Beyond loopback, encryption and --allow-host are required.
+    #[arg(long, default_value = "127.0.0.1:8787")]
+    listen: SocketAddr,
+    /// Encrypt connections with this PEM certificate chain.
+    #[arg(long, value_name = "FILE", requires = "tls_key")]
+    tls_cert: Option<PathBuf>,
+    /// Unencrypted PEM private key of the certificate.
+    #[arg(long, value_name = "FILE", requires = "tls_cert")]
+    tls_key: Option<PathBuf>,
+    /// State that a reverse proxy encrypts the connections of clients; the service itself then uses plain HTTP.
+    #[arg(long, conflicts_with = "tls_cert")]
+    behind_tls_proxy: bool,
+    /// Accept requests for this host name or IP address besides loopback ones; repeat for more.
+    #[arg(long = "allow-host", value_name = "HOST")]
+    allowed_hosts: Vec<String>,
+    /// Read camera passwords from files in this directory instead of the operating-system credential store; oxvif never writes there.
+    #[arg(long, value_name = "DIR", conflicts_with = "mock")]
+    credentials_dir: Option<PathBuf>,
+    /// Serve the simulated cameras of this TOML manifest instead of registered cameras.
+    #[arg(long, value_name = "MANIFEST")]
+    mock: Option<PathBuf>,
+    /// Limit simultaneous requests to one camera.
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=16))]
+    max_per_device: u8,
+    /// Limit simultaneous requests to all cameras.
+    #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u16).range(1..=256))]
+    max_concurrent: u16,
 }
 
 /// Run the service until the process is asked to stop.
-pub(crate) async fn run(settings: Settings<'_>, options: ExecutionOptions) -> Result<(), AppError> {
-    let token = load_token(settings.token_file)?;
+pub(crate) async fn run(arguments: &ServeArgs, options: ExecutionOptions) -> Result<(), AppError> {
+    let token = load_token(&arguments.token_file)?;
+    let encryption = match (&arguments.tls_cert, &arguments.tls_key) {
+        (Some(chain), Some(key)) => Encryption::Certificate(Certificate::load(chain, key)?),
+        _ if arguments.behind_tls_proxy => Encryption::Proxy,
+        _ => Encryption::None,
+    };
     // Installed first: a parent may stop the service while it is starting.
     let stop = stop_requested()
         .map_err(|error| AppError::internal(format!("Cannot watch for signals: {error}")))?;
-    let cameras = match (settings.mock, settings.credentials_dir) {
+    let cameras = match (&arguments.mock, &arguments.credentials_dir) {
         (Some(manifest), _) => Cameras::mock(manifest).await?,
         (None, Some(directory)) => Cameras::registered(Application::with_stores(
             RegistryStore::system()?,
@@ -41,10 +72,12 @@ pub(crate) async fn run(settings: Settings<'_>, options: ExecutionOptions) -> Re
         cameras,
         options,
         ServeOptions {
-            listen: settings.listen,
+            listen: arguments.listen,
+            encryption,
+            allowed_hosts: arguments.allowed_hosts.clone(),
             token,
-            max_per_device: settings.max_per_device,
-            max_concurrent: settings.max_concurrent,
+            max_per_device: arguments.max_per_device.into(),
+            max_concurrent: arguments.max_concurrent.into(),
             log,
         },
     )

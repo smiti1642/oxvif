@@ -12,13 +12,14 @@
 | [快速開始](#快速開始) | Token、啟動、第一個請求 |
 | [端點](#端點) | 可以讀取的內容 |
 | [回應與錯誤](#回應與錯誤) | 外層格式、狀態碼、`reason` |
+| [一次檢查多台攝影機](#一次檢查多台攝影機) | Group 或 View 的健康狀態 |
 | [事件](#事件) | Server-sent events、缺口、重新連線 |
 | [產生 client](#產生-client) | OpenAPI 文件與測過的產生器 |
 | [攝影機憑證](#攝影機憑證) | 憑證庫或 secret 目錄 |
 | [限制](#限制) | 並行數、session、錯誤密碼 |
 | [模擬攝影機](#模擬攝影機) | 測試用的 `--mock` |
 | [由測試控制](#由測試控制) | 重設、準備狀態、讓請求失敗、檢查請求 |
-| [執行](#執行) | 就緒訊息、日誌、停止 |
+| [執行](#執行) | 就緒訊息、日誌、停止、其他機器 |
 | [安全邊界](#安全邊界) | 保護了什麼、沒有保護什麼 |
 
 ## 快速開始
@@ -49,6 +50,7 @@ curl -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devi
 | --- | --- |
 | `/healthz` | 程序是否回應。唯一不需要 token 的端點，不連線攝影機。 |
 | `/openapi.json` | 這個版本的契約。 |
+| `/metrics` | 給[監控系統](http-service-deployment_zh.md#監控)的計數。 |
 | `/v1/devices` | 已登錄的攝影機，不連線。 |
 | `/v1/devices/{id}` | 一台已登錄的攝影機，不連線。 |
 | `/v1/devices/{id}/info` | 廠商、型號、韌體、序號。 |
@@ -58,6 +60,8 @@ curl -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devi
 | `/v1/devices/{id}/snapshot?profile=TOKEN` | 單一 profile 的靜態影像：JPEG、PNG 或 BMP。 |
 | `/v1/devices/{id}/health` | 與 `oxvif health` 相同的檢查。 |
 | `/v1/devices/{id}/events` | 即時[事件](#事件)。 |
+| `/v1/groups/{id}/health` | 檢查 [Group 裡的每一台攝影機](#一次檢查多台攝影機)。 |
+| `/v1/views/{id}/health` | 同上，對象是 View。 |
 
 `profile` 必填。多鏡頭攝影機在沒有指定 profile 時會以第一個鏡頭回答，而回應內容看不出來。
 
@@ -96,7 +100,7 @@ Snapshot 的內容就是影像本身。錯誤一律是 JSON：
 | --- | --- | --- |
 | 400、404、405 | | 呼叫端：參數、裝置 ID、profile token 或 method。 |
 | 401 | | 呼叫端：缺少服務 token，或 token 錯誤。 |
-| 421 | | 呼叫端：`Host` 標頭不是本機名稱。 |
+| 421 | | 呼叫端：`Host` 標頭不是 loopback 名稱，也不在 `--allow-host` 裡。 |
 | 502 | `device_auth_rejected` | 攝影機拒絕儲存的帳密，與服務 token 無關。 |
 | 502 | `device_fault` | 攝影機回 SOAP Fault，`error.fault` 是它的代碼。 |
 | 502 | `device_response_invalid` | 攝影機回了無法使用的內容。 |
@@ -107,6 +111,28 @@ Snapshot 的內容就是影像本身。錯誤一律是 JSON：
 
 `retryable` 表示不做任何更改、稍後重送是否可能成功。健康檢查有項目失敗不是錯誤：回應仍是 200，
 內容為 `healthy: false`。
+
+## 一次檢查多台攝影機
+
+`/v1/groups/{id}/health` 檢查 Group 的每個成員，`/v1/views/{id}/health` 檢查 View 目前選到的每一台。
+Group 和 View 以 CLI 管理，見 [CLI 指南](oxvif-cli_zh.md)。
+
+```sh
+curl -N -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/groups/outside/health
+```
+
+```text
+{"ok":true,"data":{"healthy":true,…},"warnings":[],"meta":{"request_id":"5f…-20","device_id":"front-door","elapsed_ms":740}}
+{"ok":false,"error":{"code":"DEVICE_CONNECTION_FAILED","reason":"device_unreachable",…},"meta":{"request_id":"5f…-20","device_id":"yard","elapsed_ms":10022}}
+```
+
+每台攝影機一行，先完成的先送出。每一行的內容與 `/v1/devices/{id}/health` 的回應相同，因此一台失敗不影響
+其他台。只要找得到 Group，狀態碼就是 200。
+
+回應正常結束才算完整。連線在這之前中斷時，HTTP 函式庫會回報錯誤；`curl` 的結束碼是 18。
+
+這些檢查會排隊等待，不會以 `busy` 失敗。它們合計最多使用 `--max-concurrent` 的一半，其他請求仍能得到
+回應。
 
 ## 事件
 
@@ -153,7 +179,7 @@ ONVIF 不保證事件的順序，也不保證送達。不可漏掉的動作，�
 | NSwag 14.8.0，C# | 加上 `/GenerateOptionalPropertiesAsNullable:true` 後正常；沒有加時，省略的數字會變成 `0`。 |
 
 產生器通常不會替 snapshot 的三種影像格式各產生一種型別，內容都是檔案或 stream。產生器完全不支援事件
-串流，讀取方式見下面的程式。
+串流，讀取方式見下面的程式。整批檢查的回應和圖片一樣是檔案或串流，請逐行讀取。
 
 不使用產生器、只用標準函式庫的完整程式：
 [Python](../crates/oxvif-cli/examples/http-service/python) 與
@@ -188,6 +214,8 @@ secret。oxvif 只讀取這個目錄，而且每個請求都重新讀取，更�
 | 同時對所有攝影機的請求 | 32 | `--max-concurrent`（1–256） |
 | 等待多久後回 `busy` | 5 秒 | |
 | 與攝影機的每一個步驟 | 10 秒 | `--timeout` |
+| 連線數 | 512 | |
+| 沒有送出請求的連線 | 75 秒 | |
 
 每台 2 個是假設值，尚未以實機校準。攝影機在負載下出錯時請調低。
 
@@ -276,10 +304,14 @@ curl -H "$AUTH" -H "Content-Type: application/json" \
 
 Ctrl+C 或 SIGTERM 會停止服務：結束事件串流、向攝影機退訂，並給進行中的請求十秒完成。
 
+要隨伺服器啟動、讓其他機器連線，或監控服務，見[長期執行 HTTP 服務](http-service-deployment_zh.md)。
+
 ## 安全邊界
 
-- 服務只在 loopback 位址上接受連線。同一台機器上的其他程式和網頁也連得到，因此一律需要 token、檢查
+- 服務預設只在 loopback 位址上接受連線。同一台機器上的其他程式和網頁也連得到，因此一律需要 token、檢查
   `Host` 標頭，而且不送 CORS 標頭。
+- 沒有[加密](http-service-deployment_zh.md#讓其他機器連線)時，拒絕在其他位址上接受連線。
+  `--behind-tls-proxy` 是維運人員的聲明，oxvif 無法驗證。
 - Token 以固定時間比較，只接受 `Authorization` 標頭；query 參數會留在各種日誌裡。
 - 攝影機 URI 裡的帳號和密碼會移除。如果攝影機把機密放在位址的路徑或 query 裡，呼叫端仍會看到。
 - 回應和日誌不含密碼與 token。日誌記錄登錄的 ID，不記錄位址。

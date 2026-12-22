@@ -30,6 +30,8 @@ crossterm = "0.29.0"
 directories = "6"
 fs2 = "0.4.3"
 futures-core = "0.3"
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["http1", "server-graceful", "service", "tokio"] }
 ipnet = "2.11"
 oxvif = { version = "0.19.0", path = "../..", features = ["health", "mock-server", "serde"] }
 percent-encoding = "2.3"
@@ -41,6 +43,7 @@ rpassword = "7.5.4"
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 toml = "1.0"
 url = "2.5"
 unicode-width = "0.2.2"
@@ -58,7 +61,6 @@ keyring = { version = "3.6.3", default-features = false, features = ["sync-secre
 [dev-dependencies]
 futures = "0.3"
 rcgen = "0.14"
-tokio-rustls = "0.26"
 jsonschema = { version = "0.66.1", default-features = false }
 tempfile = "3"
 shlex = "2.0"
