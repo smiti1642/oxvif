@@ -3,7 +3,7 @@
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -17,8 +17,8 @@ use axum::{
 };
 use oxvif::mock::{DeviceState, MockServer};
 use oxvif_cli::{
-    Application, CredentialStore, ExecutionOptions, MemoryCredentialStore, NewDevice,
-    RegistryStore, SecretString, credential_reference,
+    Application, CommandRequest, CredentialStore, DeviceIdRequest, ExecutionOptions,
+    MemoryCredentialStore, NewDevice, RegistryStore, SecretString, credential_reference,
     serve::{Cameras, ServeOptions, Server},
 };
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ struct Shared {
     running: AtomicUsize,
     most_running: AtomicUsize,
     image_status: Mutex<StatusCode>,
+    is_down: AtomicBool,
 }
 
 /// A proxy in front of the oxvif mock. It records requests, can be slow, and
@@ -83,6 +84,7 @@ impl Camera {
             running: AtomicUsize::new(0),
             most_running: AtomicUsize::new(0),
             image_status: Mutex::new(StatusCode::OK),
+            is_down: AtomicBool::new(false),
         }));
         let router = Router::new().fallback(forward).with_state(camera.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
@@ -139,6 +141,11 @@ impl Camera {
         *self.0.image_status.lock().unwrap() = status;
     }
 
+    /// Answer every request with 503, like a camera that restarts.
+    pub fn set_down(&self, is_down: bool) {
+        self.0.is_down.store(is_down, Ordering::SeqCst);
+    }
+
     pub fn set_password(&self, password: &str) {
         self.0
             .upstream
@@ -186,6 +193,9 @@ async fn forward(
         action: action.clone(),
         body: body.clone(),
     });
+    if shared.is_down.load(Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let upstream = if is_open(&action) {
         &shared.open
     } else {
@@ -316,6 +326,17 @@ impl Service {
             .unwrap();
     }
 
+    /// Remove a device the way another oxvif process would.
+    pub async fn remove(&self, id: &str) {
+        Application::with_stores(self.registry.clone(), self.credentials.clone())
+            .execute(
+                CommandRequest::DeviceRemove(DeviceIdRequest { id: id.into() }),
+                &ExecutionOptions::default(),
+            )
+            .await
+            .unwrap();
+    }
+
     pub fn log(&self) -> Vec<Value> {
         self.log
             .lock()
@@ -349,6 +370,113 @@ impl Service {
         assert_eq!(body["ok"], false, "{path}: {body}");
         (status, body["error"].take())
     }
+}
+
+/// One server-sent event.
+#[derive(Debug, PartialEq)]
+pub struct Record {
+    pub id: String,
+    pub event: String,
+    pub data: Value,
+}
+
+impl Record {
+    /// Numbers of one service run count up without a hole.
+    pub fn number(&self) -> u64 {
+        self.id.split_once('-').unwrap().1.parse().unwrap()
+    }
+}
+
+/// An open event stream.
+pub struct EventStream {
+    response: reqwest::Response,
+    buffer: String,
+}
+
+impl EventStream {
+    pub async fn open(service: &Service, id: &str, last_event_id: Option<&str>) -> Self {
+        let mut request = service.request(&format!("/v1/devices/{id}/events"));
+        if let Some(id) = last_event_id {
+            request = request.header("Last-Event-ID", id);
+        }
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        Self {
+            response,
+            buffer: String::new(),
+        }
+    }
+
+    /// The next record, checked against the contract, or `None` at the end.
+    pub async fn next(&mut self) -> Option<Record> {
+        let read = async {
+            loop {
+                if let Some((block, rest)) = self.buffer.split_once("\n\n") {
+                    let block = block.to_owned();
+                    self.buffer = rest.to_owned();
+                    if !block.starts_with(':') {
+                        return Some(parse(&block));
+                    }
+                    continue;
+                }
+                let chunk = self.response.chunk().await.unwrap()?;
+                self.buffer.push_str(std::str::from_utf8(&chunk).unwrap());
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), read)
+            .await
+            .expect("no event for 20 seconds")
+    }
+
+    /// Read up to and including the first record with this event name.
+    pub async fn until(&mut self, event: &str) -> Vec<Record> {
+        let read = async {
+            let mut records = Vec::new();
+            while records.last().is_none_or(|r: &Record| r.event != event) {
+                records.push(self.next().await.expect("the stream ended"));
+            }
+            records
+        };
+        bounded(event, read).await
+    }
+
+    pub async fn until_end(&mut self) {
+        bounded("the end", async { while self.next().await.is_some() {} }).await;
+    }
+}
+
+/// Other events keep arriving, so waiting for one needs a limit of its own.
+async fn bounded<T>(what: &str, read: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(20), read)
+        .await
+        .unwrap_or_else(|_| panic!("no sign of {what} for 20 seconds"))
+}
+
+fn parse(block: &str) -> Record {
+    let lines: Vec<_> = block.split('\n').collect();
+    let [id, event, data] = lines[..] else {
+        panic!("{block}");
+    };
+    let record = Record {
+        id: id.strip_prefix("id: ").unwrap().to_owned(),
+        event: event.strip_prefix("event: ").unwrap().to_owned(),
+        data: serde_json::from_str(data.strip_prefix("data: ").unwrap()).unwrap(),
+    };
+    let schema = match record.event.as_str() {
+        "notification" => "EventNotification",
+        "event_gap" => "EventGap",
+        "event_resumed" => "EventResumed",
+        other => panic!("undocumented event {other}"),
+    };
+    let schema = json!({"$ref": format!("#/components/schemas/{schema}")});
+    let errors = violations(&document(), &schema, &record.data);
+    assert!(errors.is_empty(), "{errors:?}\n{record:?}");
+    record
 }
 
 pub fn document() -> Value {

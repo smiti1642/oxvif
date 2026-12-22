@@ -886,6 +886,118 @@
           }
         }
       }
+    },
+    "/v1/devices/{id}/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Follow the events of a device.",
+        "description": "A stream of server-sent events that does not end by itself. Code generators do not support this format; read the stream with an SSE library or line by line. Every record has an `id`, an `event` name and one line of JSON `data`: `notification` with an EventNotification, `event_gap` with an EventGap, or `event_resumed` with an EventResumed. Ignore names that you do not know. Lines that start with a colon keep the connection alive. All clients of a device share one camera subscription. The service ends the stream when it stops, when the device is removed, or when the client reads too slowly.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Registered device ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "The `id` of the last record that the client received. The stream then starts with the records after it, or with an `event_gap` if they are no longer known.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service token is missing or wrong. Never used for a camera login.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DEVICE_NOT_FOUND: the device is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "The Host header does not name this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service itself failed, for example because the registry is unreadable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The camera refused the login, answered with a fault or an unusable response, or cannot be reached. See reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "busy: too many requests are running, retry after the Retry-After header. credential_unavailable: the camera login is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The camera did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1589,6 +1701,112 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "EventItem": {
+        "type": "object",
+        "description": "One value of a notification.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Known values: simple with name and value, element with xml, unknown."
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "xml": {
+            "type": "string"
+          }
+        }
+      },
+      "EventNotification": {
+        "type": "object",
+        "description": "Data of the server-sent event `notification`.",
+        "required": [
+          "delivery",
+          "utc_time",
+          "property_operation",
+          "source",
+          "key",
+          "data"
+        ],
+        "properties": {
+          "delivery": {
+            "type": "string",
+            "description": "Known values: live; recovered, an earlier event that the camera had kept during an interruption; snapshot, the present state of a property after an interruption."
+          },
+          "topic": {
+            "type": "string",
+            "description": "For example tns1:VideoSource/MotionAlarm."
+          },
+          "topic_namespace": {
+            "type": "string",
+            "description": "Namespace of the topic's first prefix."
+          },
+          "topic_dialect": {
+            "type": "string"
+          },
+          "utc_time": {
+            "type": "string",
+            "description": "Time as the camera wrote it. Can be empty."
+          },
+          "property_operation": {
+            "type": "string",
+            "description": "Initialized, Changed or Deleted. Can be empty."
+          },
+          "source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventItem"
+            },
+            "description": "What the event is about, for example the video source."
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventItem"
+            }
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventItem"
+            },
+            "description": "The new values."
+          }
+        }
+      },
+      "EventGap": {
+        "type": "object",
+        "description": "Data of the server-sent event `event_gap`: events may be missing or repeated from here on. State derived from earlier events can be outdated.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Known values: subscription_recovery, the camera interrupted the subscription and is asked for what it kept; subscription_lost, a new subscription is needed; not_subscribed, nobody listened for a while; device_changed, the address or login in the registry changed; replay_incomplete, the Last-Event-ID is unknown or too old. More can be added."
+          },
+          "since": {
+            "type": "string",
+            "description": "Camera time of the last known event, if the camera told it."
+          }
+        }
+      },
+      "EventResumed": {
+        "type": "object",
+        "description": "Data of the server-sent event `event_resumed`: events arrive again after a gap.",
+        "properties": {
+          "through": {
+            "type": "string",
+            "description": "Camera time at which the new subscription started, if it is known."
           }
         }
       }

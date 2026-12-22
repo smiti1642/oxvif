@@ -7,7 +7,9 @@
 mod api;
 mod contract;
 mod device;
+mod events;
 mod fleet;
+mod listener;
 
 use std::{
     hash::{BuildHasher, Hasher, RandomState},
@@ -35,7 +37,9 @@ pub use api::OPENAPI;
 use api::{Call, LIVENESS_PATH, Outcome};
 use contract::Failure;
 use device::Devices;
+use events::Events;
 use fleet::MockFleet;
+use listener::Listener;
 
 use crate::{AppError, Application, ExecutionOptions, SecretString, credential::read_secret_file};
 
@@ -98,7 +102,8 @@ pub fn load_token(path: &Path) -> Result<SecretString, AppError> {
 
 /// State shared by all requests.
 struct Service {
-    devices: Devices,
+    devices: Arc<Devices>,
+    events: Events,
     token: SecretString,
     log: Option<LogSink>,
     /// Differs for every start, so that IDs of two runs cannot be confused.
@@ -222,6 +227,7 @@ pub struct Server {
     address: SocketAddr,
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
+    service: Arc<Service>,
     fleet: Option<MockFleet>,
 }
 
@@ -243,25 +249,28 @@ impl Server {
         let address = listener
             .local_addr()
             .map_err(|error| AppError::internal(format!("No listening address: {error}")))?;
+        let devices = Arc::new(Devices::new(
+            Arc::new(cameras.application),
+            execution,
+            options.max_per_device,
+            options.max_concurrent,
+        ));
+        let run = RandomState::new().build_hasher().finish();
         let service = Arc::new(Service {
-            devices: Devices::new(
-                Arc::new(cameras.application),
-                execution,
-                options.max_per_device,
-                options.max_concurrent,
-            ),
+            events: Events::new(devices.clone(), run),
+            devices,
             token: options.token,
             log: options.log,
-            run: RandomState::new().build_hasher().finish(),
+            run,
             calls: AtomicU64::new(0),
         });
         let router = api::router()
             .layer(from_fn_with_state(service.clone(), admit))
-            .with_state(service);
+            .with_state(service.clone());
         let (stop, stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(async move {
             // `serve` never returns an error; it retries failed accepts.
-            let _ = axum::serve(listener, router)
+            let _ = axum::serve(Listener(listener), router)
                 .with_graceful_shutdown(async move {
                     let _ = stopped.await;
                 })
@@ -271,6 +280,7 @@ impl Server {
             address,
             stop,
             task,
+            service,
             fleet: cameras.fleet,
         })
     }
@@ -296,10 +306,11 @@ impl Server {
         self.fleet.as_ref().is_some_and(MockFleet::is_exposed)
     }
 
-    /// Refuse new requests, let running ones finish within a limit, and stop
-    /// the simulated cameras.
+    /// Refuse new requests, end the event streams, let running requests finish
+    /// within a limit, and stop the simulated cameras.
     pub async fn shutdown(self) -> Result<(), AppError> {
         let _ = self.stop.send(());
+        self.service.events.close().await;
         let mut task = self.task;
         if timeout(SHUTDOWN_TIMEOUT, &mut task).await.is_err() {
             task.abort();

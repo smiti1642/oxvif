@@ -14,6 +14,7 @@ a caller gets the RTSP address and connects to the camera itself.
 | [Quick start](#quick-start) | Token, start, first request |
 | [Endpoints](#endpoints) | What can be read |
 | [Answers and errors](#answers-and-errors) | Envelope, status codes, `reason` |
+| [Events](#events) | Server-sent events, gaps, reconnecting |
 | [Generated clients](#generated-clients) | OpenAPI document and tested generators |
 | [Camera credentials](#camera-credentials) | Credential store or a directory of secrets |
 | [Limits](#limits) | Concurrency, sessions, wrong passwords |
@@ -59,6 +60,7 @@ as a new device, address or password, apply to the next request without a restar
 | `/v1/devices/{id}/stream-uri?profile=TOKEN` | RTSP address of one profile, without credentials. |
 | `/v1/devices/{id}/snapshot?profile=TOKEN` | Still image of one profile: JPEG, PNG or BMP. |
 | `/v1/devices/{id}/health` | The checks of `oxvif health`. |
+| `/v1/devices/{id}/events` | [Events](#events) as they happen. |
 
 `profile` is required. A camera with several lenses answers for its first lens
 when it is asked without a profile, and nothing in that answer shows it.
@@ -112,6 +114,44 @@ breaking change gets a new path prefix.
 `retryable` says whether the same request can succeed later without a change.
 A failed health check is not an error: the answer is 200 with `healthy: false`.
 
+## Events
+
+`/v1/devices/{id}/events` is a stream of server-sent events that stays open:
+
+```sh
+curl -N -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devices/front-door/events
+```
+
+```text
+id: 5f…-41
+event: notification
+data: {"delivery":"live","topic":"tns1:VideoSource/MotionAlarm","utc_time":"2026-12-22T08:00:00Z","source":[…],"data":[{"kind":"simple","name":"IsMotion","value":"true"}],…}
+```
+
+| `event` | Meaning |
+| --- | --- |
+| `notification` | What the camera reported. `delivery` is `live`; after an interruption also `recovered` for an earlier event the camera had kept, or `snapshot` for a present state. |
+| `event_gap` | Events may be missing or repeated from here on. Treat what you derived from earlier ones as outdated. `reason` says why. |
+| `event_resumed` | Events arrive again after a gap. |
+
+All clients of a camera share one subscription, because cameras allow only a few.
+It starts with the first client and ends about five seconds after the last one.
+If it cannot start, the answer is an error like that of any other endpoint.
+
+When a connection breaks, send the last `id` as `Last-Event-ID`. The stream then
+continues after that event. If the service no longer knows it, because it was
+restarted or more than 512 events or 1 MiB ago, the stream starts with an
+`event_gap` and the events that are still known.
+
+If the camera stops answering, the service keeps trying, with pauses of up to a
+minute, as long as a client is connected. A line with a colon arrives every 15
+seconds when nothing happens; a client that sees nothing for longer has lost its
+connection. A client that reads too slowly is disconnected, and the others are
+not affected. Waiting for events does not count towards the [limits](#limits).
+
+ONVIF guarantees neither order nor delivery. Do not use this stream as the only
+trigger of something that must not be missed.
+
 ## Generated clients
 
 The document at `/openapi.json` is OpenAPI 3.0.3. It is also part of the release
@@ -125,7 +165,8 @@ were run against it and the result was compiled and used against the service:
 | NSwag 14.8.0, C# | Works with `/GenerateOptionalPropertiesAsNullable:true`. Without it a missing number becomes `0`. |
 
 Generators usually do not cover the snapshot's three media types as separate
-types; the body is a file or stream in each of them.
+types; the body is a file or stream in each of them. They do not support event
+streams at all; the programs below show how to read one.
 
 Complete programs without a generator, using only the standard library:
 [Python](../crates/oxvif-cli/examples/http-service/python) and
@@ -217,7 +258,8 @@ Standard error gets one JSON line per request, unless `--quiet` is set:
 {"unix_ms":1798000000000,"request_id":"5f…-13","method":"GET","endpoint":"/v1/devices/{id}/info","device_id":"front-door","status":502,"elapsed_ms":61,"reason":"device_auth_rejected"}
 ```
 
-Ctrl+C or SIGTERM stops the service. Running requests have ten seconds to finish.
+Ctrl+C or SIGTERM stops the service. It ends the event streams, unsubscribes from
+the cameras, and gives running requests ten seconds to finish.
 
 ## Security boundaries
 

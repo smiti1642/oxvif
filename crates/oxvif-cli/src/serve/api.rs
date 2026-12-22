@@ -4,11 +4,12 @@ use std::{sync::Arc, time::Instant};
 
 use axum::{
     Json, Router,
+    body::Body,
     extract::{
         Extension, Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -154,6 +155,7 @@ pub(super) fn router() -> Router<Arc<Service>> {
         .route("/v1/devices/{id}/stream-uri", get(stream_uri))
         .route("/v1/devices/{id}/snapshot", get(snapshot))
         .route("/v1/devices/{id}/health", get(health))
+        .route("/v1/devices/{id}/events", get(events))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
 }
@@ -365,4 +367,29 @@ async fn health(
     }
     .await;
     call.reply(result)
+}
+
+async fn events(
+    State(service): State<Arc<Service>>,
+    Extension(mut call): Extension<Call>,
+    id: DeviceId,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let id = call.device(id)?;
+        // An unreadable ID is unknown, and an unknown one is answered with a gap.
+        let last_event_id = headers
+            .get("last-event-id")
+            .map(|value| value.to_str().unwrap_or_default());
+        service.events.open(&id, last_event_id).await
+    }
+    .await;
+    match result {
+        Ok(client) => {
+            let content_type = [(header::CONTENT_TYPE, "text/event-stream")];
+            let response = (content_type, Body::from_stream(client)).into_response();
+            call.outcome(None, response)
+        }
+        Err(failure) => call.fail(failure),
+    }
 }

@@ -61,6 +61,14 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, "PROFILE_NOT_FOUND")
         self.assertIsNone(caught.exception.reason)
 
+    def test_events_arrive_without_a_gap(self):
+        events = self.client.events("front-door")
+        for _ in range(3):
+            name, data = next(events)
+            self.assertEqual(name, "notification")
+            self.assertTrue(data["topic"].startswith("tns1:"), data)
+        events.close()
+
 
 if __name__ == "__main__":
     unittest.main()

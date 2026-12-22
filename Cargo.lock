@@ -2191,6 +2191,7 @@ dependencies = [
  "directories",
  "fs2",
  "futures",
+ "futures-core",
  "ipnet",
  "jsonschema",
  "keyring",

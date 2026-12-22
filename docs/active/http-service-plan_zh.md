@@ -258,11 +258,19 @@ openapi-generator C# 圖片。
 
 ### H3 — 事件串流
 
-- [ ] 每台裝置共用一個訂閱的 event hub、SSE 端點、`Last-Event-ID` 補送和 gap。
-- [ ] 有時限的關閉流程。
+- [x] 每台裝置共用一個訂閱的 event hub、SSE 端點、`Last-Event-ID` 補送和 gap（`serve/events.rs`）。
+- [x] 有時限的關閉流程：先結束串流並退訂，每台最多 5 秒。
 
 **驗收**：兩個 SSE 連線時 mock 只有一個訂閱；慢速連線被中斷時另一個不漏事件；攝影機斷線恢復後
 收到 `event_gap`；服務停止後 mock 收到 unsubscribe。
+
+**結果（2026-12-22）**：全部通過，測試在
+[`tests/service/events.rs`](../../crates/oxvif-cli/tests/service/events.rs)。慢速連線以單元測試驗證：一個測
+佇列滿時只移除落後的 client，另一個測對方 30 秒不收資料時中斷 TCP 連線（`serve/listener.rs`）；沒有用真實
+socket 塞滿 1024 筆事件。兩種語言的範例都實際跑過，包括服務重啟後自動重連並收到 `event_gap`。
+
+與原設計的差異：裝置在 registry 裡改了位址或帳密時，既有串流會收到 `event_gap`（`device_changed`）並改用
+新設定；裝置移除時串流結束。最慢 10 秒後反映。
 
 ### H4 — mock 控制端點
 

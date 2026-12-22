@@ -1,7 +1,7 @@
 # Example clients for `oxvif serve`
 
-Both programs list the cameras of a running service, read the profiles of each
-one, and print the stream address of every profile. They use only the standard
+The programs list the cameras of a running service, print the stream address of
+every profile, and follow the events of a camera. They use only the standard
 library of their language. The [service guide](../../../../docs/http-service.md)
 describes the endpoints and shows how to create a token.
 
@@ -16,6 +16,13 @@ Then run one of the clients:
 ```sh
 python3 python/list_streams.py http://127.0.0.1:8787 oxvif-token
 dotnet run --project csharp -- http://127.0.0.1:8787 oxvif-token
+```
+
+With the ID of a camera, they print its events until Ctrl+C:
+
+```sh
+python3 python/watch_events.py http://127.0.0.1:8787 oxvif-token yard
+dotnet run --project csharp -- http://127.0.0.1:8787 oxvif-token yard
 ```
 
 `python/test_service.py` shows how a test suite starts the service itself. Set

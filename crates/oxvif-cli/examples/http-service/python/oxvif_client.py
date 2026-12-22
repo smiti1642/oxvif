@@ -1,6 +1,8 @@
 """A small client for `oxvif serve`. Copy it, or generate one from /openapi.json."""
 
+import http.client
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,19 +29,22 @@ class Client:
         self._headers = {"Authorization": f"Bearer {token}"}
         self._timeout = timeout
 
-    def request(self, path, **query):
-        """Return the body of an answer."""
+    def _open(self, path, query=(), headers=()):
         url = self._url + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        request = urllib.request.Request(url, headers=self._headers)
+        request = urllib.request.Request(url, headers={**self._headers, **dict(headers)})
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
-                return response.read()
+            return urllib.request.urlopen(request, timeout=self._timeout)
         except urllib.error.HTTPError as answer:
             with answer:
                 error = json.load(answer)["error"]
             raise ServiceError(answer.code, error) from None
+
+    def request(self, path, **query):
+        """Return the body of an answer."""
+        with self._open(path, query) as response:
+            return response.read()
 
     def data(self, path, **query):
         """Return the `data` of a JSON answer."""
@@ -60,3 +65,30 @@ class Client:
     def snapshot(self, device, profile):
         """Return the bytes of an image: JPEG, PNG or BMP."""
         return self.request(f"/v1/devices/{device}/snapshot", profile=profile)
+
+    def events(self, device):
+        """Yield (name, data) for each event of a camera, as long as the caller asks.
+
+        "notification" is what the camera reported. After "event_gap", events can be
+        missing or repeated, so read again what you derived from earlier ones. Skip
+        names that you do not know. A lost connection is replaced and continues where
+        it stopped; an error that needs somebody to act is raised.
+        """
+        last_id = None
+        while True:
+            headers = {"Last-Event-ID": last_id} if last_id else {}
+            try:
+                with self._open(f"/v1/devices/{device}/events", headers=headers) as stream:
+                    record = {}
+                    for line in stream:
+                        field, _, value = line.decode().rstrip("\n").partition(": ")
+                        record[field] = value
+                        if field == "data":
+                            last_id = record["id"]
+                            yield record["event"], json.loads(value)
+            except ServiceError as error:
+                if not error.retryable:
+                    raise
+            except (OSError, http.client.HTTPException):
+                pass
+            time.sleep(1)

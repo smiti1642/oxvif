@@ -29,7 +29,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   information, capabilities, profiles, stream URIs, snapshot images and health
   checks, described by an OpenAPI 3.0.3 document at `/openapi.json`. It listens
   on loopback, needs a token, reuses one session per camera, limits simultaneous
-  requests, and stops sending a password that a camera refused. See the
+  requests, and stops sending a password that a camera refused. Camera events
+  arrive as server-sent events over one shared subscription per camera, with a
+  replay after a lost connection and an explicit `event_gap` when events can be
+  missing. See the
   [HTTP service guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md).
 - `oxvif serve --mock` offers simulated cameras from a TOML file instead, for test
   suites in any language.

@@ -39,6 +39,9 @@ async fn every_documented_endpoint_answers_and_every_route_is_documented() {
         if pattern.ends_with("/snapshot") {
             assert_eq!(response.headers()["content-type"], "image/jpeg");
             assert_eq!(response.bytes().await.unwrap(), image_of(&profile));
+        } else if pattern.ends_with("/events") {
+            // The stream has no end; its records have tests of their own.
+            assert_eq!(response.headers()["content-type"], "text/event-stream");
         } else {
             check(&url, response).await;
         }

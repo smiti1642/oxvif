@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// How long a request waits for its turn before it is refused as busy.
-const TURN_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const TURN_TIMEOUT: Duration = Duration::from_secs(5);
 /// A session reads the device clock once, when it is created. WS-Security
 /// timestamps drift with the device clock from then on.
 const SESSION_LIFETIME: Duration = Duration::from_secs(5 * 60);
@@ -31,7 +31,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(15 * 60);
 
 /// Where a session connects and as whom. Any change replaces the session.
 #[derive(Clone, Eq, PartialEq)]
-struct Identity {
+pub(super) struct Identity {
     target: String,
     username: Option<String>,
     password: Option<SecretString>,
@@ -132,14 +132,7 @@ impl Devices {
     /// Wait for a turn on one registered device. Its address and login are read
     /// again for every request, so changes need no restart.
     pub(super) async fn turn(&self, id: &str) -> Result<Turn<'_>, Failure> {
-        let requested = id.to_owned();
-        let resolved = self
-            .application(move |application| application.resolve_device(&requested))
-            .await;
-        if matches!(resolved, Err(Failure::DeviceNotFound)) {
-            self.slots().remove(id);
-        }
-        let resolved = resolved?;
+        let resolved = self.resolve(id).await?;
         let slot = self
             .slots()
             .entry(id.to_owned())
@@ -171,6 +164,22 @@ impl Devices {
         })
     }
 
+    /// Address and login of a registered device as they are now.
+    pub(super) async fn identity(&self, id: &str) -> Result<Identity, Failure> {
+        Ok(Identity::of(&self.resolve(id).await?))
+    }
+
+    async fn resolve(&self, id: &str) -> Result<ResolvedTarget, Failure> {
+        let requested = id.to_owned();
+        let resolved = self
+            .application(move |application| application.resolve_device(&requested))
+            .await;
+        if matches!(resolved, Err(Failure::DeviceNotFound)) {
+            self.slots().remove(id);
+        }
+        resolved
+    }
+
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -188,6 +197,10 @@ pub(super) struct Turn<'a> {
 impl Turn<'_> {
     pub(super) fn options(&self) -> &ExecutionOptions {
         &self.devices.options
+    }
+
+    pub(super) fn identity(&self) -> &Identity {
+        &self.identity
     }
 
     /// Read from the device, with a new session if the one at hand is refused:

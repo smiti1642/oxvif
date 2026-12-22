@@ -12,6 +12,7 @@
 | [快速開始](#快速開始) | Token、啟動、第一個請求 |
 | [端點](#端點) | 可以讀取的內容 |
 | [回應與錯誤](#回應與錯誤) | 外層格式、狀態碼、`reason` |
+| [事件](#事件) | Server-sent events、缺口、重新連線 |
 | [產生 client](#產生-client) | OpenAPI 文件與測過的產生器 |
 | [攝影機憑證](#攝影機憑證) | 憑證庫或 secret 目錄 |
 | [限制](#限制) | 並行數、session、錯誤密碼 |
@@ -55,6 +56,7 @@ curl -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devi
 | `/v1/devices/{id}/stream-uri?profile=TOKEN` | 單一 profile 的 RTSP 位址，不含帳密。 |
 | `/v1/devices/{id}/snapshot?profile=TOKEN` | 單一 profile 的靜態影像：JPEG、PNG 或 BMP。 |
 | `/v1/devices/{id}/health` | 與 `oxvif health` 相同的檢查。 |
+| `/v1/devices/{id}/events` | 即時[事件](#事件)。 |
 
 `profile` 必填。多鏡頭攝影機在沒有指定 profile 時會以第一個鏡頭回答，而回應內容看不出來。
 
@@ -105,6 +107,39 @@ Snapshot 的內容就是影像本身。錯誤一律是 JSON：
 `retryable` 表示不做任何更改、稍後重送是否可能成功。健康檢查有項目失敗不是錯誤：回應仍是 200，
 內容為 `healthy: false`。
 
+## 事件
+
+`/v1/devices/{id}/events` 是持續開啟的 server-sent events 串流：
+
+```sh
+curl -N -H "Authorization: Bearer $(cat oxvif-token)" http://127.0.0.1:8787/v1/devices/front-door/events
+```
+
+```text
+id: 5f…-41
+event: notification
+data: {"delivery":"live","topic":"tns1:VideoSource/MotionAlarm","utc_time":"2026-12-22T08:00:00Z","source":[…],"data":[{"kind":"simple","name":"IsMotion","value":"true"}],…}
+```
+
+| `event` | 意義 |
+| --- | --- |
+| `notification` | 攝影機回報的內容。`delivery` 平常是 `live`；中斷之後也可能是 `recovered`（攝影機保留的較早事件）或 `snapshot`（目前狀態）。 |
+| `event_gap` | 從這裡開始，事件可能遺漏或重複。先前由事件推得的狀態應視為過期。原因在 `reason`。 |
+| `event_resumed` | 缺口之後，事件恢復送達。 |
+
+攝影機只允許少數訂閱，因此同一台攝影機的所有 client 共用一個。第一個 client 連線時建立訂閱，最後一個
+離開約五秒後結束。無法建立時，回應與其他端點一樣是錯誤。
+
+連線中斷時，把最後收到的 `id` 放在 `Last-Event-ID` 標頭重新連線，串流會從下一筆繼續。如果服務已經
+不認得這個 ID（服務重新啟動過，或之後已超過 512 筆或 1 MiB 的事件），串流會先送一筆 `event_gap`，
+再送仍保留的事件。
+
+攝影機停止回應時，只要還有 client 連線，服務就會持續重試，間隔最長一分鐘。沒有事件時，每 15 秒會送
+一行冒號；超過這個時間沒有收到任何內容，表示連線已經斷了。讀得太慢的 client 會被中斷，不影響其他
+client。等待事件不計入[限制](#限制)。
+
+ONVIF 不保證事件的順序，也不保證送達。不可漏掉的動作，不要只靠這個串流觸發。
+
 ## 產生 client
 
 `/openapi.json` 是 OpenAPI 3.0.3，發布的壓縮檔與套件也附有
@@ -116,7 +151,8 @@ Snapshot 的內容就是影像本身。錯誤一律是 JSON：
 | openapi-generator 7.28.0，C# | 型別、錯誤分支、影像都正常。 |
 | NSwag 14.8.0，C# | 加上 `/GenerateOptionalPropertiesAsNullable:true` 後正常；沒有加時，省略的數字會變成 `0`。 |
 
-產生器通常不會替 snapshot 的三種影像格式各產生一種型別，內容都是檔案或 stream。
+產生器通常不會替 snapshot 的三種影像格式各產生一種型別，內容都是檔案或 stream。產生器完全不支援事件
+串流，讀取方式見下面的程式。
 
 不使用產生器、只用標準函式庫的完整程式：
 [Python](../crates/oxvif-cli/examples/http-service/python) 與
@@ -198,7 +234,7 @@ oxvif serve --mock cameras.toml --token-file oxvif-token --listen 127.0.0.1:0
 {"unix_ms":1798000000000,"request_id":"5f…-13","method":"GET","endpoint":"/v1/devices/{id}/info","device_id":"front-door","status":502,"elapsed_ms":61,"reason":"device_auth_rejected"}
 ```
 
-Ctrl+C 或 SIGTERM 會停止服務，進行中的請求有十秒可以完成。
+Ctrl+C 或 SIGTERM 會停止服務：結束事件串流、向攝影機退訂，並給進行中的請求十秒完成。
 
 ## 安全邊界
 

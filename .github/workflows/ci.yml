@@ -272,6 +272,11 @@ jobs:
           url=$(jq -r .url "$RUNNER_TEMP/ready")
           dotnet run --project "$examples/csharp" -- "$url" "$RUNNER_TEMP/token" | tee "$RUNNER_TEMP/streams"
           test "$(grep -c 'rtsp://' "$RUNNER_TEMP/streams")" -ge 4
+          # Following events has no end of its own.
+          timeout 20 dotnet run --no-build --project "$examples/csharp" -- "$url" "$RUNNER_TEMP/token" yard \
+            > "$RUNNER_TEMP/events" || test $? -eq 124
+          test "$(grep -c 'tns1:' "$RUNNER_TEMP/events")" -ge 3
+          test "$(grep -c 'missing or repeated' "$RUNNER_TEMP/events")" -eq 0
 
   credential-contract:
     name: Native credentials (${{ matrix.os }})
