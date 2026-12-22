@@ -111,6 +111,7 @@ existing users reach what 0.18 already ships. A1–A7 shipped in 0.19.0
 | [`remaining-plan-acceptance.md`](active/remaining-plan-acceptance.md) · [繁體中文](active/remaining-plan-acceptance_zh.md) | ACTIVE supporting register: next acceptance boundary per F family, decision inputs and native-evidence commands. Scheduling and authoritative status stay in the backlog. |
 | [`cli-shareable-diagnostics-plan_zh.md`](active/cli-shareable-diagnostics-plan_zh.md) (Traditional Chinese only) | Shareable `diagnose --share` / `config validate --share` reports shipped in 0.18.0 (`c7590b6`). Linux/macOS binary-redirection checks and multi-vendor acceptance remain. |
 | [`recording-replay-seek-plan_zh.md`](active/recording-replay-seek-plan_zh.md) (Traditional Chinese only) | Absolute-time Replay and same-session seek: R1–R3 shipped in 0.18.0 (`0b7ae54`). R4 real-device acceptance awaits a camera or NVR with a playable H.264 recording. |
+| [`http-service-plan_zh.md`](active/http-service-plan_zh.md) (Traditional Chinese only) | Proposal, not started: `oxvif serve`, a read-only HTTP/JSON gateway over registered cameras, with an exclusive `--mock` mode for test suites. D1 and D2 need a decision before H1 and H2. |
 
 ## `done/` — completed plans
 
