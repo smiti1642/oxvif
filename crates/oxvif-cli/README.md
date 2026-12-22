@@ -10,6 +10,9 @@ shareable diagnostic reports.
 
 For the complete operator and automation reference, read the
 [CLI guide](https://github.com/smiti1642/oxvif/blob/master/docs/oxvif-cli.md).
+`oxvif serve` offers the read-only operations, or simulated cameras for tests, to
+other programs over HTTP and JSON; see the
+[HTTP service guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md).
 
 The package installs an executable named `oxvif`. Install the latest published
 version from crates.io:

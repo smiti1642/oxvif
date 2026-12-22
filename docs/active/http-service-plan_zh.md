@@ -1,7 +1,7 @@
 # oxvif HTTP 服務模式計畫
 
-2026-12-22 依 `develop` 的 `eeb88d4`（0.19.0）走訪。**狀態：H0、H1 完成，
-H2 至 H5 進行中。** 決定事項都已定案，見[決定事項](#決定事項)。
+2026-12-22 依 `develop` 的 `eeb88d4`（0.19.0）走訪。**狀態：H0 至 H5 都已完成
+並驗證，尚未發布。** 剩下的見[發布前要確認的事](#發布前要確認的事)。
 
 ## 目標
 
@@ -11,21 +11,12 @@ H2 至 H5 進行中。** 決定事項都已定案，見[決定事項](#決定事
 | 模式 | 指令 | 對象 | 做什麼 |
 | --- | --- | --- | --- |
 | Gateway | `oxvif serve` | 不想自己實作 ONVIF 的應用程式 | 呼叫端用 HTTP／JSON 讀取已登錄的真實攝影機，ONVIF 由 oxvif 處理 |
-| 測試裝置 | `oxvif serve --mock fleet.toml` | 自己就是 ONVIF client 的產品，以及要試用 gateway 的人 | 啟動 mock fleet，gateway 只看得到這些 mock；後續再加控制端點 |
+| 測試裝置 | `oxvif serve --mock fleet.toml` | 自己就是 ONVIF client 的產品，以及要試用 gateway 的人 | 啟動 mock fleet，gateway 只看得到這些 mock；另有測試用的控制端點 |
 
 兩種模式不能同時開。測試控制端點和真實攝影機若共用一個服務，設定錯一次就可能把測試
 功能開在正式環境上。
 
-第一個可發布的版本是 H1 加 H2：唯讀、只綁本機、必須帶 token。
-
-### 用起來的樣子
-
-```sh
-oxvif serve --listen 127.0.0.1:8480 --token-file ./oxvif.token
-curl -H "Authorization: Bearer $(cat oxvif.token)" http://127.0.0.1:8480/v1/devices/front-door/profiles
-```
-
-`serve` 尚未實作，以上只說明預期用法。
+使用方式見 [HTTP 服務指南](../http-service_zh.md)和[部署指南](../http-service-deployment_zh.md)。
 
 ## 現況：哪些能重用，哪些要先改
 
@@ -244,7 +235,7 @@ fault code 和訊息各不相同；改掉 fixture 後測試要在斷言處失敗
 **結果（2026-12-22）**：除下列兩項外全部通過，測試在
 [`tests/service/`](../../crates/oxvif-cli/tests/service)。每項保護都曾刻意弄壞一次，確認對應測試會失敗。
 
-- 執行檔大小在 H5 完成後一次量測。
+- 執行檔大小在 H5 完成後一次量測，見[執行檔大小](#執行檔大小)。
 - 五個平台的封裝和 SBOM 要等推送後由 CI 和 release staging 執行；本機只驗證了 Windows 與 MSRV 1.88。
 
 實作時多發現兩件事，都已處理：
@@ -349,14 +340,23 @@ CI 執行；服務端測試在 [`tests/service/control.rs`](../../crates/oxvif-c
 | D3 | H3 和 H4 誰先做？ | 兩者都做，順序為 H3、H4。 |
 | D4 | 並行上限要不要先用實機校準？ | 這一輪不測。預設值維持 2 並可調整，使用文件寫明尚未以實機校準。 |
 
-## 尚未證實的假設
+## 發布前要確認的事
 
-- SSE 通常不在產生器的支援範圍內，SDK 使用者可能要自己讀串流；H3 的範例要涵蓋。
-- 每台裝置 2 個並行請求是合理的預設值。
-- 把 axum 和 mock 放進正式執行檔後，大小的增加可以接受。
+- [ ] 五個平台的建置、封裝和 SBOM：推送後由 CI 和 release staging 執行。本機驗證過 Windows、Linux（WSL2）
+      與 MSRV 1.88。
+- [ ] 每台攝影機 2 個並行請求是否合理。目前沒有實機數據，使用文件已寫明。
+- [ ] systemd 和 Windows 的常駐安裝各實際做一次，需要管理員權限。
 
-## 提案通過後要同步的文件
+發布後把本文件移到 `docs/done/`。
 
-- [CLI 計畫](oxvif-cli-plan.md)：把服務模式列入階段，並註明 H1 與 Stage 5 的關係。
-- [Metamorph](metamorph.md)：D6 的控制介面改由 `oxvif serve --mock` 承接，H4 是 M4 的一部分。
-- [Mock Fleet 計畫](mock-fleet-basic-plan.md)與[使用指南](../mock-fleet_zh.md)：執行方式從 example 改為 CLI 指令。
+## 執行檔大小
+
+2026-12-22 在 Windows x64 以 `cargo build --release --locked` 量測：
+
+| 版本 | 執行檔 | ZIP |
+| --- | --- | --- |
+| `eeb88d4`，沒有服務 | 14.4 MB | 5.3 MB |
+| `9990217`，H5 完成 | 20.6 MB | 7.3 MB |
+| 增加 | 6.2 MB（44%） | 2.0 MB（37%） |
+
+增加的部分包含 HTTP 伺服器、mock 攝影機和 TLS 伺服器端。
