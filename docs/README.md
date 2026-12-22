@@ -82,8 +82,8 @@ The 2026-12-16 [downstream adoption plan](done/downstream-adoption-plan.md)
 ([繁體中文](done/downstream-adoption-plan_zh.md)) mapped an external usage survey
 to 0.19: non-exhaustive error enums, automatic Media selection on the main flow,
 a multi-target unicast probe, and documentation and migration work that lets
-existing users reach what 0.18 already ships. A1–A7 are delivered and form the
-0.19.0 candidate; the plan is in `done/`.
+existing users reach what 0.18 already ships. A1–A7 shipped in 0.19.0
+(2026-12-18); the plan is in `done/`.
 
 2026-09-22 歸檔與校準合計將 27 組已交付計畫／批次的 46 份 Markdown 文件，
 以及一份原始審查 JSON 移至 `done/`。原 16 組 active 文件已逐份核對，
