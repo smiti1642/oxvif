@@ -104,7 +104,7 @@ The primary command groups are:
 | `health` | Run read-only device health diagnostics. |
 | `use`, `current` | Manage the ambient device selection for interactive sessions. |
 | `completion` | Generate Bash, Zsh, Fish, or PowerShell completion. |
-| `serve` | Offer registered or simulated cameras to other programs over HTTP/JSON. See the [HTTP service guide](http-service.md). |
+| `serve` | Offer registered, supplied or simulated cameras to other programs over HTTP/JSON. See the [HTTP service guide](http-service.md). |
 
 Use `oxvif <command> --help` for the authoritative syntax of an installed
 version.

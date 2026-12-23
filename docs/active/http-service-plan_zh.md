@@ -342,12 +342,25 @@ CI 執行；服務端測試在 [`tests/service/control.rs`](../../crates/oxvif-c
 
 ## 發布前要確認的事
 
-- [ ] 五個平台的建置、封裝和 SBOM：推送後由 CI 和 release staging 執行。本機驗證過 Windows、Linux（WSL2）
-      與 MSRV 1.88。
+- [x] 五個平台的建置、封裝和 SBOM：2026-12-22 推送 `f684aa5` 後，release staging（run 51050543108）的
+      五個平台建置、Homebrew 與 APT 安裝測試都通過；CI 在 `59dbc0e` 通過 27 項。
 - [ ] 每台攝影機 2 個並行請求是否合理。目前沒有實機數據，使用文件已寫明。
 - [ ] systemd 和 Windows 的常駐安裝各實際做一次，需要管理員權限。
 
 發布後把本文件移到 `docs/done/`。
+
+## H5 之後的追加：由其他程式啟動
+
+2026-12-23 追加，讓桌面應用程式（例如 OxDM）把服務當成子程序使用：
+
+- `--cameras-stdin`：標準輸入的第一行是一份 JSON，列出要提供的攝影機和帳密。服務使用暫存 registry，
+  密碼只放在記憶體，不開啟使用者的 registry 和憑證庫。上限 1024 台、4 MiB，等待十秒。
+- `--control-stdin`：標準輸入收到 `stop` 或結束時停止，和 `events watch` 相同。啟動它的程式結束時，
+  服務也會跟著結束；Windows 上沒有主控台的子程序也能正常停止。
+- `describe --grammar` 以 `hosted_service: "serve_stdin_v1"` 標示這份契約，供啟動端檢查。
+
+不做的事：執行期間更換攝影機（重新啟動即可）、由標準輸入傳入 token、Group 和 View。使用方式見
+[HTTP 服務指南](../http-service_zh.md#由其他程式啟動)。
 
 ## 執行檔大小
 

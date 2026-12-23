@@ -1,17 +1,27 @@
 //! Process side of `oxvif serve`: files, standard streams and signals.
 
 use std::{
-    io::{self, Write},
+    future::pending,
+    io::{self, BufRead, Read, Write},
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
+    thread,
+    time::Duration,
 };
 
 use clap::Args;
 use oxvif_cli::{
     AppError, Application, DirectoryCredentialStore, ExecutionOptions, RegistryStore,
-    serve::{Cameras, Certificate, Encryption, ServeOptions, Server, load_token},
+    serve::{
+        Cameras, Certificate, Encryption, MAX_SUPPLIED_BYTES, ServeOptions, Server, load_token,
+    },
 };
+use tokio::{sync::oneshot, time::timeout};
+use zeroize::Zeroizing;
+
+/// A program that starts the service writes the cameras before or right after.
+const SUPPLIED_CAMERAS_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Args, Debug)]
 pub(crate) struct ServeArgs {
@@ -39,6 +49,12 @@ pub(crate) struct ServeArgs {
     /// Serve the simulated cameras of this TOML manifest instead of registered cameras.
     #[arg(long, value_name = "MANIFEST")]
     mock: Option<PathBuf>,
+    /// Serve the cameras of one JSON document on the first line of standard input, with their logins, instead of registered cameras.
+    #[arg(long, conflicts_with_all = ["mock", "credentials_dir"])]
+    cameras_stdin: bool,
+    /// Also stop on a "stop" line or EOF on standard input.
+    #[arg(long)]
+    control_stdin: bool,
     /// Limit simultaneous requests to one camera.
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=16))]
     max_per_device: u8,
@@ -58,7 +74,10 @@ pub(crate) async fn run(arguments: &ServeArgs, options: ExecutionOptions) -> Res
     // Installed first: a parent may stop the service while it is starting.
     let stop = stop_requested()
         .map_err(|error| AppError::internal(format!("Cannot watch for signals: {error}")))?;
+    let mut input = StandardInput::read(arguments.cameras_stdin, arguments.control_stdin)
+        .map_err(|error| AppError::internal(format!("Cannot read standard input: {error}")))?;
     let cameras = match (&arguments.mock, &arguments.credentials_dir) {
+        _ if arguments.cameras_stdin => Cameras::supplied(&input.cameras().await?)?,
         (Some(manifest), _) => Cameras::mock(manifest).await?,
         (None, Some(directory)) => Cameras::registered(Application::with_stores(
             RegistryStore::system()?,
@@ -89,8 +108,72 @@ pub(crate) async fn run(arguments: &ServeArgs, options: ExecutionOptions) -> Res
         );
     }
     print_line(io::stdout(), &server.ready_line());
-    stop.await;
+    tokio::select! {
+        () = stop => {}
+        () = input.stopped() => {}
+    }
     server.shutdown().await
+}
+
+/// What the starting program sends on standard input: first the cameras, then
+/// the request to stop.
+struct StandardInput {
+    cameras: Option<oneshot::Receiver<io::Result<Zeroizing<Vec<u8>>>>>,
+    stop: Option<oneshot::Receiver<()>>,
+}
+
+impl StandardInput {
+    fn read(cameras: bool, control: bool) -> io::Result<Self> {
+        let (cameras, document) = cameras.then(oneshot::channel).unzip();
+        let (stopped, stop) = control.then(oneshot::channel).unzip();
+        if cameras.is_some() || stopped.is_some() {
+            // A blocking read must not keep the runtime alive when the service
+            // ends for another reason and the parent still holds the pipe.
+            thread::Builder::new()
+                .name("oxvif-serve-input".into())
+                .spawn(move || {
+                    let mut input = io::stdin().lock();
+                    if let Some(cameras) = cameras {
+                        let mut line = Zeroizing::new(Vec::new());
+                        let result = (&mut input)
+                            .take(MAX_SUPPLIED_BYTES as u64 + 1)
+                            .read_until(b'\n', &mut line);
+                        let _ = cameras.send(result.map(|_| line));
+                    }
+                    if let Some(stopped) = stopped {
+                        crate::watch_output::read_control(input);
+                        let _ = stopped.send(());
+                    }
+                })?;
+        }
+        Ok(Self {
+            cameras: document,
+            stop,
+        })
+    }
+
+    /// The first line. Only for a service that was started to read it.
+    async fn cameras(&mut self) -> Result<Zeroizing<Vec<u8>>, AppError> {
+        let refuse = |cause| AppError::invalid_argument(format!("Supplied cameras: {cause}."));
+        let Some(document) = self.cameras.take() else {
+            return Err(refuse("standard input is not read"));
+        };
+        match timeout(SUPPLIED_CAMERAS_TIMEOUT, document).await {
+            Ok(Ok(Ok(document))) => Ok(document),
+            Ok(_) => Err(refuse("standard input could not be read")),
+            Err(_) => Err(refuse("no document arrived on standard input in time")),
+        }
+    }
+
+    /// Ends when the starting program asks to stop, or never without `--control-stdin`.
+    async fn stopped(self) {
+        match self.stop {
+            Some(stop) => {
+                let _ = stop.await;
+            }
+            None => pending().await,
+        }
+    }
 }
 
 /// Write a whole line at once. The service keeps running when nobody reads it.

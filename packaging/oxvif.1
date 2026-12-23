@@ -80,7 +80,11 @@ the same status and saved device ID in structured output.
 Offer the registered cameras to local programs as read-only HTTP and JSON until
 interrupted. \-\-mock MANIFEST serves simulated cameras instead. Every request
 needs the token of FILE in an Authorization: Bearer header. Prints one JSON line
-with the URL when ready, and one line per request on standard error.
+with the URL when ready, and one line per request on standard error. For a
+program that starts the service, \-\-cameras\-stdin serves the cameras of one
+JSON document on the first line of standard input instead, and
+\-\-control\-stdin also stops the service on a line stop or at the end of
+standard input.
 .TP
 .B describe [COMMAND]
 Print machine-readable command metadata.

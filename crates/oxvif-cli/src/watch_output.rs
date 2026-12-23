@@ -106,7 +106,8 @@ pub(crate) async fn run(
     20
 }
 
-fn read_control(mut input: impl BufRead) {
+/// Return on a `stop` line, at the end of the input or when it cannot be read.
+pub(crate) fn read_control(mut input: impl BufRead) {
     let mut line = [0; 5];
     let mut len = 0;
     loop {

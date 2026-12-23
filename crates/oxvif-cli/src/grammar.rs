@@ -44,6 +44,9 @@ struct Node<'a> {
     console: Option<Console>,
     #[serde(skip_serializing_if = "Option::is_none")]
     external_terminal: Option<&'static str>,
+    /// How a program that starts this command supplies cameras and stops it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hosted_service: Option<&'static str>,
     arguments: Vec<Argument<'a>>,
     subcommands: Vec<Node<'a>>,
 }
@@ -139,6 +142,7 @@ fn node<'a>(
         description: id.and_then(|id| descriptions.get(id.as_str())),
         console,
         external_terminal: (id == Some(CommandId::Manage)).then_some("manage_v1"),
+        hosted_service: (id == Some(CommandId::Serve)).then_some("serve_stdin_v1"),
         arguments,
         subcommands,
     }
@@ -456,5 +460,38 @@ mod tests {
     #[test]
     fn exported_console_commands_match_the_actual_parser() {
         verify(&grammar(), &mut vec!["oxvif".to_owned()]);
+    }
+
+    #[test]
+    fn only_serve_is_a_hosted_service_and_has_the_options_of_that_contract() {
+        fn hosted(node: &Value, found: &mut Vec<(String, String, Vec<String>)>) {
+            if let Some(contract) = node["hosted_service"].as_str() {
+                let options = node["arguments"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|argument| argument["id"].as_str().unwrap().to_owned())
+                    .collect();
+                let name = node["name"].as_str().unwrap().to_owned();
+                found.push((name, contract.to_owned(), options));
+            }
+            for child in node["subcommands"].as_array().unwrap() {
+                hosted(child, found);
+            }
+        }
+        let mut found = Vec::new();
+        hosted(&grammar(), &mut found);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let (name, contract, options) = &found[0];
+        assert_eq!(
+            (name.as_str(), contract.as_str()),
+            ("serve", "serve_stdin_v1")
+        );
+        for option in ["token_file", "listen", "cameras_stdin", "control_stdin"] {
+            assert!(
+                options.iter().any(|id| id == option),
+                "{option}: {options:?}"
+            );
+        }
     }
 }

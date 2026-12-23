@@ -14,6 +14,7 @@ mod events;
 mod fleet;
 mod listener;
 mod metrics;
+mod supplied;
 
 use std::{
     hash::{BuildHasher, Hasher, RandomState},
@@ -35,6 +36,7 @@ use axum::{
 use oxvif::media_workflow::MediaSelection;
 use serde::Serialize;
 use subtle::ConstantTimeEq;
+use tempfile::TempDir;
 use tokio::{net::TcpListener, sync::oneshot, task::JoinHandle, time::timeout};
 
 use access::Names;
@@ -46,6 +48,7 @@ use device::Devices;
 use events::Events;
 use fleet::MockFleet;
 use metrics::{Gauges, Metrics};
+pub use supplied::MAX_SUPPLIED_BYTES;
 
 use crate::{AppError, Application, ExecutionOptions, SecretString, credential::read_secret_file};
 
@@ -69,10 +72,13 @@ pub struct ServeOptions {
     pub log: Option<LogSink>,
 }
 
-/// The cameras a server offers: the registered ones or a simulated fleet.
+/// The cameras a server offers: the registered ones, the ones that the
+/// starting program supplies, or a simulated fleet.
 pub struct Cameras {
     application: Application,
     fleet: Option<MockFleet>,
+    /// Holds the registry of supplied cameras; removed with the server.
+    registry: Option<TempDir>,
 }
 
 impl Cameras {
@@ -82,7 +88,20 @@ impl Cameras {
         Self {
             application: application.without_environment_credentials(),
             fleet: None,
+            registry: None,
         }
+    }
+
+    /// The cameras of a JSON document from the starting program, with a
+    /// temporary registry and passwords that stay in memory. The user's
+    /// registry and credential store are not opened.
+    pub fn supplied(document: &[u8]) -> Result<Self, AppError> {
+        let (application, registry) = supplied::start(document)?;
+        Ok(Self {
+            application: application.without_environment_credentials(),
+            fleet: None,
+            registry: Some(registry),
+        })
     }
 
     /// Start the simulated cameras of a manifest, with a temporary registry.
@@ -92,6 +111,7 @@ impl Cameras {
         Ok(Self {
             application: application.without_environment_credentials(),
             fleet: Some(fleet),
+            registry: None,
         })
     }
 }
@@ -251,6 +271,7 @@ pub struct Server {
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
     service: Arc<Service>,
+    _registry: Option<TempDir>,
 }
 
 impl Server {
@@ -314,6 +335,7 @@ impl Server {
             stop,
             task,
             service,
+            _registry: cameras.registry,
         })
     }
 

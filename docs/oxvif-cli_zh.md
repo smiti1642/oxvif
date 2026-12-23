@@ -64,7 +64,7 @@ command、明確 selector、structured output 與 `--non-interactive`。
 
 直接執行 `oxvif discover` 是安全的一次性掃描；人類終端會開啟可分頁、搜尋並加入裝置的
 互動介面，但不會自動註冊任何裝置。直接執行 `oxvif setup` 也會先進入同一個探索介面。
-其他程式可以透過 `oxvif serve` 以 HTTP/JSON 讀取已登錄或模擬的攝影機，見
+其他程式可以透過 `oxvif serve` 以 HTTP/JSON 讀取已登錄、由啟動程式傳入或模擬的攝影機，見
 [HTTP 服務指南](http-service_zh.md)。
 
 Shell completion 可用下列指令產生：

@@ -413,7 +413,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
         ),
         descriptor(
             "serve",
-            "Serve registered cameras, or a simulated fleet, to other programs over read-only HTTP and JSON until interrupted. Prints one JSON line with the URL on stdout when ready.",
+            "Serve registered cameras, cameras that the starting program supplies, or a simulated fleet, to other programs over read-only HTTP and JSON until interrupted. Prints one JSON line with the URL on stdout when ready.",
             RiskLevel::Read,
             false,
             false,
@@ -426,6 +426,8 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
                 optional("allow-host", "host name or IP address; repeatable"),
                 optional("credentials-dir", "directory path"),
                 optional("mock", "fleet manifest path"),
+                optional("cameras-stdin", "flag"),
+                optional("control-stdin", "flag"),
                 optional("max-per-device", "integer 1..=16"),
                 optional("max-concurrent", "integer 1..=256"),
             ],

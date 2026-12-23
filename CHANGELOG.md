@@ -53,6 +53,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `oxvif serve --credentials-dir` reads camera passwords from a directory that
   another tool manages, for hosts without a credential store. There is still no
   automatic fallback to files.
+- `oxvif serve --cameras-stdin` serves the cameras that the starting program
+  writes to standard input as one JSON document, with their logins, instead of
+  registered cameras. No password reaches a file. `--control-stdin` also stops the
+  service on a line `stop` or at the end of standard input, as `events watch` does.
+  `describe --grammar` marks the command with `hosted_service: "serve_stdin_v1"`.
+  See [Started by another program](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md#started-by-another-program).
 - Example clients in Python and C#, using only their standard libraries.
 - Agent guide version 9 explains how `serve` differs from one-shot commands.
 

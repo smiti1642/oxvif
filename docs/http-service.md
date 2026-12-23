@@ -22,6 +22,7 @@ a caller gets the RTSP address and connects to the camera itself.
 | [Simulated cameras](#simulated-cameras) | `--mock` for tests |
 | [Control from a test](#control-from-a-test) | Reset, prepare, let fail, inspect |
 | [Running it](#running-it) | Ready line, log, shutdown, other machines |
+| [Started by another program](#started-by-another-program) | Cameras and the request to stop over standard input |
 | [Security boundaries](#security-boundaries) | What is protected and what is not |
 
 ## Quick start
@@ -341,6 +342,43 @@ the cameras, and gives running requests ten seconds to finish.
 To start the service with a server, reach it from other machines, or monitor it,
 see [Running the HTTP service permanently](http-service-deployment.md).
 
+## Started by another program
+
+A program with a camera list of its own, such as a desktop application, can start
+the service as a child process and hand over its cameras. The registry and the
+credential store of the user are not opened, and no password reaches a file.
+
+```sh
+oxvif serve --token-file oxvif-token --cameras-stdin --control-stdin
+```
+
+With `--cameras-stdin` the first line of standard input is one JSON document:
+
+```json
+{"schema_version": 1, "devices": [{"id": "front-door", "name": "Front door", "target": "192.168.1.100", "username": "viewer", "password": "…"}, {"id": "yard", "target": "https://192.168.1.101/onvif/device_service"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The ID in the paths of the service: lowercase letters, digits, `-` and `_`. |
+| `target` | Address of the camera, as for `oxvif device add --target`. A login in the URL is refused. |
+| `name` | Display name. Optional. |
+| `username`, `password` | Login of the camera. Optional, and only together. |
+
+A document holds 1 to 1024 devices and at most 4 MiB. The service waits ten
+seconds for it. A refused document ends the service with an error that names the
+device and the cause, but repeats neither a target nor a password. The cameras
+cannot change while the service runs: start it again with a new document.
+
+With `--control-stdin` the service also stops when standard input gets a line
+`stop`, or ends. So the service does not outlive the program that started it, and
+it can be stopped in an orderly way on Windows, where a process without a console
+gets no Ctrl+C. It then takes up to ten seconds to end. The option works with
+registered and simulated cameras too.
+
+An executable that supports both options marks the command with
+`"hosted_service": "serve_stdin_v1"` in `oxvif describe --grammar --output json`.
+
 ## Security boundaries
 
 - By default the service listens on loopback only. Other programs and web pages on
@@ -357,3 +395,5 @@ see [Running the HTTP service permanently](http-service-deployment.md).
 - There are no users or roles: the token gives access to all registered cameras.
 - A `--mock` process that is killed leaves a small `oxvif-mock-*` directory in the
   system's temporary directory. It holds no secret.
+- A `--cameras-stdin` process that is killed leaves a directory `oxvif-serve-*`
+  there, with the names, addresses and user names of its cameras, but no password.

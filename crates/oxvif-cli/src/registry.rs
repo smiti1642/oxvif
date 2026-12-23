@@ -321,6 +321,46 @@ impl RegistryStore {
         })
     }
 
+    /// Add devices in one write, each with an optional user name and credential
+    /// reference. Nothing is written when one of them is refused.
+    pub(crate) fn add_all(
+        &self,
+        new_devices: Vec<(NewDevice, Option<(String, String)>)>,
+    ) -> Result<(), AppError> {
+        let mut devices = Vec::with_capacity(new_devices.len());
+        for (new_device, login) in new_devices {
+            validate_device_id(&new_device.id)?;
+            let (username, credential_ref) = login.unzip();
+            let username = username.map(|username: String| username.trim().to_owned());
+            if username.as_deref() == Some("") {
+                return Err(AppError::invalid_argument("Username must not be empty."));
+            }
+            let device = StoredDevice {
+                name: normalized_name(new_device.name.as_deref(), &new_device.id)?,
+                target: normalize_target(&new_device.target)?,
+                device_uuid: None,
+                manufacturer: None,
+                model: None,
+                firmware_version: None,
+                serial_number: None,
+                username,
+                credential_ref,
+                credential_profile: None,
+                tags: normalize_tags(new_device.tags)?,
+            };
+            devices.push((new_device.id, device));
+        }
+        self.mutate(|registry| {
+            for (id, device) in devices {
+                if registry.devices.contains_key(&id) {
+                    return Err(AppError::device_exists(&id));
+                }
+                registry.devices.insert(id, device);
+            }
+            Ok(())
+        })
+    }
+
     /// Validate a new device exactly as [`Self::add`] would, without writing it.
     pub fn validate_new(&self, new_device: &NewDevice) -> Result<(), AppError> {
         validate_device_id(&new_device.id)?;
@@ -2268,6 +2308,72 @@ fn edit_distance(left: &str, right: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn several_devices_are_added_together_or_not_at_all() {
+        let directory = tempfile::tempdir().expect("temp directory");
+        let store = RegistryStore::at(directory.path());
+        let device = |id: &str, target: &str| NewDevice {
+            id: id.to_owned(),
+            name: None,
+            target: target.to_owned(),
+            tags: Vec::new(),
+        };
+        store
+            .add_all(vec![
+                (
+                    device("gate", "192.0.2.81"),
+                    Some((" viewer-82 ".to_owned(), "reference-83".to_owned())),
+                ),
+                (device("yard", "192.0.2.84"), None),
+            ])
+            .expect("two new devices");
+        let rows = |store: &RegistryStore| -> Vec<_> {
+            let (devices, _) = store.list().expect("list");
+            devices
+                .into_iter()
+                .map(|device| (device.id, device.target, device.username))
+                .collect()
+        };
+        let added = rows(&store);
+        assert_eq!(
+            added,
+            [
+                (
+                    "gate".to_owned(),
+                    "http://192.0.2.81/onvif/device_service".to_owned(),
+                    Some("viewer-82".to_owned())
+                ),
+                (
+                    "yard".to_owned(),
+                    "http://192.0.2.84/onvif/device_service".to_owned(),
+                    None
+                ),
+            ]
+        );
+
+        for (refused, expected) in [
+            (device("yard", "192.0.2.85"), "yard"),
+            (device("shed", "ftp://192.0.2.86"), "HTTP(S)"),
+        ] {
+            let error = store
+                .add_all(vec![(device("lane", "192.0.2.87"), None), (refused, None)])
+                .expect_err("one device is refused");
+            assert!(error.to_string().contains(expected), "{error}");
+            assert_eq!(rows(&store), added);
+        }
+        let error = store
+            .add_all(vec![(
+                device("lane", "192.0.2.87"),
+                Some((" ".to_owned(), "reference-88".to_owned())),
+            )])
+            .expect_err("an empty user name");
+        assert!(
+            error.to_string().contains("Username must not be empty"),
+            "{error}"
+        );
+        assert_eq!(rows(&store), added);
+    }
 
     #[test]
     fn missing_device_suggests_close_canonical_ids_without_selecting_them() {
