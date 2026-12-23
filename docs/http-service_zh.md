@@ -251,6 +251,8 @@ oxvif serve --mock cameras.toml --token-file oxvif-token --listen 127.0.0.1:0
 
 使用 `--mock` 時，任何語言的測試套件都可以準備攝影機的狀態、讓請求失敗，並檢查受測程式送出了什麼。
 受測程式自行連線到攝影機，位址是 `/v1/devices/{id}` 的 `target`。
+用瀏覽器開啟該位址的主機與連接埠，會看到這台攝影機的[設定頁面](mock-server_zh.md#104-設定頁面僅-mock-server)，
+可以手動調整。
 
 | 請求 | 作用 |
 | --- | --- |

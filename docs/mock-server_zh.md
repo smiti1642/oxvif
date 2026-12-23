@@ -832,6 +832,7 @@ server.clear_faults();
 缺少 `action` 會回傳 `400`。`/admin` **沒有驗證機制**；請維持預設 loopback binding，切勿對外暴露。
 
 `oxvif serve --mock` 以 JSON 提供相同及更多的功能，並需要 token；見[由測試控制](http-service_zh.md#由測試控制)。
+人工操作可以改用[設定頁面](#104-設定頁面僅-mock-server)。
 
 ### 10.3 請求紀錄
 
@@ -849,6 +850,30 @@ server.clear_requests();
 
 `server.set_digital_input(token, active)` 與 `server.pulse_digital_input(token)` 的作用和上述兩個
 digital-input 端點相同。
+
+### 10.4 設定頁面（僅 `mock-server`）
+
+用瀏覽器開啟 mock 攝影機的位址（`server.base_url()`）。Mock 和真的攝影機一樣提供設定頁面：即時畫面
+（內容是測試圖樣），以及識別資訊、網路、DNS、連接埠、影像編碼、影像設定、OSD、PTZ 位置與預設點、
+警報輸入與輸出、使用者、時間等設定頁。在頁面上儲存的值，就是下一次 ONVIF 讀取得到的值；event
+subscription 不受影響。頁面也能觸發警報輸入、排入 Fault、查看請求紀錄、匯出與匯入完整狀態，以及回到
+server 啟動時的狀態。
+
+頁面使用以下端點，測試程式也可以直接呼叫：
+
+| Endpoint | Method | 作用 |
+|---|---|---|
+| `/` | GET | 頁面本身。 |
+| `/mock/web/state` | GET | `{"state": …, "meta": …}`：`DeviceState` 的 JSON，以及 server 的 `address`、`version`、`auth_enforced`、`records_requests`、`replays_recording`、`uptime_s`、`unix_time`。 |
+| `/mock/web/state` | PATCH | 對狀態套用 JSON merge patch（RFC 7396）：物件逐欄合併，陣列整個取代。結果不是合法狀態時不做任何變更，回傳 `422` 與原因。 |
+| `/mock/web/state` | PUT | 完整狀態。攝影機的行為如同以該狀態重新開機，與 `MockState::replace` 相同。 |
+| `/mock/web/reset` | POST | 回到啟動時的狀態，並清除等待中的 Fault 與請求紀錄。 |
+| `/mock/web/faults` | GET | 等待請求的 Fault。 |
+| `/mock/web/requests` | GET、DELETE | 最近 100 筆請求紀錄，或 `"recording": false`。DELETE 會清除紀錄。 |
+
+和 `/admin` 一樣，**頁面不需要登入**，即使 server 對 ONVIF 請求強制驗證也是如此。狀態文件是這個 oxvif
+版本的內部模型，任何版本都可能改變。重播錄製內容的攝影機分身，只有未被錄到的部分會反映變更，頁面上
+會註明。Mock 沒有影像，所以每個 profile 的畫面都是同一張測試圖樣。
 
 ---
 

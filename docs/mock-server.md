@@ -1359,7 +1359,8 @@ failure paths.
 default) and do not expose it.
 
 `oxvif serve --mock` offers the same and more as JSON, with a token; see
-[Control from a test](http-service.md#control-from-a-test).
+[Control from a test](http-service.md#control-from-a-test). A person can use the
+[settings page](#104-settings-page-mock-server-only) instead.
 
 ### 10.3 Recorded requests
 
@@ -1379,6 +1380,35 @@ authentication are recorded; those that the HTTP adapter refuses are not.
 
 `server.set_digital_input(token, active)` and `server.pulse_digital_input(token)`
 do what the two digital-input endpoints do.
+
+### 10.4 Settings page (`mock-server` only)
+
+Open the address of a mock camera (`server.base_url()`) in a browser. Like a
+camera, the mock serves a settings page: a live picture, which is the test
+pattern, and setup pages for identity, network, DNS, ports, video encoders,
+imaging, OSD, PTZ positions and presets, alarm inputs and outputs, users and time.
+A value that is saved there is what the next ONVIF read returns, and event
+subscriptions stay. The page also triggers an alarm input, queues a fault, shows
+the recorded requests, exports and imports the whole state, and returns to the
+state the server started with.
+
+The page uses these endpoints, and a test can call them too:
+
+| Endpoint | Method | Effect |
+|---|---|---|
+| `/` | GET | The page. |
+| `/mock/web/state` | GET | `{"state": …, "meta": …}`: the `DeviceState` as JSON, and `address`, `version`, `auth_enforced`, `records_requests`, `replays_recording`, `uptime_s` and `unix_time` of the server. |
+| `/mock/web/state` | PATCH | A JSON merge patch (RFC 7396) of the state: objects merge, arrays are replaced. A result that is no valid state changes nothing and gets `422` with the reason. |
+| `/mock/web/state` | PUT | A whole state. The camera behaves as if it had been restarted with it, like `MockState::replace`. |
+| `/mock/web/reset` | POST | Back to the state at startup. Waiting faults and recorded requests are dropped. |
+| `/mock/web/faults` | GET | The faults that wait for a request. |
+| `/mock/web/requests` | GET, DELETE | The latest 100 recorded requests, or `"recording": false`. DELETE drops them. |
+
+Like `/admin`, **the page asks for no login**, also on a server that enforces
+authentication for ONVIF requests. The state document is the internal model of this
+oxvif version and can change in any release. A camera clone that replays a recording
+shows a change only in what was not recorded; the page says so. The picture is the
+test pattern for every profile, because the mock has no video.
 
 ---
 

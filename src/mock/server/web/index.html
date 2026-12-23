@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock camera</title>
+<link rel="stylesheet" href="/mock/web/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Mock camera</div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#/live" data-tab="live">Live View</a>
+    <a href="#/setup/basic-info" data-tab="setup">Setup</a>
+  </nav>
+  <div class="device" id="device"></div>
+</header>
+<div class="notice" id="notice" hidden></div>
+<main id="main"><p class="loading">Loading…</p></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/mock/web/app.js"></script>
+</body>
+</html>

@@ -290,6 +290,8 @@
 //! drive an [`OnvifClient`] against it — no network, no real camera. The
 //! **`mock-server`** feature additionally provides a bound-port `mock::MockServer`
 //! for cross-process / non-Rust clients. See the `mock` module for details.
+//! Opened in a browser, the address of a `MockServer` shows a settings page
+//! like that of a camera, to look at the simulated device and change it by hand.
 //! HTTP defaults to loopback. The command `oxvif serve --mock` of the `oxvif-cli`
 //! crate adds TOML configuration for multiple devices, explicit LAN access and
 //! optional shared, unscoped discovery. It provides no RTSP streams.

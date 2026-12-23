@@ -29,12 +29,17 @@ use crate::mock::responder::{Chain, RequestCtx};
 use crate::mock::snapshot;
 use crate::mock::state::{ChangeHook, DeviceState, MockState, PendingIoEvent};
 
+mod web;
+
 const SOAP_CT: &str = "application/soap+xml; charset=utf-8";
 
 /// Shared server context handed to every axum handler.
 struct Ctx {
     base: String,
     state: MockState,
+    /// The state at startup, for the settings page to return to.
+    initial: DeviceState,
+    started: std::time::Instant,
     faults: Arc<FaultInjector>,
     enforce_auth: bool,
     ack_only: AckOnlyPolicy,
@@ -240,10 +245,8 @@ impl MockServerBuilder {
         let local = listener.local_addr()?;
         let base = format!("http://{}", SocketAddr::from((advertise, local.port())));
 
-        let mut state = match self.initial_state {
-            Some(s) => MockState::with_state(s),
-            None => MockState::new(),
-        };
+        let initial = self.initial_state.unwrap_or_default();
+        let mut state = MockState::with_state(initial.clone());
         if let Some(hook) = self.on_change {
             state.set_on_change(hook);
         }
@@ -251,6 +254,8 @@ impl MockServerBuilder {
         let ctx = Arc::new(Ctx {
             base: base.clone(),
             state,
+            initial,
+            started: std::time::Instant::now(),
             faults: Arc::new(FaultInjector::new()),
             enforce_auth: self.enforce_auth,
             ack_only: self.ack_only,
@@ -274,6 +279,7 @@ impl MockServerBuilder {
             )
             .route("/admin/inject_fault", post(handle_inject_fault))
             .route("/admin/clear_faults", post(handle_clear_faults))
+            .merge(web::routes())
             .route("/{*path}", post(handle_soap))
             .with_state(ctx.clone());
 

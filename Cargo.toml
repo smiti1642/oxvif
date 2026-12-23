@@ -57,7 +57,7 @@ serde = ["dep:serde"]
 # `mock` gives the zero-network `MockTransport`; `mock-server` adds a real
 # bound-port `MockServer` (pulls axum).
 mock = ["dep:serde"]
-mock-server = ["mock", "dep:axum", "tokio/rt-multi-thread"]
+mock-server = ["mock", "dep:axum", "dep:serde_json", "tokio/rt-multi-thread"]
 # Fast ONVIF health / conformance check (HealthCheck) for a target device.
 # Pure library code over OnvifSession. Pulls serde + serde_json for the
 # `HealthReport::to_json` / `to_json_pretty` outputs that drive `--json` and

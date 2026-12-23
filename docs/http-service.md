@@ -279,7 +279,10 @@ offer the simulated cameras to a VMS.
 
 With `--mock`, a test suite in any language can prepare the cameras, let requests
 fail, and see what its program sent. The program under test connects to the camera
-itself; its address is `target` in `/v1/devices/{id}`.
+itself; its address is `target` in `/v1/devices/{id}`. Opened in a browser, the
+host and port of that address show the
+[settings page](mock-server.md#104-settings-page-mock-server-only) of the camera,
+for changes by hand.
 
 | Request | Effect |
 | --- | --- |

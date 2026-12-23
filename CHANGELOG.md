@@ -46,6 +46,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it still refuses to listen beyond loopback. The
   [deployment guide](https://github.com/smiti1642/oxvif/blob/master/docs/http-service-deployment.md)
   covers these, a systemd unit, Windows and monitoring.
+- Mock server: a mock camera serves a settings page at its address, like the
+  web page of a camera. It has a live picture of the test pattern and setup pages
+  for identity, network, video encoders, imaging, OSD, PTZ, alarm inputs and
+  outputs, users and time. A saved value is what the next ONVIF read returns. The
+  page also triggers alarm inputs, queues faults, shows recorded requests, and
+  exports, imports and resets the state. Cameras of `oxvif serve --mock` have it
+  too. See the
+  [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#104-settings-page-mock-server-only).
 - Mock server: `MockServerBuilder::record_requests`, `MockServer::requests` and
   `clear_requests`, `MockServer::set_digital_input` and `pulse_digital_input`, and
   `MockState::replace`, which gives a running device another state as if it had been
@@ -65,6 +73,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - `oxvif-cli` now contains axum and the mock server.
+- The `mock-server` feature now enables `serde_json`, for the settings page.
+- `GET /` on a `MockServer` answers with the settings page instead of `404`.
 
 ### Removed
 
