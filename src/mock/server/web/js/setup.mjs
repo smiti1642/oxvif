@@ -10,9 +10,9 @@ import { setupHash } from './route.mjs';
 
 /**
  * @typedef {object} SetupCommands
- * @property {() => void} save Send the edits of the draft to the mock.
+ * @property {() => void} save
  * @property {() => void} refresh Read the state again; edits are dropped.
- * @property {() => boolean} isDirty Whether the draft holds an edit.
+ * @property {() => boolean} isDirty
  */
 
 /** @param {Page} current */

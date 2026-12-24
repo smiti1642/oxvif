@@ -30,7 +30,6 @@ export class ApiError extends Error {
 }
 
 /**
- * An answer as JSON, as text when it is none, or `null` when it is empty.
  * @param {string} text
  * @returns {any}
  */
@@ -47,7 +46,7 @@ function parse(text) {
  * @param {typeof fetch} send
  * @param {string} method
  * @param {string} path
- * @param {unknown} [body] Sent as JSON.
+ * @param {unknown} [body]
  * @returns {Promise<any>}
  */
 async function request(send, method, path, body) {
@@ -74,10 +73,7 @@ async function request(send, method, path, body) {
   return answer;
 }
 
-/**
- * The hooks of the mock as functions.
- * @param {typeof fetch} [send] What sends a request; the tests pass their own.
- */
+/** @param {typeof fetch} [send] What sends a request; the tests pass their own. */
 export function createApi(send = fetch) {
   /**
    * @param {string} method

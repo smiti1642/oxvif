@@ -2,10 +2,7 @@
 
 /** @typedef {{ view: 'live' } | { view: 'setup', page: string }} Route */
 
-/**
- * The address of a page of the Setup section.
- * @param {string} page
- */
+/** @param {string} page */
 export const setupHash = (page) => `#/setup/${page}`;
 
 /**

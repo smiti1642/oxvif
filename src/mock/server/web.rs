@@ -115,7 +115,6 @@ pub(super) fn routes() -> Router<Arc<Ctx>> {
     router.layer(middleware::map_response(with_browser_rules))
 }
 
-/// The media type of a file of the page, from its name.
 fn media_type(path: &str) -> &'static str {
     match path.rsplit('.').next() {
         Some("html") => "text/html; charset=utf-8",

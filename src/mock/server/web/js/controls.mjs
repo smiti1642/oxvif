@@ -28,7 +28,6 @@ function onEdit(element, handler) {
 }
 
 /**
- * A box for text.
  * @param {object} root
  * @param {string} path
  * @param {{ type?: 'text' | 'password', placeholder?: string }} [options]
@@ -136,7 +135,6 @@ export function select(root, path, choices) {
 }
 
 /**
- * A box to tick.
  * @param {object} root
  * @param {string} path
  */
@@ -147,10 +145,7 @@ export function checkbox(root, path) {
   return element;
 }
 
-/**
- * The entries that hold text, without the space around it.
- * @param {string[]} entries
- */
+/** @param {string[]} entries */
 export function filled(entries) {
   return entries.map((entry) => entry.trim()).filter(Boolean);
 }
@@ -229,7 +224,7 @@ export function section(title, ...content) {
 }
 
 /**
- * A table. The heading of a column names the controls below it.
+ * The heading of a column names the controls below it.
  * @param {string[]} headings
  * @param {HTMLTableRowElement[]} rows
  */
@@ -275,10 +270,7 @@ export function actions(...content) {
   return h('div', { class: 'actions' }, content);
 }
 
-/**
- * A sentence in small print.
- * @param {string} message
- */
+/** @param {string} message */
 export function note(message) {
   return h('p', { class: 'hint' }, message);
 }

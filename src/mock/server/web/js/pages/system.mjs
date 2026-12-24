@@ -31,10 +31,7 @@ export const time = {
   },
 };
 
-/**
- * What a file holds, as the state that it should be.
- * @param {File} file
- */
+/** @param {File} file */
 async function stateFrom(file) {
   try {
     return JSON.parse(await file.text());

@@ -44,7 +44,7 @@ import { video } from './video.mjs';
  * @typedef {object} Page
  * @property {string} id The end of the address of the page: `#/setup/<id>`.
  * @property {string} title
- * @property {(context: ViewContext) => unknown[]} view The content of the page.
+ * @property {(context: ViewContext) => unknown[]} view
  * @property {boolean} [tool] The page has buttons of its own and edits nothing
  *   in the draft, so it gets no Save.
  * @property {(draft: DeviceState) => string | null} [check] Why the draft

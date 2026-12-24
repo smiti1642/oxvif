@@ -63,12 +63,10 @@ export class Store {
     return this.#current().meta;
   }
 
-  /** The copy that the controls edit. */
   get draft() {
     return this.#draft;
   }
 
-  /** Whether the draft holds an edit. */
   get dirty() {
     return !equal(this.#draft, this.state);
   }
@@ -116,7 +114,6 @@ export class Store {
     return true;
   }
 
-  /** Drop the edits of the draft. */
   discard() {
     this.#startDraft();
   }
