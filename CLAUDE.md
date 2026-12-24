@@ -162,6 +162,11 @@ cargo test --all-features --test <file>          # each tests/<file>.rs that exe
   and `mock_roundtrip`, `mock_token_discrimination` or `mock_workflow` when the
   change adds or touches one of their rows.
 - `crates/oxvif-cli`, or a library API it calls: add `cargo test -p oxvif-cli`.
+- The settings page of the mock (`src/mock/server/web/`): `--lib
+  mock::server::web`, and `node --test` run in that directory. The second is the
+  unit tests of the page script; no cargo command runs them, and CI does in its
+  `Mock page script` job. `jsconfig.json` there makes an editor check the types
+  of the script; nothing in the gate or in CI does.
 - A doc example you touched: add `cargo test --all-features --doc <item>`.
 - **Some changes have no small set — run the full gate instead:** `src/soap/`,
   `src/transport.rs`, `src/types/mod.rs`, `src/mock/state.rs`, a public

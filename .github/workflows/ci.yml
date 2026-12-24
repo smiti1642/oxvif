@@ -109,6 +109,15 @@ jobs:
           & $verificationPython packaging/verify_schemas_xerces.py validate --root $verificationSources --tool-root $verificationTool --corpus $env:OXVIF_MOCK_CORPUS
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  mock-page:
+    name: Mock page script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the unit tests of the settings page script
+        working-directory: src/mock/server/web
+        run: node --test
+
   fmt:
     name: Rustfmt
     runs-on: ubuntu-latest

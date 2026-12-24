@@ -5,15 +5,17 @@
 //! hand while a client is under test. The page reads and writes the same
 //! [`DeviceState`] that the ONVIF handlers use, as one JSON document.
 //!
-//! Like the other test hooks of the mock, the page asks for no login.
+//! Like the other test hooks of the mock, the page asks for no login. What it
+//! does do is keep other web sites out: see [`refuse_cross_site`].
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     Json, Router,
-    extract::State,
-    http::{StatusCode, header},
+    extract::{Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -23,18 +25,77 @@ use super::Ctx;
 use crate::mock::state::DeviceState;
 
 const PAGE: &str = include_str!("web/index.html");
-const STYLE: &str = include_str!("web/app.css");
-const SCRIPT: &str = include_str!("web/app.js");
-/// The page loads nothing from elsewhere and runs no inline script.
-const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data:";
 /// Requests that one answer of the request log holds.
 const SHOWN_REQUESTS: usize = 100;
 
+/// A file of the page, by its path below `/mock/web/`.
+struct Asset {
+    path: &'static str,
+    body: &'static str,
+}
+
+macro_rules! assets {
+    ($($path:literal),* $(,)?) => {
+        &[$(Asset { path: $path, body: include_str!(concat!("web/", $path)) }),*]
+    };
+}
+
+/// The files that `index.html` and its modules load. The script is split into
+/// ES modules that the browser loads by their paths, so the paths here are the
+/// paths on disk. `every_file_of_the_page_is_served` fails when a file below
+/// `web/` is missing here.
+const ASSETS: &[Asset] = assets![
+    "app.css",
+    "js/api.mjs",
+    "js/app.mjs",
+    "js/controls.mjs",
+    "js/dom.mjs",
+    "js/format.mjs",
+    "js/live.mjs",
+    "js/main.mjs",
+    "js/pages/common.mjs",
+    "js/pages/events.mjs",
+    "js/pages/image.mjs",
+    "js/pages/index.mjs",
+    "js/pages/network.mjs",
+    "js/pages/ptz.mjs",
+    "js/pages/security.mjs",
+    "js/pages/system.mjs",
+    "js/pages/testing.mjs",
+    "js/pages/video.mjs",
+    "js/patch.mjs",
+    "js/path.mjs",
+    "js/route.mjs",
+    "js/setup.mjs",
+    "js/store.mjs",
+    "js/toast.mjs",
+];
+
+/// What every answer of the page tells the browser.
+///
+/// The policy names each kind of thing the page loads, all of it from the mock
+/// itself: no inline script or style, no frame around the page, nothing from
+/// elsewhere. The page builds its content from text nodes only, and this is
+/// the second line behind that.
+const BROWSER_RULES: [(header::HeaderName, &str); 5] = [
+    (
+        header::CONTENT_SECURITY_POLICY,
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+         connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    ),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::REFERRER_POLICY, "no-referrer"),
+    // The state holds the passwords of the mock users: no other site embeds it.
+    (
+        header::HeaderName::from_static("cross-origin-resource-policy"),
+        "same-origin",
+    ),
+    (header::CACHE_CONTROL, "no-store"),
+];
+
 pub(super) fn routes() -> Router<Arc<Ctx>> {
-    Router::new()
-        .route("/", get(page))
-        .route("/mock/web/app.css", get(style))
-        .route("/mock/web/app.js", get(script))
+    let mut router = Router::new()
+        .route("/", get(|| async { file("index.html", PAGE) }))
         .route(
             "/mock/web/state",
             get(read_state).patch(patch_state).put(replace_state),
@@ -44,55 +105,123 @@ pub(super) fn routes() -> Router<Arc<Ctx>> {
         .route(
             "/mock/web/requests",
             get(read_requests).delete(clear_requests),
+        );
+    for asset in ASSETS {
+        router = router.route(
+            &format!("/mock/web/{}", asset.path),
+            get(move || async move { file(asset.path, asset.body) }),
+        );
+    }
+    router.layer(middleware::map_response(with_browser_rules))
+}
+
+/// The media type of a file of the page, from its name.
+fn media_type(path: &str) -> &'static str {
+    match path.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        _ => "text/javascript; charset=utf-8",
+    }
+}
+
+fn file(path: &str, body: &'static str) -> Response {
+    ([(header::CONTENT_TYPE, media_type(path))], body).into_response()
+}
+
+async fn with_browser_rules(mut response: Response) -> Response {
+    for (name, value) in BROWSER_RULES {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+/// Whether a request is a write that a page of another site sent.
+///
+/// A browser says where a request comes from: `Sec-Fetch-Site` on addresses it
+/// trusts, which include this computer, and `Origin` on every write. A program
+/// that is no browser sends neither, and is never refused.
+fn is_cross_site(method: &Method, headers: &HeaderMap) -> bool {
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return false;
+    }
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    match text("sec-fetch-site") {
+        // `none` is the person: an address that was typed, or a bookmark.
+        Some("same-origin" | "none") => false,
+        Some(_) => true,
+        None => text("origin").is_some_and(|origin| {
+            let authority = origin.split_once("://").map(|(_, authority)| authority);
+            authority.is_none() || authority != text("host")
+        }),
+    }
+}
+
+/// Refuse a write that a page of another site sent.
+///
+/// The hooks of the mock ask for no login, and since the mock has a page it is
+/// open in a browser. Without this, any site that the same browser shows could
+/// reset the mock, trip its inputs or queue faults, by a plain form or `fetch`
+/// to its address. ONVIF requests are not covered: the mock answers them as a
+/// camera does.
+pub(super) async fn refuse_cross_site(request: Request, next: Next) -> Response {
+    if is_cross_site(request.method(), request.headers()) {
+        return (
+            StatusCode::FORBIDDEN,
+            "The mock takes this request only from its own page or from a program.",
         )
+            .into_response();
+    }
+    next.run(request).await
 }
 
-fn asset(content_type: &'static str, body: &'static str) -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "no-cache"),
-            (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
-        body,
-    )
-        .into_response()
+/// What the server says about itself next to the state.
+#[derive(serde::Serialize)]
+struct Meta<'a> {
+    address: &'a str,
+    version: &'static str,
+    auth_enforced: bool,
+    records_requests: bool,
+    replays_recording: bool,
+    uptime_s: u64,
+    unix_time: u64,
 }
 
-async fn page() -> Response {
-    asset("text/html; charset=utf-8", PAGE)
-}
-
-async fn style() -> Response {
-    asset("text/css; charset=utf-8", STYLE)
-}
-
-async fn script() -> Response {
-    asset("text/javascript; charset=utf-8", SCRIPT)
+#[derive(serde::Serialize)]
+struct Document<'a> {
+    state: &'a DeviceState,
+    meta: Meta<'a>,
 }
 
 /// The state with what the page shows besides it.
-fn document(ctx: &Ctx) -> Value {
-    let state = serde_json::to_value(&*ctx.state.read()).unwrap_or(Value::Null);
+///
+/// Written from the state itself and not by way of a [`Value`]: a `Value` holds
+/// every number as `f64`, so an `f32` of `0.2` would reach the page as
+/// `0.20000000298023224`.
+fn document(ctx: &Ctx) -> Response {
     #[cfg(feature = "metamorph")]
     let replays_recording = ctx.replay.is_some();
     #[cfg(not(feature = "metamorph"))]
     let replays_recording = false;
-    json!({
-        "state": state,
-        "meta": {
-            "address": ctx.base,
-            "version": env!("CARGO_PKG_VERSION"),
-            "auth_enforced": ctx.enforce_auth,
-            "records_requests": ctx.requests.is_some(),
-            "replays_recording": replays_recording,
-            "uptime_s": ctx.started.elapsed().as_secs(),
-            "unix_time": SystemTime::now()
+    let document = Document {
+        state: &ctx.state.read(),
+        meta: Meta {
+            address: &ctx.base,
+            version: env!("CARGO_PKG_VERSION"),
+            auth_enforced: ctx.enforce_auth,
+            records_requests: ctx.requests.is_some(),
+            replays_recording,
+            uptime_s: ctx.started.elapsed().as_secs(),
+            unix_time: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |time| time.as_secs()),
         },
-    })
+    };
+    match serde_json::to_string(&document) {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
 }
 
 fn refusal(message: String) -> Response {
@@ -140,8 +269,8 @@ fn change(device: &mut DeviceState, patch: &Value) -> Result<(), String> {
 }
 
 /// `GET /mock/web/state`
-async fn read_state(State(ctx): State<Arc<Ctx>>) -> Json<Value> {
-    Json(document(&ctx))
+async fn read_state(State(ctx): State<Arc<Ctx>>) -> Response {
+    document(&ctx)
 }
 
 /// `PATCH /mock/web/state` with a JSON merge patch. ONVIF reads see the change
@@ -151,7 +280,7 @@ async fn patch_state(State(ctx): State<Arc<Ctx>>, Json(patch): Json<Value>) -> R
         .state
         .modify_returning_if(|device| change(device, &patch), Result::is_ok);
     match changed {
-        Ok(()) => Json(document(&ctx)).into_response(),
+        Ok(()) => document(&ctx),
         Err(message) => refusal(message),
     }
 }
@@ -162,7 +291,7 @@ async fn replace_state(State(ctx): State<Arc<Ctx>>, Json(state): Json<Value>) ->
     match serde_json::from_value::<DeviceState>(state) {
         Ok(state) => {
             ctx.state.replace(state);
-            Json(document(&ctx)).into_response()
+            document(&ctx)
         }
         Err(error) => refusal(error.to_string()),
     }
@@ -170,13 +299,13 @@ async fn replace_state(State(ctx): State<Arc<Ctx>>, Json(state): Json<Value>) ->
 
 /// `POST /mock/web/reset`: back to the state the server started with, without
 /// queued faults and recorded requests.
-async fn reset(State(ctx): State<Arc<Ctx>>) -> Json<Value> {
+async fn reset(State(ctx): State<Arc<Ctx>>) -> Response {
     ctx.state.replace(ctx.initial.clone());
     ctx.faults.clear_all();
     if let Some(requests) = &ctx.requests {
         requests.clear();
     }
-    Json(document(&ctx))
+    document(&ctx)
 }
 
 /// `GET /mock/web/faults`: the faults that wait for a request.
@@ -228,25 +357,39 @@ async fn clear_requests(State(ctx): State<Arc<Ctx>>) -> StatusCode {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
     use serde_json::{Value, json};
 
-    use super::merge;
+    use super::{ASSETS, PAGE, is_cross_site, merge};
     use crate::OnvifClient;
     use crate::mock::{DeviceState, MockServer};
 
-    /// A minimal HTTP/1.1 client: the crate has none for plain requests.
-    async fn call(
+    /// What a browser adds to a request that a page of another site makes.
+    const FROM_ANOTHER_SITE: &[(&str, &str)] = &[
+        ("Sec-Fetch-Site", "cross-site"),
+        ("Origin", "http://other-site.example"),
+    ];
+
+    /// A minimal HTTP/1.1 client: the crate has none for plain requests. Gives
+    /// the status, the head in lower case, and the body.
+    async fn send(
         server: &MockServer,
         method: &str,
         path: &str,
-        body: Option<&Value>,
+        headers: &[(&str, &str)],
+        body: &str,
     ) -> (u16, String, String) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let authority = server.base_url().trim_start_matches("http://").to_owned();
         let mut stream = tokio::net::TcpStream::connect(&authority).await.unwrap();
-        let body = body.map(Value::to_string).unwrap_or_default();
+        let headers: String = headers
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}\r\n"))
+            .collect();
         let request = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "{method} {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n{headers}Content-Length: {}\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -256,6 +399,43 @@ mod tests {
         let (head, content) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
         (status, head.to_ascii_lowercase(), content.to_owned())
+    }
+
+    /// A request as a program sends it, with a JSON body if any.
+    async fn call(
+        server: &MockServer,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> (u16, String, String) {
+        let body = body.map(Value::to_string).unwrap_or_default();
+        let headers = [("Content-Type", "application/json")];
+        send(server, method, path, &headers, &body).await
+    }
+
+    /// The files below `web/` that the browser loads by a path, by that path.
+    fn files_of_the_page() -> Vec<String> {
+        fn walk(folder: &Path, root: &Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+                let name = name.replace('\\', "/");
+                // The page itself is served at `/`; the rest is for whoever edits the script.
+                if ["index.html", "jsconfig.json", "test"].contains(&name.as_str()) {
+                    continue;
+                }
+                if path.is_dir() {
+                    walk(&path, root, found);
+                } else {
+                    found.push(name);
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mock/server/web");
+        let mut found = Vec::new();
+        walk(&root, &root, &mut found);
+        found.sort();
+        found
     }
 
     async fn json_of(
@@ -289,30 +469,301 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_page_and_its_files_are_served_with_their_types() {
+    async fn every_file_of_the_page_is_served() {
+        // A module that is on disk but not in `ASSETS` compiles and passes
+        // every other test, and is a 404 in the browser.
+        let mut listed: Vec<_> = ASSETS.iter().map(|asset| asset.path.to_owned()).collect();
+        listed.sort();
+        assert_eq!(listed, files_of_the_page());
+
         let server = MockServer::start().await.unwrap();
-        for (path, content_type, marker) in [
-            ("/", "content-type: text/html", "<title>Mock camera</title>"),
-            ("/mock/web/app.css", "content-type: text/css", ".sidebar"),
-            (
-                "/mock/web/app.js",
-                "content-type: text/javascript",
-                "/mock/web/state",
-            ),
-        ] {
-            let (status, head, content) = call(&server, "GET", path, None).await;
+        for asset in ASSETS {
+            let path = format!("/mock/web/{}", asset.path);
+            let (status, head, content) = call(&server, "GET", &path, None).await;
             assert_eq!(status, 200, "{path}");
-            assert!(head.contains(content_type), "{path}: {head}");
+            let media = if asset.path.ends_with(".css") {
+                "text/css"
+            } else {
+                // A browser runs a module only under a JavaScript media type.
+                "text/javascript"
+            };
             assert!(
-                head.contains("content-security-policy: default-src 'self'"),
-                "{head}"
+                head.contains(&format!("content-type: {media}; charset=utf-8")),
+                "{path}: {head}"
             );
-            assert!(content.contains(marker), "{path}");
+            assert_eq!(content, asset.body, "{path}");
         }
+
+        let (status, head, page) = call(&server, "GET", "/", None).await;
+        assert_eq!(status, 200);
+        assert!(head.contains("content-type: text/html; charset=utf-8"));
+        assert_eq!(page, PAGE);
         // The page names its files by the paths that serve them.
-        let (_, _, page) = call(&server, "GET", "/", None).await;
-        assert!(page.contains("href=\"/mock/web/app.css\""));
-        assert!(page.contains("src=\"/mock/web/app.js\""));
+        assert!(page.contains("<link rel=\"stylesheet\" href=\"/mock/web/app.css\">"));
+        assert!(page.contains("<script type=\"module\" src=\"/mock/web/js/main.mjs\"></script>"));
+        // A path that names no file is ONVIF to the mock, which takes POST only.
+        assert_eq!(
+            call(&server, "GET", "/mock/web/js/absent.mjs", None)
+                .await
+                .0,
+            405
+        );
+    }
+
+    #[test]
+    fn every_import_names_a_file_of_the_page() {
+        // A browser loads a module by the path that the import spells out, so
+        // each one has to be the path of a served file. The types that the
+        // comments import are held to the same.
+        let mut imports = 0;
+        for asset in ASSETS.iter().filter(|asset| asset.path.ends_with(".mjs")) {
+            let folder: Vec<&str> = asset.path.split('/').rev().skip(1).collect();
+            for (_, rest) in asset
+                .body
+                .match_indices(" from '")
+                .map(|(at, hit)| (at, &asset.body[at + hit.len()..]))
+            {
+                let name = rest.split('\'').next().unwrap();
+                assert!(
+                    name.starts_with("./") || name.starts_with("../"),
+                    "{} imports {name}, which no browser can find",
+                    asset.path
+                );
+                let mut path: Vec<&str> = folder.iter().rev().copied().collect();
+                for part in name.split('/') {
+                    match part {
+                        "." => {}
+                        ".." => assert!(path.pop().is_some(), "{} imports {name}", asset.path),
+                        part => path.push(part),
+                    }
+                }
+                let path = path.join("/");
+                assert!(
+                    ASSETS.iter().any(|other| other.path == path),
+                    "{} imports {name}, and {path} is not served",
+                    asset.path
+                );
+                imports += 1;
+            }
+        }
+        // Proof that the search finds the imports at all.
+        assert!(imports > 40, "{imports} imports found");
+    }
+
+    #[test]
+    fn the_page_writes_text_and_never_markup() {
+        // What the page shows comes from the camera, and a client under test
+        // wrote it there. The script keeps it harmless by building the page
+        // from text nodes; nothing in it may turn a string into markup or code.
+        let scripts = ASSETS.iter().filter(|asset| asset.path.ends_with(".mjs"));
+        for asset in scripts {
+            for forbidden in [
+                "innerHTML",
+                "outerHTML",
+                "insertAdjacentHTML",
+                "document.write",
+                "srcdoc",
+                "eval(",
+                "Function(",
+                "javascript:",
+            ] {
+                assert!(
+                    !asset.body.contains(forbidden),
+                    "{} uses {forbidden}",
+                    asset.path
+                );
+            }
+        }
+        // The policy of the page forbids inline script and style; the page has none.
+        assert_eq!(PAGE.matches("<script").count(), 1);
+        for forbidden in ["<style", "style=", " onclick", " onload", " onerror"] {
+            assert!(!PAGE.contains(forbidden), "index.html has {forbidden}");
+        }
+    }
+
+    #[tokio::test]
+    async fn every_answer_of_the_page_tells_the_browser_its_rules() {
+        let server = MockServer::start().await.unwrap();
+        for (method, path) in [
+            ("GET", "/"),
+            ("GET", "/mock/web/app.css"),
+            ("GET", "/mock/web/js/main.mjs"),
+            ("GET", "/mock/web/state"),
+            ("GET", "/mock/web/faults"),
+            ("GET", "/mock/web/requests"),
+            ("POST", "/mock/web/reset"),
+            ("PATCH", "/mock/web/state"),
+        ] {
+            let (_, head, _) = call(&server, method, path, None).await;
+            for rule in [
+                "content-security-policy: default-src 'none'; script-src 'self'; \
+                 style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; \
+                 form-action 'none'; frame-ancestors 'none'\r\n",
+                "x-content-type-options: nosniff\r\n",
+                "referrer-policy: no-referrer\r\n",
+                "cross-origin-resource-policy: same-origin\r\n",
+                "cache-control: no-store\r\n",
+            ] {
+                assert!(head.contains(rule), "{method} {path} lacks {rule}: {head}");
+            }
+        }
+        // The picture is what a camera serves, and another page may show it.
+        let (status, head, _) = call(&server, "GET", "/mock/snapshot.jpg", None).await;
+        assert_eq!(status, 200);
+        assert!(!head.contains("cross-origin-resource-policy"), "{head}");
+    }
+
+    #[test]
+    fn only_a_write_from_another_site_is_cross_site() {
+        fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+            pairs
+                .iter()
+                .map(|(name, value)| {
+                    (
+                        HeaderName::from_static(name),
+                        HeaderValue::from_static(value),
+                    )
+                })
+                .collect()
+        }
+        const HOST: (&str, &str) = ("host", "192.0.2.5:8080");
+        let cases: &[(&[(&str, &str)], bool)] = &[
+            // A program names no site at all.
+            (&[], false),
+            (&[HOST], false),
+            // A browser on an address it trusts says it outright.
+            (&[("sec-fetch-site", "same-origin"), HOST], false),
+            (&[("sec-fetch-site", "none"), HOST], false),
+            (&[("sec-fetch-site", "cross-site"), HOST], true),
+            (&[("sec-fetch-site", "same-site"), HOST], true),
+            // And then that is what counts, whatever the origin reads.
+            (
+                &[
+                    ("sec-fetch-site", "same-origin"),
+                    ("origin", "http://other-site.example"),
+                    HOST,
+                ],
+                false,
+            ),
+            (
+                &[
+                    ("sec-fetch-site", "cross-site"),
+                    ("origin", "http://192.0.2.5:8080"),
+                    HOST,
+                ],
+                true,
+            ),
+            // Elsewhere it names the origin of a write: the page of the mock, or not.
+            (&[("origin", "http://192.0.2.5:8080"), HOST], false),
+            (&[("origin", "http://192.0.2.5:9090"), HOST], true),
+            (&[("origin", "http://other-site.example"), HOST], true),
+            (&[("origin", "null"), HOST], true),
+            (&[("origin", "null")], true),
+            (&[("origin", "http://192.0.2.5:8080")], true),
+        ];
+        for (pairs, expected) in cases {
+            for method in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+                assert_eq!(
+                    is_cross_site(&method, &headers(pairs)),
+                    *expected,
+                    "{method} {pairs:?}"
+                );
+            }
+            // A read changes nothing, and the browser keeps its answer from the other site.
+            for method in [Method::GET, Method::HEAD, Method::OPTIONS] {
+                assert!(
+                    !is_cross_site(&method, &headers(pairs)),
+                    "{method} {pairs:?}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn another_site_cannot_change_the_mock() {
+        let state = DeviceState {
+            hostname: "kept-91".into(),
+            ..DeviceState::default()
+        };
+        let server = MockServer::builder()
+            .initial_state(state)
+            .record_requests(true)
+            .start()
+            .await
+            .unwrap();
+        let token = server.device().read().digital_inputs[0].token.clone();
+        server.inject_fault("GetProfiles", "ter:NotAuthorized", "Waiting-92");
+        let client = OnvifClient::new(server.device_url());
+        client.get_hostname().await.unwrap();
+
+        let rename = json!({"hostname": "taken-93"}).to_string();
+        let set_input = format!("/mock/digital-input/{token}/set?state=active");
+        let pulse_input = format!("/mock/digital-input/{token}/pulse");
+        let writes = [
+            ("POST", "/mock/web/reset", ""),
+            ("PATCH", "/mock/web/state", rename.as_str()),
+            ("PUT", "/mock/web/state", rename.as_str()),
+            ("DELETE", "/mock/web/requests", ""),
+            ("POST", "/admin/clear_faults", ""),
+            (
+                "POST",
+                "/admin/inject_fault?action=GetHostname&code=env:Receiver&reason=Planted-94",
+                "",
+            ),
+            ("POST", set_input.as_str(), ""),
+            ("POST", pulse_input.as_str(), ""),
+        ];
+        for (method, path, body) in writes {
+            let mut headers = FROM_ANOTHER_SITE.to_vec();
+            headers.push(("Content-Type", "application/json"));
+            let (status, _, answer) = send(&server, method, path, &headers, body).await;
+            assert_eq!(status, 403, "{method} {path}");
+            assert!(
+                answer.contains("only from its own page or from a program"),
+                "{method} {path}: {answer}"
+            );
+        }
+        // Nothing of it happened.
+        {
+            let state = server.device().read();
+            assert_eq!(state.hostname, "kept-91");
+            assert_eq!(state.digital_inputs[0].logical_state, "inactive");
+            assert!(state.pending_io_events.is_empty());
+        }
+        assert_eq!(server.requests().requests.len(), 1);
+        let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
+        assert_eq!(
+            faults["faults"],
+            json!([{"action": "GetProfiles", "code": "ter:NotAuthorized", "reason": "Waiting-92"}])
+        );
+
+        // The page of the mock sends the same writes, and they happen.
+        let own_page = [("Sec-Fetch-Site", "same-origin")];
+        for (method, path, _) in [writes[6], writes[4], writes[3]] {
+            let (status, _, _) = send(&server, method, path, &own_page, "").await;
+            assert!(status == 200 || status == 204, "{method} {path}: {status}");
+        }
+        assert_eq!(
+            server.device().read().digital_inputs[0].logical_state,
+            "active"
+        );
+        assert!(server.requests().requests.is_empty());
+        let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
+        assert_eq!(faults["faults"], json!([]));
+
+        // ONVIF is answered as a camera answers it, wherever the request is from.
+        let envelope = "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"><s:Body>\
+                        <tds:GetHostname xmlns:tds=\"http://www.onvif.org/ver10/device/wsdl\"/>\
+                        </s:Body></s:Envelope>";
+        let mut headers = FROM_ANOTHER_SITE.to_vec();
+        headers.push((
+            "Content-Type",
+            "application/soap+xml; charset=utf-8; \
+             action=\"http://www.onvif.org/ver10/device/wsdl/GetHostname\"",
+        ));
+        let (status, _, answer) = send(&server, "POST", "/onvif/device", &headers, envelope).await;
+        assert_eq!(status, 200, "{answer}");
+        assert!(answer.contains("kept-91"), "{answer}");
     }
 
     #[tokio::test]
@@ -503,6 +954,32 @@ mod tests {
         let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
         assert_eq!(faults["faults"], json!([]));
         assert!(server.requests().requests.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_number_reads_on_the_page_as_the_camera_holds_it() {
+        let server = MockServer::start().await.unwrap();
+        server
+            .device()
+            .modify(|state| state.video_encoders[0].quality = 0.2);
+        // 0.2 as `f32` is 0.20000000298023224 once it is widened to `f64`.
+        let (_, _, read) = call(&server, "GET", "/mock/web/state", None).await;
+        assert!(read.contains("\"quality\":0.2,"), "{read}");
+        assert!(!read.contains("0.2000000"), "{read}");
+
+        // What the page sends back is that same number, and stays it.
+        let patch = json!({"hostname": "decimal-95"});
+        let (_, _, changed) = call(&server, "PATCH", "/mock/web/state", Some(&patch)).await;
+        assert!(changed.contains("\"quality\":0.2,"), "{changed}");
+        let mut encoders =
+            serde_json::from_str::<Value>(&changed).unwrap()["state"]["video_encoders"].clone();
+        encoders[0]["name"] = "renamed-96".into();
+        let patch = json!({ "video_encoders": encoders });
+        let (status, _, _) = call(&server, "PATCH", "/mock/web/state", Some(&patch)).await;
+        assert_eq!(status, 200);
+        let state = server.device().read();
+        assert_eq!(state.video_encoders[0].name, "renamed-96");
+        assert_eq!(state.video_encoders[0].quality, 0.2);
     }
 
     #[tokio::test]

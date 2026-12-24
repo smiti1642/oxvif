@@ -280,6 +280,8 @@ impl MockServerBuilder {
             .route("/admin/inject_fault", post(handle_inject_fault))
             .route("/admin/clear_faults", post(handle_clear_faults))
             .merge(web::routes())
+            // Covers the hooks above, not ONVIF below.
+            .layer(axum::middleware::from_fn(web::refuse_cross_site))
             .route("/{*path}", post(handle_soap))
             .with_state(ctx.clone());
 

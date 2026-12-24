@@ -52,7 +52,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   outputs, users and time. A saved value is what the next ONVIF read returns. The
   page also triggers alarm inputs, queues faults, shows recorded requests, and
   exports, imports and resets the state. Cameras of `oxvif serve --mock` have it
-  too. See the
+  too. Its answers allow no content from elsewhere and no frame around the page.
+  See the
   [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#104-settings-page-mock-server-only).
 - Mock server: `MockServerBuilder::record_requests`, `MockServer::requests` and
   `clear_requests`, `MockServer::set_digital_input` and `pulse_digital_input`, and
@@ -75,6 +76,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `oxvif-cli` now contains axum and the mock server.
 - The `mock-server` feature now enables `serde_json`, for the settings page.
 - `GET /` on a `MockServer` answers with the settings page instead of `404`.
+- Mock server: `/admin/inject_fault`, `/admin/clear_faults` and
+  `/mock/digital-input/…` answer `403` to a `POST` that a browser reports as sent
+  by a page of another web site. The mock is open in a browser now that it has a
+  page, and these endpoints ask for no login. A program that is no browser is not
+  affected, and neither are ONVIF requests.
 
 ### Removed
 

@@ -1356,7 +1356,9 @@ A missing `action` returns `400`. These exist so a non-Rust client can drive
 failure paths.
 
 **There is no authentication on `/admin`.** Bind the mock to loopback (the
-default) and do not expose it.
+default) and do not expose it. The one caller that is refused is a page of
+another web site in a browser; see
+[Settings page](#104-settings-page-mock-server-only).
 
 `oxvif serve --mock` offers the same and more as JSON, with a token; see
 [Control from a test](http-service.md#control-from-a-test). A person can use the
@@ -1409,6 +1411,15 @@ authentication for ONVIF requests. The state document is the internal model of t
 oxvif version and can change in any release. A camera clone that replays a recording
 shows a change only in what was not recorded; the page says so. The picture is the
 test pattern for every profile, because the mock has no video.
+
+Since the mock has a page, it is open in a browser, next to other web sites. So
+the endpoints above and those of [10.2](#102-over-http-mock-server-only) answer
+`403` to a write (`POST`, `PUT`, `PATCH` or `DELETE`) that the browser reports as
+sent by a page of another site: by `Sec-Fetch-Site`, or by an `Origin` that is not
+the address of the mock. A program that is no browser sends neither header and is
+not affected. ONVIF requests are not covered. The answers of the page forbid other
+sites to embed them, and allow no script, style or picture from elsewhere. None of
+this is a login: whoever can reach the address can still read and change the mock.
 
 ---
 

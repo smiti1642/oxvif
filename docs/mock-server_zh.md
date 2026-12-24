@@ -830,6 +830,7 @@ server.clear_faults();
 | `/mock/digital-input/{token}/set` | POST | 固定目前狀態 |
 
 缺少 `action` 會回傳 `400`。`/admin` **沒有驗證機制**；請維持預設 loopback binding，切勿對外暴露。
+唯一會被拒絕的呼叫者，是瀏覽器裡其他網站的頁面；見[設定頁面](#104-設定頁面僅-mock-server)。
 
 `oxvif serve --mock` 以 JSON 提供相同及更多的功能，並需要 token；見[由測試控制](http-service_zh.md#由測試控制)。
 人工操作可以改用[設定頁面](#104-設定頁面僅-mock-server)。
@@ -874,6 +875,12 @@ server 啟動時的狀態。
 和 `/admin` 一樣，**頁面不需要登入**，即使 server 對 ONVIF 請求強制驗證也是如此。狀態文件是這個 oxvif
 版本的內部模型，任何版本都可能改變。重播錄製內容的攝影機分身，只有未被錄到的部分會反映變更，頁面上
 會註明。Mock 沒有影像，所以每個 profile 的畫面都是同一張測試圖樣。
+
+Mock 有了頁面，就會和其他網站一起開在瀏覽器裡。因此上述端點與 [10.2](#102-http-api僅-mock-server) 的端點，
+遇到瀏覽器標示為「由其他網站的頁面送出」的寫入請求（`POST`、`PUT`、`PATCH`、`DELETE`）時會回傳 `403`；
+判斷依據是 `Sec-Fetch-Site`，或與 mock 位址不符的 `Origin`。不是瀏覽器的程式不會送出這兩個 header，
+不受影響；ONVIF 請求不在此限。頁面的回應也禁止其他網站嵌入，並且不允許載入外部的 script、樣式或圖片。
+這些都不是登入機制：連得到這個位址的人仍然可以讀取與修改 mock。
 
 ---
 

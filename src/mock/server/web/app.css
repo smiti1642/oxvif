@@ -176,7 +176,7 @@ main { padding: 12px; }
 
 .input:focus { outline: 2px solid #5eead4; outline-offset: 0; border-color: var(--accent); }
 .input:disabled { background: #f1f3f5; color: var(--muted); }
-.input.invalid { border-color: var(--danger); }
+.input.invalid { border-color: var(--danger); background: #fff5f4; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
 
 .grid { width: 100%; border-collapse: collapse; }
@@ -220,6 +220,22 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
 .button.primary:disabled { opacity: 0.45; color: var(--accent-ink); }
 .button.danger { border-color: var(--danger); color: var(--danger); }
 .button.small { height: 24px; padding: 0 8px; font-size: 12px; }
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.button:focus-visible,
+.link:focus-visible,
+a:focus-visible { outline: 2px solid #5eead4; outline-offset: 1px; }
+
+.problem { color: var(--danger); font-size: 12px; }
 
 .state { font-weight: 600; }
 .state.on { color: var(--ok); }
