@@ -222,12 +222,13 @@ async fn forward(
             .map(|(profile, _)| profile)
     {
         // Cameras do put the login into the stream URI.
-        for mock_uri in ["/mock/stream", "/mock/h265"] {
-            xml = xml.replace(
-                &format!("rtsp://127.0.0.1:554{mock_uri}"),
-                &format!("rtsp://admin:{PASSWORD}@192.0.2.9:554/live/{profile}"),
-            );
-        }
+        xml = xml.replace(
+            &format!(
+                "rtsp://127.0.0.1:{}/mock/stream/{profile}",
+                upstream.rtsp_port()
+            ),
+            &format!("rtsp://admin:{PASSWORD}@192.0.2.9:554/live/{profile}"),
+        );
         xml = xml.replace("/mock/snapshot.jpg", &format!("/image/{profile}"));
     }
     (

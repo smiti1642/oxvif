@@ -69,6 +69,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `describe --grammar` marks the command with `hosted_service: "serve_stdin_v1"`.
   See [Started by another program](https://github.com/smiti1642/oxvif/blob/master/docs/http-service.md#started-by-another-program).
 - Example clients in Python and C#, using only their standard libraries.
+- Mock server: a mock camera has video. `GetStreamUri` gives each profile an RTSP
+  address on the mock, and a player that opens it gets H.264. The picture is a
+  test pattern with the hostname, the profile, a clock, a counter of pictures and
+  a marker that moves, so a viewer shows which stream it opened and whether it is
+  live. Size, rate and distance between key pictures follow the video encoder
+  configuration of the profile, also while a stream plays.
+  `MockServerBuilder::rtsp_port` chooses the port and `MockServer::rtsp_port`
+  reads it. RTP goes over the RTSP connection only, and there is no login. See the
+  [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#15-video-mock-server-only).
 - Agent guide version 9 explains how `serve` differs from one-shot commands.
 
 ### Changed
@@ -76,6 +85,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `oxvif-cli` now contains axum and the mock server.
 - The `mock-server` feature now enables `serde_json`, for the settings page.
 - `GET /` on a `MockServer` answers with the settings page instead of `404`.
+- A `MockServer` listens on a second TCP port, for RTSP, on the address of the
+  first. The `mock-server` feature now enables `rtsp-types` for it.
+- Mock server: `GetStreamUri` answers `rtsp://<host>:<RTSP port>/mock/stream/<ProfileToken>`
+  on both media services. It answered `rtsp://127.0.0.1:554/mock/stream` on Media1
+  and `rtsp://127.0.0.1:554/mock/h265` on Media2, for any token. A profile that
+  does not exist now faults with `ter:NoProfile`, and one without a video encoder
+  configuration with `ter:IncompleteConfiguration`. `MockTransport` has no server
+  and answers `rtsp://127.0.0.1:554/mock/stream/<ProfileToken>`.
 - Mock server: `/admin/inject_fault`, `/admin/clear_faults` and
   `/mock/digital-input/…` answer `403` to a `POST` that a browser reports as sent
   by a page of another web site. The mock is open in a browser now that it has a

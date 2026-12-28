@@ -1,6 +1,6 @@
 # 模擬攝影機影像計畫
 
-2026-12-28 依 `develop` 的 `4f75046` 走訪。**狀態：V0（試做）已完成，V1 起進行中。**
+2026-12-28 依 `develop` 的 `4f75046` 走訪。**狀態：V0 至 V2 已完成，V3 起尚未開始。**
 
 ## 目標
 
@@ -73,7 +73,7 @@ H.264 Baseline 有三種寫法不需要轉換、量化或係數編碼。編碼�
 每台模擬攝影機在 HTTP 之外多聽一個 TCP 埠，綁在同一個位址上。
 
 - 位址：`rtsp://<主機>:<埠>/mock/stream/<ProfileToken>`。
-- 方法：`OPTIONS`、`DESCRIBE`、`SETUP`、`PLAY`、`TEARDOWN`、`GET_PARAMETER`、`SET_PARAMETER`。
+- 方法：`OPTIONS`、`DESCRIBE`、`SETUP`、`PLAY`、`PAUSE`、`TEARDOWN`、`GET_PARAMETER`、`SET_PARAMETER`。
 - 傳輸：V2 先做 TCP interleaved，UDP 回 461；V3 補 UDP。
 - 每個播放連線各自產生畫面，加入時立刻得到一張關鍵畫面。
 - 埠預設由作業系統指派，可以指定。位址由 `GetStreamUri` 回報。
@@ -121,22 +121,44 @@ Media1 與 Media2 都改為讀 `ProfileToken`：
 沒有驗到的：VLC 的原始輸出在同一個檔案的第二個關鍵畫面之後丟掉畫面，並記錄時間戳
 倒退。第二個關鍵畫面之後的內容是另存成一份串流驗證的。
 
-### V1 測試畫面與 H.264 產生器
+### V1 測試畫面與 H.264 產生器（已完成）
 
-- [ ] `src/mock/video/h264.rs`：位元寫入、SPS、PPS、slice，三種區塊。
-- [ ] `src/mock/video/picture.rs`：測試畫面。
-- [ ] 測試：用測試專用的解碼器把產生的串流還原，逐點比對原圖；用獨立的 H.264 標頭
-      剖析器核對 SPS、PPS 與 slice 標頭。
+- [x] `src/mock/video/h264.rs`：位元寫入、SPS、PPS、slice，三種區塊。
+- [x] `src/mock/video/picture.rs`：測試畫面。
+- [x] 測試：用測試專用的解碼器把產生的串流還原，逐點比對原圖；用獨立的 H.264 標頭
+      剖析器（`h264-reader`，只在測試時使用）核對 SPS、PPS 與 slice 標頭。
+- [x] Rust 寫出的串流再交給 VLC 3.0.21：180×100（右邊與下緣都有裁切）、12 張，硬體與軟體
+      解碼各一次，每一張的每個取樣都與原圖相同。重現方式寫在
+      `src/mock/video/h264/tests.rs` 開頭。
 
-### V2 RTSP 伺服器與 `GetStreamUri`
+實測的資料量（關鍵畫面／之後的每張畫面）：640×360 為 56,460／782 位元組，1920×1080 為
+210,115／1,949，2592×1944 為 261,784／1,950。關鍵畫面的大小幾乎全部來自原樣區塊：只做
+DC 預測時，兩塊單色區域之間的每一條水平邊界要花一整列原樣區塊，垂直邊界則是一整行。
+因此文字的放大倍數上限定為 4。加上 Intra16x16 的垂直與水平預測估計可以再省三成，沒有做。
 
-- [ ] `src/mock/video/rtp.rs`：H.264 的 RTP 封包（單一 NAL 與 FU-A）。
-- [ ] `src/mock/video/rtsp.rs`：伺服器與工作階段。
-- [ ] `MockServer` 啟動與關閉 RTSP，`rtsp_port` 的設定與讀回。
-- [ ] `GetStreamUri` 依 profile 回答，更新 `tests/mock_token_discrimination.rs`。
-- [ ] 測試：以原始 TCP 走完整個流程並重組畫面；兩個解析度不同的 profile 得到不同的
-      SPS；播放中修改解析度；未知 profile；UDP 回 461；函式庫自己的串流探測。
-- [ ] 用 VLC 從 RTSP 位址解碼並比對。
+### V2 RTSP 伺服器與 `GetStreamUri`（已完成）
+
+- [x] `src/mock/video/rtp.rs`：H.264 的 RTP 封包（單一 NAL 與 FU-A）。
+- [x] `src/mock/video/rtsp.rs`：伺服器與工作階段。
+- [x] `MockServer` 啟動與關閉 RTSP，`rtsp_port` 的設定與讀回。
+- [x] `GetStreamUri` 依 profile 回答，更新 `tests/mock_token_discrimination.rs`。
+- [x] 測試（`tests/mock_video.rs`）：以原始 TCP 走完整個流程並重組畫面；兩個解析度不同的
+      profile 得到不同的 SPS；播放中修改解析度；未知 profile；UDP 回 461；函式庫自己的
+      串流探測。
+- [x] 用 VLC 從 RTSP 位址解碼並比對。
+
+VLC 3.0.21 對 `mock_server` 範例的實測（不開視窗，輸出原始畫面）：
+
+| profile | 結果 |
+| --- | --- |
+| `Profile_2`，704×480、每秒 15 張 | 4 秒得到 60 張，沒有解碼錯誤。VLC 先要求 UDP，收到 461 後自行改用 TCP。 |
+| `Profile_1`，1920×1080、每秒 25 張 | 4 秒得到 99 張，硬體解碼（D3D11VA），沒有解碼錯誤。 |
+
+兩者都把其中一張畫面轉成圖片看過：色條、主機名稱、profile、時鐘、計數器與移動的方塊都
+正確。相鄰畫面只有時鐘、計數器與方塊所在的區塊不同。
+
+V2 的範圍比原訂多了 `PAUSE` 與 TCP 連線的閒置逾時（未播放 60 秒後關閉），因為兩者都只是
+連線迴圈裡的一個分支。V3 的「工作階段逾時」只剩 UDP 的部分。
 
 ### V3 UDP、RTCP 與驗證
 
@@ -172,8 +194,8 @@ Media1 與 Media2 都改為讀 `ProfileToken`：
 ## 風險
 
 - **只用一種播放器驗過。** 其他 VMS 的 RTSP 用戶端可能有不同的要求，V5 逐一記錄。
-- **原樣區塊多的畫面很大。** 內建畫面以單色為主，但 2592×1944 的文字區仍會有數百個
-  原樣區塊。走 UDP 時可能掉封包，V3 實測後決定是否限制。
+- **關鍵畫面很大。** 1920×1080 的關鍵畫面約 210 KB，拆成約 150 個 RTP 封包。走 UDP 時可能
+  掉封包，V3 實測後決定是否限制。
 - **測試用的解碼器和編碼器是同一個人寫的。** 它能抓到記帳錯誤，抓不到兩邊對規格的相同
   誤解。對規格的核對靠外部解碼器（VLC）與獨立的標頭剖析器。
 - **影片檔的變化很多。** 分段 MP4、含 B 畫面的檔案、每個樣本多個 slice，V4 逐項決定

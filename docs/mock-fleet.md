@@ -5,7 +5,10 @@
 `oxvif serve --mock` runs multiple independent ONVIF test devices in one
 foreground process, using one IPv4 address and different HTTP ports. The same
 process offers them as HTTP/JSON; see the [HTTP service guide](http-service.md)
-for that side. It does not provide RTSP streams or a production security boundary.
+for that side. Each device also serves a test picture over RTSP, on a port the
+operating system chooses and `GetStreamUri` reports; see
+[Video](mock-server.md#15-video-mock-server-only). It does not provide a
+production security boundary.
 
 Up to 0.19 this was the Rust example `mock_fleet_serve`. Its manifests still
 work, with one difference: device IDs are registry IDs now, so uppercase letters
@@ -135,7 +138,8 @@ that identifies devices only by IP may also collapse this same-IP fleet.
   `FleetBuilder::discoverable` for the shared, fail-closed startup path.
 - Library callers can configure members with `FleetBuilder::member`, enumerate
   `Fleet::device_urls`, and await `Fleet::shutdown`. Default HTTP remains loopback.
-- No RTSP/video generation, HTTP Digest, multi-brand Metamorph configuration,
+- The RTSP port of a device cannot be set in the file, and RTSP asks for no
+  login. No HTTP Digest, multi-brand Metamorph configuration,
   multiple-host-IP management or long-duration stability guarantee is provided.
   General Mock fidelity limits still apply; see the [Mock reference](mock-server.md).
 

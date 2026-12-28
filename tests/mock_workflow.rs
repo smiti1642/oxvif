@@ -47,13 +47,21 @@ async fn setup() -> (MockServer, OnvifSession) {
 }
 
 /// The README quick start against the mock. The mock advertises Media1 and
-/// Media2, so `Auto` must pick Media2 and the URI must be Media2's, which the
-/// mock answers differently from Media1's.
+/// Media2, so `Auto` must pick Media2 and ask Media2 for the URI. Both services
+/// give the same address, so the requests the mock kept say which was asked.
 #[tokio::test]
 async fn quick_start_auto_selects_media2() -> Result<(), oxvif::OnvifError> {
     use oxvif::media_workflow::{MediaAttemptOutcome, MediaSelection, MediaService, StreamRequest};
 
-    let (_srv, s) = setup().await;
+    let srv = MockServer::builder()
+        .record_requests(true)
+        .start()
+        .await
+        .expect("start mock server");
+    let s = OnvifSession::builder(srv.device_url())
+        .build()
+        .await
+        .expect("build session");
     let catalogue = s.media_catalogue(MediaSelection::Auto).await?;
     assert_eq!(catalogue.service, MediaService::Media2);
     assert_eq!(catalogue.attempts.len(), 1);
@@ -68,7 +76,21 @@ async fn quick_start_auto_selects_media2() -> Result<(), oxvif::OnvifError> {
         .media_stream_uri(&profile.handle(), StreamRequest::Rtsp)
         .await?;
     assert_eq!(uri.service(), MediaService::Media2);
-    assert_eq!(uri.uri(), "rtsp://127.0.0.1:554/mock/h265");
+    assert_eq!(
+        uri.uri(),
+        format!("rtsp://127.0.0.1:{}/mock/stream/Profile_1", srv.rtsp_port())
+    );
+    let asked: Vec<String> = srv
+        .requests()
+        .requests
+        .into_iter()
+        .map(|request| request.action)
+        .filter(|action| action.ends_with("/GetStreamUri"))
+        .collect();
+    assert_eq!(
+        asked,
+        ["http://www.onvif.org/ver20/media/wsdl/GetStreamUri"]
+    );
     Ok(())
 }
 

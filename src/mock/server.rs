@@ -4,6 +4,9 @@
 //! in an axum server on a real TCP port — for when a test (or another process,
 //! or a non-Rust client) needs an actual HTTP endpoint. The server runs on a
 //! background task and shuts down gracefully when the [`MockServer`] is dropped.
+//!
+//! Beside it runs an RTSP server on a port of its own, which serves the video
+//! of every profile at the address `GetStreamUri` gives.
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -28,6 +31,7 @@ use crate::mock::request_log::{RecordedRequests, RequestLog};
 use crate::mock::responder::{Chain, RequestCtx};
 use crate::mock::snapshot;
 use crate::mock::state::{ChangeHook, DeviceState, MockState, PendingIoEvent};
+use crate::mock::video;
 
 mod web;
 
@@ -91,6 +95,7 @@ struct ReplayHandle {
 #[derive(Default)]
 pub struct MockServerBuilder {
     port: u16,
+    rtsp_port: u16,
     bind_ip: Option<Ipv4Addr>,
     advertise_ip: Option<Ipv4Addr>,
     initial_state: Option<DeviceState>,
@@ -154,6 +159,14 @@ impl MockServerBuilder {
     /// TCP port to bind. `0` (the default) picks an ephemeral free port.
     pub fn port(mut self, port: u16) -> Self {
         self.port = port;
+        self
+    }
+
+    /// TCP port of the RTSP server, which serves the video `GetStreamUri`
+    /// points at. `0` (the default) picks an ephemeral free port. It binds the
+    /// same address as HTTP and is advertised the same way.
+    pub fn rtsp_port(mut self, port: u16) -> Self {
+        self.rtsp_port = port;
         self
     }
 
@@ -235,18 +248,23 @@ impl MockServerBuilder {
         self
     }
 
-    /// Bind the socket and spawn the server on a background task.
+    /// Bind the HTTP port and the RTSP port, and spawn both servers on
+    /// background tasks.
     ///
     /// # Errors
-    /// Returns an I/O error for invalid/nonlocal network settings or bind failure.
+    /// Returns an I/O error for invalid/nonlocal network settings, or when
+    /// either port cannot be bound.
     pub async fn start(self) -> std::io::Result<MockServer> {
         let (bind, advertise) = self.network()?;
         let listener = TcpListener::bind(SocketAddr::from((bind, self.port))).await?;
         let local = listener.local_addr()?;
         let base = format!("http://{}", SocketAddr::from((advertise, local.port())));
+        let rtsp_listener = TcpListener::bind(SocketAddr::from((bind, self.rtsp_port))).await?;
+        let rtsp_port = rtsp_listener.local_addr()?.port();
 
         let initial = self.initial_state.unwrap_or_default();
         let mut state = MockState::with_state(initial.clone());
+        state.stream_base = format!("rtsp://{}", SocketAddr::from((advertise, rtsp_port)));
         if let Some(hook) = self.on_change {
             state.set_on_change(hook);
         }
@@ -294,6 +312,12 @@ impl MockServerBuilder {
                 .await;
         });
 
+        let streams = ctx.clone();
+        let rtsp = video::rtsp::Server::spawn(
+            rtsp_listener,
+            Arc::new(move |token: &str| video::setup(&streams.state.read(), token)),
+        );
+
         let device_url = format!("{base}/onvif/device");
 
         // Opt-in WS-Discovery. Best-effort: a failed :3702 bind must not sink
@@ -324,9 +348,11 @@ impl MockServerBuilder {
             device_url,
             base,
             port: local.port(),
+            rtsp_port,
             ctx,
             shutdown: Some(tx),
             task: Some(task),
+            rtsp: Some(rtsp),
             _discovery: discovery,
         })
     }
@@ -363,9 +389,12 @@ pub struct MockServer {
     device_url: String,
     base: String,
     port: u16,
+    rtsp_port: u16,
     ctx: Arc<Ctx>,
     shutdown: Option<oneshot::Sender<()>>,
     task: Option<tokio::task::JoinHandle<()>>,
+    /// The RTSP server. It stops when this is dropped.
+    rtsp: Option<video::rtsp::Server>,
     /// Kept alive so the WS-Discovery responder (if any) shuts down with the
     /// server. `None` unless [`MockServerBuilder::discoverable`] was set.
     _discovery: Option<DiscoveryResponder>,
@@ -379,6 +408,9 @@ impl MockServer {
     pub async fn shutdown(mut self) -> std::io::Result<()> {
         if let Some(discovery) = self._discovery.take() {
             discovery.shutdown().await;
+        }
+        if let Some(rtsp) = self.rtsp.take() {
+            rtsp.shutdown().await;
         }
         if let Some(tx) = self.shutdown.take() {
             let _ = tx.send(());
@@ -422,6 +454,12 @@ impl MockServer {
     /// The bound port.
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// The bound port of the RTSP server. `GetStreamUri` gives the address of
+    /// each profile's video on it.
+    pub fn rtsp_port(&self) -> u16 {
+        self.rtsp_port
     }
 
     /// Access the shared device state (seed / assert).

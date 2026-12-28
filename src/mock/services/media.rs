@@ -122,17 +122,70 @@ pub fn resp_profile(state: &SharedState, operation: &crate::mock::request::Node)
     }
 }
 
-pub fn resp_stream_uri() -> String {
+/// The path every stream address starts with. The profile token follows.
+pub(crate) const STREAM_PATH: &str = "/mock/stream/";
+
+/// The address of the video of the profile a `GetStreamUri` names, or the
+/// fault that says why there is none. `namespace` is that of the service
+/// asked, Media1 or Media2: both give the same address.
+pub(crate) fn stream_uri(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+    namespace: &str,
+) -> Result<String, String> {
+    let want = match operation.optional_child_text(namespace, "ProfileToken") {
+        Ok(Some("")) => return Err(empty_profile_token_fault(crate::mock::fault::Code::Sender)),
+        Ok(token) => token.unwrap_or_default(),
+        Err(error) => return Err(error.to_fault()),
+    };
+    let s = state.read();
+    let profiles = &s.profiles.profiles;
+    let Some(profile) = profiles
+        .iter()
+        .find(|p| !want.is_empty() && p.token == want)
+    else {
+        return Err(resp_soap_fault(
+            "ter:NoProfile",
+            &format!("Profile not found: {want}"),
+        ));
+    };
+    if profile.video_encoder_config_token.is_none() {
+        return Err(resp_soap_fault(
+            "ter:IncompleteConfiguration",
+            &format!("Profile {want} has no video encoder configuration"),
+        ));
+    }
+    // A token may hold anything. In the address it is one path segment.
+    let segment: String = want
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                char::from(byte).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect();
+    Ok(format!("{}{STREAM_PATH}{segment}", state.stream_base))
+}
+
+pub fn resp_stream_uri(state: &SharedState, operation: &crate::mock::request::Node) -> String {
+    let uri = match stream_uri(state, operation, "http://www.onvif.org/ver10/media/wsdl") {
+        Ok(uri) => uri,
+        Err(fault) => return fault,
+    };
     soap(
         r#"xmlns:trt="http://www.onvif.org/ver10/media/wsdl""#,
-        r#"<trt:GetStreamUriResponse>
+        &format!(
+            r#"<trt:GetStreamUriResponse>
           <trt:MediaUri>
-            <tt:Uri>rtsp://127.0.0.1:554/mock/stream</tt:Uri>
+            <tt:Uri>{}</tt:Uri>
             <tt:InvalidAfterConnect>false</tt:InvalidAfterConnect>
             <tt:InvalidAfterReboot>false</tt:InvalidAfterReboot>
             <tt:Timeout>PT0S</tt:Timeout>
           </trt:MediaUri>
         </trt:GetStreamUriResponse>"#,
+            crate::types::xml_escape(&uri)
+        ),
     )
 }
 

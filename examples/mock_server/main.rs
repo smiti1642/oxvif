@@ -50,6 +50,10 @@ async fn main() {
 
     println!("ONVIF mock server listening on {}", server.base_url());
     println!("  ONVIF_URL={}", server.device_url());
+    println!(
+        "  Video: rtsp://127.0.0.1:{}/mock/stream/<ProfileToken>",
+        server.rtsp_port()
+    );
     println!("  Auth: not enforced (credentials optional)");
     println!("  State file: {}", path.display());
     println!();

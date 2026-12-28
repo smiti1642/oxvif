@@ -17,6 +17,7 @@
 | --- | --- |
 | [1. 快速開始](#1-快速開始) | 啟動程序內或 HTTP mock |
 | [1.4. 網路限制](#14-本機端點與探索限制) | 本機 HTTP 端點與 WS-Discovery 的差異 |
+| [1.5. 影像](#15-影像僅-mock-server) | 設定檔的影像在哪個位址、畫面上有什麼 |
 | [2. 請求路由](#2-請求路由) | path、service URL 與 namespace 的分派方式 |
 | [3. Envelope 與 namespace 契約](#3-envelope-與-namespace-契約) | mock 保證的 SOAP/XML 結構 |
 | [4. 驗證](#4-驗證) | 已建模的驗證行為 |
@@ -72,6 +73,7 @@ Server 在背景 task 中執行，並於 `MockServer` 被 drop 時關閉，因�
 | 方法 | 預設值 | 作用 |
 |---|---|---|
 | `.port(u16)` | `0`（ephemeral） | 要繫結的 TCP port |
+| `.rtsp_port(u16)` | `0`（ephemeral） | 提供影像的 RTSP server 所用的 TCP port，見 [§1.5](#15-影像僅-mock-server) |
 | `.bind_ip(Ipv4Addr)` | `127.0.0.1` | HTTP 介面；LAN 存取會暴露測試／控制端點 |
 | `.advertise_ip(Ipv4Addr)` | 明確繫結位址 | URL 使用的本機位址；wildcard 繫結時必填 |
 | `.initial_state(DeviceState)` | factory default | 設定完整初始裝置 |
@@ -106,6 +108,47 @@ HTTP server 仍會啟動，但不可被探索。這些獨立 server 不共用 li
 
 長駐多台設定、明確 LAN 設定、啟動失敗清理及安全限制，請參閱
 [Mock Fleet 指南](mock-fleet_zh.md)。`oxvif serve --mock` 不強制認證，也不回寫設定或狀態檔。
+
+### 1.5 影像（僅 `mock-server`）
+
+`MockServer` 另外在自己的連接埠上提供 RTSP（`MockServer::rtsp_port()`，可用
+`.rtsp_port(...)` 指定）。Media1 與 Media2 的 `GetStreamUri` 會回傳各設定檔在該處的位址：
+
+```text
+rtsp://127.0.0.1:<RTSP 連接埠>/mock/stream/<ProfileToken>
+```
+
+任何 RTSP 播放器都能開啟，`oxvif::stream_probe` 也可以。畫面是一張測試圖：色條、
+主機名稱、設定檔的名稱與 token、尺寸與張數、UTC 時鐘、畫面計數器，以及每張畫面
+移動一格的方塊。因此從畫面就能看出開啟的是哪一路串流，也看得出畫面凍結或延遲。
+
+串流跟隨該設定檔的 video encoder configuration：
+
+| 設定 | 對串流的影響 |
+|---|---|
+| `Resolution` | 畫面尺寸。播放中變更時，串流會以新的 parameter set 與關鍵畫面接續。 |
+| `FrameRateLimit` | 每秒張數，限制在 1 到 60 之間。 |
+| `GovLength` | 兩張關鍵畫面之間的張數。 |
+| `Encoding` | **沒有影響。**畫面一律是 H.264（Constrained Baseline）。設定值維持寫入的內容，畫面上會標示，例如 `set to H265, sent as H.264`。 |
+| `BitrateLimit`、`Quality`、`Profile` | 沒有影響。 |
+
+每條播放中的連線各有自己的畫面與編碼狀態，因此都從關鍵畫面開始。畫面只有單色
+區塊與少量文字，所以不需要真正的編碼器也能維持很小的資料量：預設的 1920x1080、
+每秒 25 張、每 25 張一張關鍵畫面時，一路串流約 2 Mbit/s。
+
+目前不提供的部分：
+
+- RTP 只走 RTSP 連線本身（`RTP/AVP/TCP`，interleaved）。要求 UDP 的 `SETUP` 會得到
+  `461 Unsupported Transport`，播放器會自行改用 TCP 再要求一次。
+- 不驗證身分，設定 `.enforce_auth(true)` 時也一樣。
+- 只有影像，沒有聲音、metadata 或 backchannel。
+- 沒有 video encoder configuration 的設定檔沒有串流：`GetStreamUri` 回傳
+  `ter:IncompleteConfiguration` fault，RTSP 回 `404`。H.264 無法承載的尺寸（零、奇數，
+  或超過 36,864 個 macroblock）同樣回 `404`。
+- 攝影機 clone（`.replay(...)`）重播錄下的 `GetStreamUri` 回應，其中的位址是被錄製的
+  攝影機，不是這個 server。
+- [`MockTransport`](#11-程序內-transportfeature--mock) 沒有 server，回傳
+  `rtsp://127.0.0.1:554/mock/stream/<ProfileToken>`，該位址沒有任何服務。
 
 ---
 
@@ -574,7 +617,7 @@ DeviceIO 的唯一操作是 `GetDigitalInputs`，由 REST simulator 驅動。其
 
 ### 7.2 Media1（48 項操作）
 
-Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 與 `GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。Audio source、output 與 decoder configuration 的單筆讀取（`GetAudioSourceConfiguration` 等）依 `ConfigurationToken` 回傳與 Media2 清單相同的項目，未知 token 會 fault；`GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` 回傳整個目錄；三個 `GetCompatibleAudio…Configurations` 要求存在的 profile，並回傳整個目錄。三個 `GetAudio…ConfigurationOptions` 為整台裝置共用的答案：所有 input、所有 output（level 0–100，不提供 send primacy），以及由編碼器目錄合併而成的 decoder 格式；指定的 configuration 或 profile 必須存在。三個 `SetAudio…Configuration` 寫入 Media2 讀取的同一筆項目；超出 options 的值（未知 input／output、level 超出 0–100、任何 send primacy）會 fault 且不寫入，`UseCount` 為唯讀。Media2 以自己的 shape 提供同樣的 options 與 setter，decoder 格式使用 Media2 的編碼名稱。
+Profile、video source/configuration、video encoder、OSD 與 audio catalog/configuration 均由共享狀態支援。`GetStreamUri` 回傳各 profile 在 RTSP server 上的影像位址（[§1.5](#15-影像僅-mock-server)），與 Media2 相同；未知的 profile 回傳 `ter:NoProfile`，沒有 video encoder 的回傳 `ter:IncompleteConfiguration`。`GetSnapshotUri` 對所有 profile 回傳同一組 canned URI；`GetOSDOptions` 驗證來源後提供共用 static options；`GetServiceCapabilities` 為 static。`SetAudioEncoderConfiguration` 若缺少規範要求的 `Multicast` 或 `SessionTimeout` 會拒絕 request。`GetCompatibleVideoEncoderConfigurations` 要求存在的 profile，並回傳完整的編碼器目錄，與 Media2 依 profile 查詢的 `GetVideoEncoderConfigurations` 相同。Audio source、output 與 decoder configuration 的單筆讀取（`GetAudioSourceConfiguration` 等）依 `ConfigurationToken` 回傳與 Media2 清單相同的項目，未知 token 會 fault；`GetAudioOutputConfigurations`／`GetAudioDecoderConfigurations` 回傳整個目錄；三個 `GetCompatibleAudio…Configurations` 要求存在的 profile，並回傳整個目錄。三個 `GetAudio…ConfigurationOptions` 為整台裝置共用的答案：所有 input、所有 output（level 0–100，不提供 send primacy），以及由編碼器目錄合併而成的 decoder 格式；指定的 configuration 或 profile 必須存在。三個 `SetAudio…Configuration` 寫入 Media2 讀取的同一筆項目；超出 options 的值（未知 input／output、level 超出 0–100、任何 send primacy）會 fault 且不寫入，`UseCount` 為唯讀。Media2 以自己的 shape 提供同樣的 options 與 setter，decoder 格式使用 Media2 的編碼名稱。
 
 `SetSynchronizationPoint` 預設拒絕；Media1 須逐項 opt-in，僅回覆收件，不產生串流效果（§13.5）。
 
@@ -948,6 +991,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 | Response 不使用未宣告 prefix | `every_response_binds_the_prefixes_it_uses` |
 | 選定的 55 組 write／read 配對可 round-trip | `tests/mock_roundtrip.rs`；不涵蓋全部 effectful 操作 |
 | 每個接受 token 的操作都能區分 token，或明確宣告為 blind | `tests/mock_token_discrimination.rs` |
+| 串流位址播放的是 H.264，並跟隨該設定檔的 encoder | `tests/mock_video.rs`，使用真實的 RTSP 連線；每張畫面解碼後與原始取樣完全相同，則由 `src/mock/video/h264/tests.rs` 內的解碼器檢查 |
 | Media1 與 Media2 的共享狀態保持一致 | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor 回應確實不同 | `tests/mock_multi_sensor.rs` |
 | End-to-end flow | `tests/mock_workflow.rs` |
@@ -955,7 +999,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 `tests/mock_schema_shape.rs` 標記為 `#[ignore]`，執行時由 `$OXVIF_ONVIF_SCHEMA` 讀取 repository 外的 ONVIF schema。明確選取執行時，缺少資源即失敗；現在也要求外部 SOAP 1.2 envelope schema。逐節點 namespace 解析與分別執行的 Envelope／payload 檢查涵蓋 Fault 結構，但不驗證全部 XSD 值或錯誤語意。獨立 Windows／Linux CI 已設定使用固定版本的 Xerces 與外部 schema，驗證選定的 224 份 profile／source／rate／encoder／audio／metadata／synchronization／read-selector／event-pull／auth-freshness／OSD-CRUD request／response instance（112 exchanges、60 Actions；詳見[認證新鮮度完成紀錄](done/mock-fidelity-auth-freshness_zh.md)）。此有限 corpus 不涵蓋所有操作；匯出的認證 request 已移除 Security header，因此不驗證該 header；清冊 job 本身不驗證 XML。詳見[驗證檢查點](active/mock-fidelity-schema-preflight_zh.md)。0.15.0 的十項計數均為 0，但這不等同於宣告 mock 已通過 ONVIF conformant 認證；`xs:any` 與全 optional child 等 schema 特性仍可能掩蓋語意錯誤。
 
-目前 55 組 round-trip 全數為 working，無 static 或 known-broken；57 組 token row 中 40 組可區分、17 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
+目前 55 組 round-trip 全數為 working，無 static 或 known-broken；57 組 token row 中 42 組可區分、15 組明確標記為 blind。測試表的每個 row 都宣告意圖，避免已知限制演變成未追蹤的永久盲點。
 
 ---
 
@@ -966,7 +1010,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 `tests/mock_roundtrip.rs` 的 55 組配對已無 `Static` row，但不涵蓋全部 `Set` 或 effectful 操作；§13.5 另列選定的拒絕與 receipt-only stub。仍為 static 的 read family 包括：
 
 - Media2 `GetVideoSourceModes`：所有 `VideoSourceToken` 都回傳同一個 `Mode_1`。
-- 兩種 media service 的 `GetStreamUri` / `GetSnapshotUri`：所有 profile 都回傳同一 URI。
+- 兩種 media service 的 `GetSnapshotUri`：所有 profile 都回傳同一 URI。
 - Media1 `GetOSDOptions`：驗證來源後，各來源共用 static options。Media2 `GetVideoEncoderInstances` 已改為依 source configuration
   選擇合成容量，詳見 §6.2.2，不再列為 static stub。
 
@@ -999,7 +1043,8 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 ### 13.4 未實作的 protocol surface
 
 - HTTP Digest authentication；只支援 WS-Security `PasswordDigest`。
-- RTSP；`GetStreamUri` 只回傳 URI，不提供 media stream。
+- RTSP over UDP、RTSP 驗證，以及聲音、metadata 與 backchannel track。影像串流本身已提供，見
+  [§1.5](#15-影像僅-mock-server)。
 - Media2 `AddConfiguration` 會拒絕 `Metadata`、`Analytics`、`AudioOutput` 與 `AudioDecoder` configuration type，錯誤為 `UnmodelledConfigType-CFG2-5542`。`ProfileEntry` 與 `MediaProfile2` 未提供可觀察這些 binding 的欄位。
 
 ---

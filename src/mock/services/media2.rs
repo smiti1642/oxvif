@@ -182,12 +182,22 @@ pub fn resp_profiles_media2(state: &SharedState, operation: &crate::mock::reques
     )
 }
 
-pub fn resp_stream_uri_media2() -> String {
+pub fn resp_stream_uri_media2(
+    state: &SharedState,
+    operation: &crate::mock::request::Node,
+) -> String {
+    let uri = match media::stream_uri(state, operation, "http://www.onvif.org/ver20/media/wsdl") {
+        Ok(uri) => uri,
+        Err(fault) => return fault,
+    };
     soap(
         r#"xmlns:tr2="http://www.onvif.org/ver20/media/wsdl""#,
-        r#"<tr2:GetStreamUriResponse>
-          <tr2:Uri>rtsp://127.0.0.1:554/mock/h265</tr2:Uri>
+        &format!(
+            r#"<tr2:GetStreamUriResponse>
+          <tr2:Uri>{}</tr2:Uri>
         </tr2:GetStreamUriResponse>"#,
+            crate::types::xml_escape(&uri)
+        ),
     )
 }
 

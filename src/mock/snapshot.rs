@@ -250,7 +250,7 @@ fn format_time(fmt: &str, h: u32, mi: u32, s: u32) -> String {
 // a few hundred millennia in either direction. Plenty for a mock.
 
 /// Returns `(year, month, day, hour, minute, second)` in UTC.
-fn unix_to_utc(secs: i64) -> (i32, u32, u32, u32, u32, u32) {
+pub(crate) fn unix_to_utc(secs: i64) -> (i32, u32, u32, u32, u32, u32) {
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400) as u32;
     let (y, mo, d) = civil_from_days(days);

@@ -130,7 +130,7 @@ const ROWS: &[Row] = rows![
     "media1/source-config"        => Expect::Discriminates, ("VSC_1", "VSC_2"), m1_source_config;
     "media1/profile"              => Expect::Discriminates, ("Profile_1", "Profile_3"), m1_profile;
     "media1/osds"                 => Expect::Discriminates, ("VSC_1", "VSC_2"), m1_osds;
-    "media1/stream-uri"           => Expect::Blind("audit §5 — one canned RTSP URL"), ("Profile_1", "Profile_3"), m1_stream_uri;
+    "media1/stream-uri"           => Expect::Discriminates, ("Profile_1", "Profile_3"), m1_stream_uri;
     "media1/snapshot-uri"         => Expect::Blind("audit §5 — one canned URL"), ("Profile_1", "Profile_3"), m1_snapshot_uri;
     "media1/osd-options"          => Expect::Blind("audit §5 — static"), ("VSC_1", "VSC_2"), m1_osd_options;
     "media1/compatible-encoders"  => Expect::Blind("R35 — the whole catalogue, as Media2 answers"), ("Profile_1", "Profile_3"), m1_compatible_encoders;
@@ -157,7 +157,7 @@ const ROWS: &[Row] = rows![
     "media2/encoder-config"       => Expect::Discriminates, ("VEC_1", "VEC_3"), m2_encoder_config;
     "media2/source-options"       => Expect::Discriminates, ("VSC_1", "VSC_2"), m2_source_options;
     "media2/encoder-instances"    => Expect::Discriminates, ("VSC_1", "VSC_2"), m2_encoder_instances;
-    "media2/stream-uri"           => Expect::Blind("audit §5 — one canned URL"), ("Profile_1", "Profile_3"), m2_stream_uri;
+    "media2/stream-uri"           => Expect::Discriminates, ("Profile_1", "Profile_3"), m2_stream_uri;
     "media2/video-source-modes"   => Expect::Blind("audit §5 — static"), ("VS_1", "VS_2"), m2_video_source_modes;
     "media2/metadata-config"      => Expect::Discriminates, ("MetaConf_1", "MetaConf_2"), m2_metadata_config;
     "media2/metadata-options"     => Expect::Discriminates, ("MetaConf_1", "MetaConf_2"), m2_metadata_options;
@@ -751,7 +751,7 @@ async fn every_token_taking_operation_matches_its_declared_expectation() {
         .count();
     assert_eq!(
         (ROWS.len(), declared_discriminating),
-        (57, 40),
+        (57, 42),
         "the table's shape changed (rows, declared-Discriminates). If that was \
          deliberate, update this expectation **and** the counts in \
          docs/mock-server.md §12, docs/mock-server_zh.md §12 and \

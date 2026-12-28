@@ -27,6 +27,7 @@ omission is a bug, a documented one is a design decision.**
 | --- | --- |
 | [1. Quick start](#1-quick-start) | How do I run the in-process or HTTP mock? |
 | [1.4. Networking limits](#14-local-endpoints-and-discovery-limitations) | Local HTTP endpoints versus WS-Discovery |
+| [1.5. Video](#15-video-mock-server-only) | Where is the video of a profile, and what does it show? |
 | [2. Request routing](#2-request-routing) | How are paths, service URLs, and namespaces dispatched? |
 | [3. Envelope and namespace contract](#3-envelope-and-namespace-contract) | What SOAP/XML shape does the mock guarantee? |
 | [4. Authentication](#4-authentication) | Which authentication behavior is modeled? |
@@ -88,6 +89,7 @@ binds `127.0.0.1:0`; use `MockServer::builder().port(8080)` for a fixed port
 | Method | Default | Effect |
 |---|---|---|
 | `.port(u16)` | `0` (ephemeral) | TCP port to bind. |
+| `.rtsp_port(u16)` | `0` (ephemeral) | TCP port of the RTSP server that serves video; see [§1.5](#15-video-mock-server-only). |
 | `.bind_ip(Ipv4Addr)` | `127.0.0.1` | HTTP interface; LAN access exposes test/control endpoints. |
 | `.advertise_ip(Ipv4Addr)` | concrete bind address | Local address used in URLs; required for wildcard binding. |
 | `.initial_state(DeviceState)` | factory defaults | Seed the whole device. |
@@ -127,6 +129,54 @@ For persistent configurable fleets, explicit LAN setup, startup rollback and
 security limitations, see the [Mock Fleet guide](mock-fleet.md). `oxvif serve
 --mock` leaves authentication unenforced and never rewrites configuration or
 state files.
+
+### 1.5 Video (`mock-server` only)
+
+A `MockServer` also listens for RTSP, on a port of its own
+(`MockServer::rtsp_port()`, set with `.rtsp_port(...)`). `GetStreamUri` of
+Media1 and of Media2 gives each profile its address there:
+
+```text
+rtsp://127.0.0.1:<RTSP port>/mock/stream/<ProfileToken>
+```
+
+Any RTSP player opens it, and so does `oxvif::stream_probe`. What it shows is a
+test picture: colour bars, the hostname, the name and token of the profile, the
+size and rate, a clock in UTC, a counter of pictures and a marker that moves one
+step a picture. So a viewer shows which stream it opened, and a frozen picture
+or a delay can be seen.
+
+The stream follows the video encoder configuration of its profile:
+
+| Setting | Effect on the stream |
+|---|---|
+| `Resolution` | The size of the picture. When it changes while a stream plays, the stream goes on with new parameter sets and a key picture. |
+| `FrameRateLimit` | Pictures a second, kept between 1 and 60. |
+| `GovLength` | Pictures from one key picture to the next. |
+| `Encoding` | **None.** The picture is always H.264, Constrained Baseline. The setting stays as it was written, and the picture says so: `set to H265, sent as H.264`. |
+| `BitrateLimit`, `Quality`, `Profile` | None. |
+
+A playing connection has its own picture and its own encoder, so it starts with
+a key picture. The picture is plain areas and a little text, which is what
+keeps it small without a real encoder: at the default 1920x1080, 25 pictures a
+second and a key picture every 25, a stream is about 2 Mbit/s.
+
+What it does not do:
+
+- RTP goes over the RTSP connection only (`RTP/AVP/TCP`, interleaved). A `SETUP`
+  that asks for UDP gets `461 Unsupported Transport`, and a player then asks
+  again for TCP by itself.
+- No authentication, with `.enforce_auth(true)` too.
+- Video only: no audio, metadata or backchannel.
+- A profile without a video encoder configuration has no stream. `GetStreamUri`
+  faults with `ter:IncompleteConfiguration` and RTSP answers `404`. A size
+  H.264 cannot carry gets `404` as well: zero, odd, or more than 36,864
+  macroblocks.
+- A camera clone (`.replay(...)`) replays the recorded `GetStreamUri` answer,
+  which names the recorded camera and not this server.
+- [`MockTransport`](#11-in-process-transport-feature--mock) has no server. It
+  answers `rtsp://127.0.0.1:554/mock/stream/<ProfileToken>`, where nothing
+  listens.
 
 ---
 
@@ -825,7 +875,8 @@ lowercase `deviceio`; the elements are in `…/ver10/deviceIO/wsdl`. Shares one
 | `GetCompatibleVideoEncoderConfigurations` | ● | Requires an existing profile; answers the whole encoder catalogue, as Media2's profile-scoped `GetVideoEncoderConfigurations` does. |
 | `AddVideoEncoderConfiguration`, `RemoveVideoEncoderConfiguration`, `AddVideoSourceConfiguration`, `RemoveVideoSourceConfiguration` | ● | Profile bindings, visible to Media2. |
 | `GetOSD`, `GetOSDs`, `SetOSD`, `CreateOSD`, `DeleteOSD` | ● **T** | |
-| `GetStreamUri`, `GetSnapshotUri` | ○ | One canned URI for every profile. |
+| `GetStreamUri` | ● **T** | The address of the profile's video on the RTSP server ([§1.5](#15-video-mock-server-only)), the same as Media2 gives. An unknown profile faults with `ter:NoProfile`, one without a video encoder with `ter:IncompleteConfiguration`. |
+| `GetSnapshotUri` | ○ | One canned URI for every profile. |
 | `GetAudioSources`, `GetAudioSourceConfigurations`, `GetAudioEncoderConfigurations`, `GetAudioOutputConfigurations`, `GetAudioDecoderConfigurations` | ● | Whole-catalogue reads. |
 | `GetAudioSourceConfiguration`, `GetAudioOutputConfiguration`, `GetAudioDecoderConfiguration` | ● **T** | Per configuration, rendering the entry Media2 lists; unknown token faults. |
 | `GetCompatibleAudioSourceConfigurations`, `GetCompatibleAudioOutputConfigurations`, `GetCompatibleAudioDecoderConfigurations` | ● | Require an existing profile; answer the whole catalogue. |
@@ -851,7 +902,8 @@ attribute policy remain part of the unfinished validation programme.
 | `GetMetadataConfigurations` | ● **T** | Scoped configuration/profile selectors; unknown references fault (§6.4, AM1). |
 | `GetMetadataConfigurationOptions` | ● **T** | Addressed read — no match **faults**. |
 | `SetMetadataConfiguration` | ● | Unknown token faults. |
-| `GetStreamUri`, `GetSnapshotUri` | ○ | |
+| `GetStreamUri` | ● **T** | As Media1. |
+| `GetSnapshotUri` | ○ | |
 | `GetVideoEncoderInstances` | ● **T** | Source-configuration-selected synthetic capacity; §6.2.2. |
 | `GetAudioSourceConfigurations`, `GetAudioEncoderConfigurations`, `GetAudioOutputConfigurations`, `GetAudioDecoderConfigurations` | ● | Same state Media1 serves, in Media2's shapes. |
 | `GetAudioEncoderConfigurationOptions` | ● **T** | Media2's **flat** nesting — §6.5. |
@@ -1501,6 +1553,7 @@ check whether it is pinned or incidental.
 | No response uses an undeclared prefix | `every_response_binds_the_prefixes_it_uses` |
 | The 55 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
 | Every token-taking operation either discriminates or is declared blind (57 rows) | `tests/mock_token_discrimination.rs` |
+| A stream address plays H.264 that follows the encoder of its profile | `tests/mock_video.rs`, over a real RTSP connection. That every picture decodes to the samples it was made from is checked by the decoder in `src/mock/video/h264/tests.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |
@@ -1544,7 +1597,7 @@ The two tables are the important ones. Each row **declares its intent** —
 and **all arms are asserted**. Wire a declared stub up and the test goes red
 telling you to move the row, so the list cannot rot into a permanent blind
 spot. Current state: 55 round-trip pairs (**55** working, **0** static, 0
-known-broken) and 57 token rows (40 discriminating, 17 blind).
+known-broken) and 57 token rows (42 discriminating, 15 blind).
 
 **All 55 selected write/read pairs round-trip.** The last two static rows were
 audio encoder configurations; other effectful operations are outside that table. Both
@@ -1578,7 +1631,7 @@ refusals and receipt-only stubs. The table below concerns static reads.
 | Family | What is missing |
 |---|---|
 | **Media2 `GetVideoSourceModes`** | Static — one mode (`Mode_1`) for every `VideoSourceToken`. `SetVideoSourceMode` is **not** a stub: it faults, see below. |
-| **`GetStreamUri` / `GetSnapshotUri`**, both services | One canned URI for every profile. A real device gives each profile its own. |
+| **`GetSnapshotUri`**, both services | One canned URI for every profile. A real device gives each profile its own. |
 | **Media1 `GetOSDOptions`** | Source identity is validated; every modeled source shares the same static option values. |
 
 ### 13.2 Fidelity gaps — a parser field nothing feeds
@@ -1662,7 +1715,8 @@ Audit §6.
 ### 13.4 Protocol surface not implemented
 
 - HTTP Digest authentication (WS-Security `PasswordDigest` only).
-- RTSP. `GetStreamUri` returns a URI; nothing serves media at it.
+- RTSP over UDP, RTSP authentication, and audio, metadata and backchannel
+  tracks. The video stream itself is served: [§1.5](#15-video-mock-server-only).
 - `Metadata`, `Analytics`, `AudioOutput` and `AudioDecoder` configuration types
   are rejected by Media2 `AddConfiguration` with
   `UnmodelledConfigType-CFG2-5542`, because `ProfileEntry` has no slot for them

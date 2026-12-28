@@ -37,6 +37,12 @@
 //!   let client = oxvif::OnvifClient::new(server.device_url());
 //!   ```
 //!
+//!   It serves video as well, over RTSP on a second port. `GetStreamUri` gives
+//!   each profile its address there, and what plays is a test picture in H.264
+//!   that follows the size, rate and GOP length of the profile's video encoder.
+//!   `docs/mock-server.md` §1.5 says what the picture shows and what the
+//!   server does not do.
+//!
 //! State is in-memory; the library never writes to disk. Opt into persistence
 //! via [`MockState::set_on_change`].
 //! Hooks receive mutation snapshots after the state lock is released. Reentrant
@@ -251,6 +257,8 @@ mod request_log;
 mod server;
 #[cfg(feature = "mock-server")]
 mod snapshot;
+#[cfg(feature = "mock-server")]
+mod video;
 
 pub use policy::AckOnlyOperation;
 pub use responder::{Chain, RequestCtx, Responder};

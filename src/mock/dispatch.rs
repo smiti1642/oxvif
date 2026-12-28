@@ -241,7 +241,7 @@ fn dispatch_media(
         "GetProfile" => media::resp_profile(state, operation),
         "CreateProfile" => media::handle_create_profile(state, operation, effect),
         "DeleteProfile" => media::handle_delete_profile(state, operation, effect),
-        "GetStreamUri" => media::resp_stream_uri(),
+        "GetStreamUri" => media::resp_stream_uri(state, operation),
         "GetSnapshotUri" => media::resp_snapshot_uri(base),
         "SetSynchronizationPoint" => {
             media::handle_set_synchronization_point(state, operation, false)
@@ -372,7 +372,7 @@ fn dispatch_media2(
         "RemoveConfiguration" => {
             media2::handle_remove_configuration_media2(state, body, operation, effect)
         }
-        "GetStreamUri" => media2::resp_stream_uri_media2(),
+        "GetStreamUri" => media2::resp_stream_uri_media2(state, operation),
         "GetSnapshotUri" => media2::resp_snapshot_uri_media2(base),
         "SetSynchronizationPoint" => {
             media::handle_set_synchronization_point(state, operation, true)

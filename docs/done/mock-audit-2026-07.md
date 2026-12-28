@@ -129,6 +129,11 @@ are the "before" picture the rest of this document reasons about.
   discriminate between the two static configurations `VAC_1` and `VAC_2`; the
   two supported catalogues are blind by design, one engine serving both.
 
+  After the mock gained an RTSP server (2026-12-28): **57 token rows, 42
+  discriminating and 15 blind**. `GetStreamUri` of both media services moved
+  from blind to discriminating: each profile has the address of its own video.
+  `GetSnapshotUri` stays blind.
+
   *Correction.* This line read "40 round-trip … 5 declared stubs" until the
   Storage work, which does not sum to 47 and was simply wrong; the figure was
   42. It went unnoticed because no test asserts the prose — the floor in

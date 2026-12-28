@@ -57,7 +57,10 @@ serde = ["dep:serde"]
 # `mock` gives the zero-network `MockTransport`; `mock-server` adds a real
 # bound-port `MockServer` (pulls axum).
 mock = ["dep:serde"]
-mock-server = ["mock", "dep:axum", "dep:serde_json", "tokio/rt-multi-thread"]
+mock-server = [
+    "mock", "dep:axum", "dep:serde_json", "dep:rtsp-types",
+    "tokio/rt-multi-thread", "tokio/io-util",
+]
 # Fast ONVIF health / conformance check (HealthCheck) for a target device.
 # Pure library code over OnvifSession. Pulls serde + serde_json for the
 # `HealthReport::to_json` / `to_json_pretty` outputs that drive `--json` and
@@ -140,6 +143,9 @@ dirs    = "7"
 # `tests/interoperability_corpus.rs` is gated on `metamorph` alone, so it cannot
 # rely on the optional `tempfile` that only `recording-download` turns on.
 tempfile = "3"
+# Reads back the H.264 headers the mock writes, with a parser that shares no
+# code with the writer (`src/mock/video/h264/tests.rs`).
+h264-reader = "0.10"
 
 # The mock_server example is now a thin wrapper over `oxvif::mock::MockServer`.
 [[example]]

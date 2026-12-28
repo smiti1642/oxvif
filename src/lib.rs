@@ -294,7 +294,11 @@
 //! like that of a camera, to look at the simulated device and change it by hand.
 //! HTTP defaults to loopback. The command `oxvif serve --mock` of the `oxvif-cli`
 //! crate adds TOML configuration for multiple devices, explicit LAN access and
-//! optional shared, unscoped discovery. It provides no RTSP streams.
+//! optional shared, unscoped discovery.
+//! A `MockServer` also has video: `GetStreamUri` gives each profile an RTSP
+//! address on the mock, and a player that opens it gets H.264 with a test
+//! picture that follows the encoder settings of the profile. RTP goes over the
+//! RTSP connection only.
 //! Synthetic requests share bounded XML and operation-identity checks; full
 //! field fidelity remains separate from that validation. HTTP checks SOAP
 //! Content-Type/UTF-8 representation before dispatch and maps recognized SOAP

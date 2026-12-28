@@ -4,7 +4,8 @@
 
 `oxvif serve --mock` 以單一前景程序執行多台獨立的 ONVIF 測試設備，使用同一個 IPv4 位址及
 不同 HTTP 埠。同一個程序也以 HTTP/JSON 提供這些設備，見 [HTTP 服務指南](http-service_zh.md)。
-不提供 RTSP 串流或正式環境安全邊界。
+每台設備另外以 RTSP 提供測試畫面，連接埠由作業系統指派，並由 `GetStreamUri` 回報，見
+[影像](mock-server_zh.md#15-影像僅-mock-server)。不提供正式環境安全邊界。
 
 在 0.19 以前，這是名為 `mock_fleet_serve` 的 Rust 範例。原有的 manifest 仍可使用，但有一項差異：
 設備 ID 現在就是 registry ID，因此不接受大寫字母和句點。
@@ -119,8 +120,8 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
   listener；共用且啟動失敗即停止的路徑請使用 `FleetBuilder::discoverable`。
 - 函式庫使用者可透過 `FleetBuilder::member` 設定成員、`Fleet::device_urls`
   取得端點，並等待 `Fleet::shutdown`。HTTP 預設仍為 loopback。
-- 不提供 RTSP／影片產生、HTTP Digest、多品牌 Metamorph 設定、多主機 IP 管理
-  或長時間穩定性保證。其他 Mock 真實度限制仍適用，詳見 [Mock 參考](mock-server_zh.md)。
+- 設定檔無法指定設備的 RTSP 連接埠，RTSP 也不要求登入。不提供 HTTP Digest、
+  多品牌 Metamorph 設定、多主機 IP 管理或長時間穩定性保證。其他 Mock 真實度限制仍適用，詳見 [Mock 參考](mock-server_zh.md)。
 
 ## 驗證
 

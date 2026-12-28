@@ -1919,7 +1919,13 @@ pub struct MockState {
     pub(crate) masks: std::sync::Mutex<super::services::masks::MaskState>,
     pub(crate) searches: std::sync::Mutex<super::services::recording::search::SearchRuntime>,
     pub(crate) exports: std::sync::Mutex<super::services::recording::export::ExportRuntime>,
+    /// Where video is served, as `rtsp://<host>:<port>`. A `MockServer` sets it
+    /// to its own RTSP server; without one nothing listens there.
+    pub(crate) stream_base: String,
 }
+
+/// The address a camera serves RTSP at by default. Nothing listens there.
+const NO_STREAM_SERVER: &str = "rtsp://127.0.0.1:554";
 
 /// Internal alias so service handlers keep reading `&SharedState` unchanged.
 pub type SharedState = MockState;
@@ -1935,6 +1941,7 @@ impl MockState {
             masks: Default::default(),
             searches: Default::default(),
             exports: Default::default(),
+            stream_base: NO_STREAM_SERVER.into(),
         }
     }
 
@@ -1948,6 +1955,7 @@ impl MockState {
             masks: Default::default(),
             searches: Default::default(),
             exports: Default::default(),
+            stream_base: NO_STREAM_SERVER.into(),
         }
     }
 
