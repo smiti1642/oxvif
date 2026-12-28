@@ -1,6 +1,6 @@
 # 模擬攝影機影像計畫
 
-2026-12-28 依 `develop` 的 `4f75046` 走訪。**狀態：V0、V1、V2 與 V4 已完成；V5 與 V3 尚未開始。** V4 排在 V3 之前，原因見[階段](#階段)。
+2026-12-28 依 `develop` 的 `4f75046` 走訪。**狀態：V0、V1、V2、V4 與 V5 已完成；V3 尚未開始。** V4 排在 V3 之前，原因見[階段](#階段)。
 
 ## 目標
 
@@ -217,15 +217,41 @@ V2 的範圍比原訂多了 `PAUSE` 與 TCP 連線的閒置逾時（未播放 60
 兩次都少一張（檔尾的最後一張、串流開始後的第 13 張），整合測試確認伺服器每一張都有送出，
 少的那張是 VLC 轉檔輸出時丟掉的；V2 的測試畫面也有同樣現象（4 秒 99 張）。
 
+**改壞檢查：**逐一改壞 36 處（讀取器 15、循環播放與時間 7、H.265 封包 2、SDP 5、接線 4，
+以及因程式搬動而重驗的測試畫面路徑 3），每一處都讓至少一個測試失敗。
+
 **沒有驗證的部分：**H.265 只由測試依 RFC 7798 檢查封包與 SDP，這台機器上沒有 HEVC 的
-檔案或編碼器，沒有用解碼器實際播放過。真實攝影機或手機錄下的檔案也還沒試過。
+檔案或編碼器，沒有用解碼器實際播放過。真實攝影機或手機錄下的檔案也還沒試過。三個上限
+（畫面數、單張畫面大小、索引大小）沒有測試。
 
-### V5 CLI、設定頁面、文件與實測
+### V5 CLI、設定頁面、文件與實測（已完成，OxDM 除外）
 
-- [ ] fleet 設定檔的 `rtsp_port` 與影片檔。
-- [ ] 設定頁面顯示串流位址。
-- [ ] `docs/mock-server.md`、`docs/mock-fleet.md` 與中文版，`CHANGELOG.md`，`src/lib.rs`。
-- [ ] 用 VLC 與 OxDM 實測；記錄試過哪些用戶端。
+- [x] fleet 設定檔的 `rtsp_port` 與 `video_file`
+      （[`fleet.rs`](../../crates/oxvif-cli/src/serve/fleet.rs)）。相對路徑以 manifest 所在
+      目錄為基準，與 `state_file` 相同。HTTP 與 RTSP 的埠取自同一組 TCP 埠，所以
+      `rtsp_port` 不能與任何裝置的 `port` 或 `rtsp_port` 相同，也不能與自己的 `port` 相同。
+      影片檔無法播放時，`oxvif serve --mock` 不啟動，訊息包含檔案路徑與原因。
+- [x] 設定頁面在畫面下方顯示所選 profile 的 RTSP 位址，並說明播放器會收到什麼：測試
+      畫面、指定名稱的影片檔，或 `404`（測試畫面無法使用該編碼器的尺寸）。資料來自
+      `GET /mock/web/state` 的 `meta.streams` 與 `meta.video_file`；頁面只顯示檔名，不顯示
+      所在目錄。影片來源仍不能從頁面修改（D4）。
+- [x] `docs/mock-server.md`、`docs/mock-fleet.md` 與中文版，`CHANGELOG.md`。`src/lib.rs` 的
+      說明已在 V2 與 V4 更新，這一階段沒有新的函式庫 API。
+- [x] 用 VLC 實測，結果見下。
+- [ ] 用 OxDM 實測。OxDM 的 RTSP 播放經由 go2rtc，需要操作它的視窗，這一輪沒有做。
+
+**實測（`oxvif serve --mock`，VLC 3.0.21，軟體解碼）：**manifest 有兩台裝置，一台指定
+`rtsp_port = 18554` 與 `video_file`（V4 的 640×360 測試檔），另一台都不指定。
+
+| 項目 | 結果 |
+| --- | --- |
+| 指定影片檔的裝置，VLC 開啟 `rtsp://127.0.0.1:18554/mock/stream/Profile_1` 7 秒 | 174 張畫面，每一張都與檔案中的畫面逐位元組相同，順序 0–11、13–99、0–74，與 V4 直接用函式庫時相同 |
+| 未指定的裝置，位址取自設定頁面的 `meta.streams`，VLC 開啟 `Profile_2`（704×480、15 fps）5 秒 | 75 張畫面，尺寸與張數都符合該編碼器的設定 |
+| 兩台裝置的設定頁面（瀏覽器） | 畫面下方分別顯示「A player opens rtsp://127.0.0.1:18554/mock/stream/Profile_1 and gets the video file yard.mp4, whatever the encoder is set to.」與「…and gets a moving H.264 test picture at the size and rate of the encoder.」；主控台沒有錯誤 |
+
+**改壞檢查：**逐一改壞 16 處（manifest 6、頁面資料 6、位址 1、頁面腳本 3）。15 處讓至少
+一個測試失敗；「有影片檔時不顯示檔名」一處原本沒有測試失敗，因為腳本測試只驗了一種
+組合，補上後重跑該項，測試失敗。
 
 ## 已決定的事
 

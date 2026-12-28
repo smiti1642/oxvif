@@ -4100,7 +4100,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1545
+// docs/mock-server.md:1547
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4109,7 +4109,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1545(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1547(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 server.device().modify(|s| {
     s.info.model = "MyCam-4K".into();
@@ -4122,7 +4122,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1557
+// docs/mock-server.md:1559
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4131,7 +4131,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1557(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1559(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let state: DeviceState = serde_json::from_str(&saved)?;   // `serde` feature
 let server = MockServer::builder().initial_state(state).start().await?;
@@ -4142,7 +4142,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1567
+// docs/mock-server.md:1569
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4151,7 +4151,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1567(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1569(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let server = MockServer::builder()
     .on_change(Arc::new(|s: &DeviceState| { /* write to disk */ }))
@@ -4163,7 +4163,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server.md:1804
+// docs/mock-server.md:1806
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4172,7 +4172,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_md_l1804() -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_md_l1806() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::mock::{AckOnlyOperation, MockTransport};
 
@@ -4300,7 +4300,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server_zh.md:981
+// docs/mock-server_zh.md:982
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4309,7 +4309,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_zh_md_l981(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_zh_md_l982(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 server.device().modify(|s| {
     s.info.model = "MyCam-4K".into();
@@ -4322,7 +4322,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server_zh.md:992
+// docs/mock-server_zh.md:993
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4331,7 +4331,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_zh_md_l992(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_zh_md_l993(server: &MockServer, saved: String) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let state: DeviceState = serde_json::from_str(&saved)?;   // `serde` feature
 let server = MockServer::builder().initial_state(state).start().await?;
@@ -4342,7 +4342,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server_zh.md:1001
+// docs/mock-server_zh.md:1002
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4351,7 +4351,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_zh_md_l1001(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_zh_md_l1002(server: &MockServer) -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 let server = MockServer::builder()
     .on_change(Arc::new(|s: &DeviceState| { /* write to disk */ }))
@@ -4363,7 +4363,7 @@ fn main() {}
 ```
 
 ```rust
-// docs/mock-server_zh.md:1110
+// docs/mock-server_zh.md:1111
 use std::sync::Arc;
 use oxvif::*;
 use oxvif::health::*;
@@ -4372,7 +4372,7 @@ use oxvif::mock::*;
 use oxvif::soap::*;
 use oxvif::transport::*;
 #[allow(non_snake_case, unnameable_test_items)]
-async fn docs_mock_server_zh_md_l1110() -> Result<(), Box<dyn std::error::Error>> {
+async fn docs_mock_server_zh_md_l1111() -> Result<(), Box<dyn std::error::Error>> {
 let _ = {
 use oxvif::mock::{AckOnlyOperation, MockTransport};
 

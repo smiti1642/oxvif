@@ -18,6 +18,11 @@ import { diff, equal } from './patch.mjs';
  * @property {boolean} replays_recording
  * @property {number} uptime_s
  * @property {number} unix_time
+ * @property {{ profile: string, address: string, plays: boolean }[]} streams
+ *   The profiles that have a stream address. `plays` is false where the test
+ *   picture cannot have the size of the encoder.
+ * @property {string | null} video_file The file that plays in place of the
+ *   test picture.
  */
 
 /** @typedef {{ state: DeviceState, meta: Meta }} Snapshot */

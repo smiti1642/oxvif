@@ -967,6 +967,71 @@ async fn a_file_plays_on_the_profiles_that_have_a_stream_address() {
     }
 }
 
+/// What the settings page is told about the streams of a camera.
+async fn streams_on_the_page(server: &MockServer) -> serde_json::Value {
+    let address = server.base_url().trim_start_matches("http://");
+    let mut connection = TcpStream::connect(address).await.expect("the camera");
+    let request =
+        format!("GET /mock/web/state HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    connection.write_all(request.as_bytes()).await.expect("ask");
+    let mut answer = String::new();
+    connection
+        .read_to_string(&mut answer)
+        .await
+        .expect("an answer");
+    let (head, body) = answer.split_once("\r\n\r\n").expect("a body");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let mut document: serde_json::Value = serde_json::from_str(body).expect("JSON");
+    document["meta"].take()
+}
+
+#[tokio::test]
+async fn the_settings_page_is_told_where_each_stream_is_and_what_plays() {
+    let mut state = DeviceState::default();
+    // A size the test picture cannot have, and a profile without a stream.
+    state.video_encoders[0].width = 1281;
+    let unsized_encoder = state.video_encoders[0].token.clone();
+    state.profiles.profiles[1].video_encoder_config_token = None;
+    let silent = state.profiles.profiles[1].token.clone();
+    let profiles = state.profiles.profiles.clone();
+
+    let file = movie::Movie::plain(vec![stored(1, &[0x65], &[50], true)]);
+    let directory = tempfile::tempdir().expect("a directory");
+    let on_disk = directory.path().join("yard-91.mp4");
+    std::fs::write(&on_disk, file.bytes()).expect("write it");
+
+    for film in [None, Some("yard-91.mp4")] {
+        let mut builder = MockServer::builder().initial_state(state.clone());
+        if film.is_some() {
+            builder = builder.video_file(&on_disk);
+        }
+        let server = builder.start().await.expect("start mock server");
+        let session = OnvifSession::builder(server.device_url()).build().await;
+        let session = session.expect("build session");
+
+        let mut expected = Vec::new();
+        for profile in profiles.iter().filter(|profile| profile.token != silent) {
+            let fits = profile.video_encoder_config_token.as_deref() != Some(&*unsized_encoder);
+            expected.push(serde_json::json!({
+                "profile": profile.token,
+                "address": stream_address(&session, &profile.token).await,
+                "plays": film.is_some() || fits,
+            }));
+        }
+        assert!(expected.iter().any(|stream| stream["plays"] == false) || film.is_some());
+        assert!(expected.len() > 1, "the fixture needs two streams");
+
+        let meta = streams_on_the_page(&server).await;
+        assert_eq!(
+            meta["streams"],
+            serde_json::Value::Array(expected),
+            "{film:?}"
+        );
+        // The name only: the directory is not the business of who opens the page.
+        assert_eq!(meta["video_file"], serde_json::json!(film));
+    }
+}
+
 #[tokio::test]
 async fn a_file_that_cannot_be_played_stops_the_camera_from_starting() {
     let mut notes = tempfile::NamedTempFile::new().expect("a temporary file");

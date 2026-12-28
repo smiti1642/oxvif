@@ -944,7 +944,7 @@ digital-input 端點相同。
 ### 10.4 設定頁面（僅 `mock-server`）
 
 用瀏覽器開啟 mock 攝影機的位址（`server.base_url()`）。Mock 和真的攝影機一樣提供設定頁面：即時畫面
-（內容是測試圖樣），以及識別資訊、網路、DNS、連接埠、影像編碼、影像設定、OSD、PTZ 位置與預設點、
+（內容是測試圖樣，下方列出各 profile 的 RTSP 位址），以及識別資訊、網路、DNS、連接埠、影像編碼、影像設定、OSD、PTZ 位置與預設點、
 警報輸入與輸出、使用者、時間等設定頁。在頁面上儲存的值，就是下一次 ONVIF 讀取得到的值；event
 subscription 不受影響。頁面也能觸發警報輸入、排入 Fault、查看請求紀錄、匯出與匯入完整狀態，以及回到
 server 啟動時的狀態。
@@ -954,7 +954,7 @@ server 啟動時的狀態。
 | Endpoint | Method | 作用 |
 |---|---|---|
 | `/` | GET | 頁面本身。 |
-| `/mock/web/state` | GET | `{"state": …, "meta": …}`：`DeviceState` 的 JSON，以及 server 的 `address`、`version`、`auth_enforced`、`records_requests`、`replays_recording`、`uptime_s`、`unix_time`。 |
+| `/mock/web/state` | GET | `{"state": …, "meta": …}`：`DeviceState` 的 JSON，以及 server 的 `address`、`version`、`auth_enforced`、`records_requests`、`replays_recording`、`uptime_s`、`unix_time`，各個有串流的 profile（`streams`：`profile`、`address`，以及 `plays`，RTSP 會回 `404` 時為 `false`），與播放中的影片檔名稱（`video_file`，沒有時為 `null`）。 |
 | `/mock/web/state` | PATCH | 對狀態套用 JSON merge patch（RFC 7396）：物件逐欄合併，陣列整個取代。結果不是合法狀態時不做任何變更，回傳 `422` 與原因。 |
 | `/mock/web/state` | PUT | 完整狀態。攝影機的行為如同以該狀態重新開機，與 `MockState::replace` 相同。 |
 | `/mock/web/reset` | POST | 回到啟動時的狀態，並清除等待中的 Fault 與請求紀錄。 |
@@ -964,7 +964,8 @@ server 啟動時的狀態。
 和 `/admin` 一樣，**頁面不需要登入**，即使 server 對 ONVIF 請求強制驗證也是如此。狀態文件是這個 oxvif
 版本的內部模型，任何版本都可能改變。重播錄製內容的攝影機分身，只有未被錄到的部分會反映變更，頁面上
 會註明。頁面上的畫面是靜態的測試圖樣，每個 profile 都相同。各 profile 的影像在其 RTSP 位址播放
-（[§1.5](#15-影像僅-mock-server)），瀏覽器無法開啟該位址。
+（[§1.5](#15-影像僅-mock-server)），瀏覽器無法開啟該位址。頁面會在畫面下方列出該位址，並說明播放器
+會收到什麼：測試畫面、指定名稱的影片檔，或 `404`。
 
 Mock 有了頁面，就會和其他網站一起開在瀏覽器裡。因此上述端點與 [10.2](#102-http-api僅-mock-server) 的端點，
 遇到瀏覽器標示為「由其他網站的頁面送出」的寫入請求（`POST`、`PUT`、`PATCH`、`DELETE`）時會回傳 `403`；

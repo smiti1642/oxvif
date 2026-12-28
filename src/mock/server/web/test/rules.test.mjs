@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { filled, parseNumber } from '../js/controls.mjs';
-import { describeProfile } from '../js/live.mjs';
+import { describeProfile, describeStream } from '../js/live.mjs';
 import { freePresetNumber } from '../js/pages/ptz.mjs';
 import { userProblem } from '../js/pages/security.mjs';
 
@@ -63,4 +63,37 @@ test('a profile is described by the encoder it uses', () => {
   );
   assert.match(describeProfile({ name: 'bare-77', token: 'P3' }, encoders), /^bare-77 \(P3\): no video encoder\./);
   assert.equal(describeProfile(undefined, encoders), 'The camera has no profile.');
+});
+
+test('a stream is described by its address and by what a player gets there', () => {
+  const meta = {
+    streams: [
+      { profile: 'P1', address: 'rtsp://127.0.0.1:8554/mock/stream/P1', plays: false },
+      { profile: 'P 2', address: 'rtsp://127.0.0.1:8554/mock/stream/P%202', plays: true },
+    ],
+    video_file: null,
+  };
+  assert.deepEqual(describeStream({ token: 'P 2' }, /** @type {any} */ (meta)), {
+    address: 'rtsp://127.0.0.1:8554/mock/stream/P%202',
+    gets: 'a moving H.264 test picture at the size and rate of the encoder',
+  });
+  assert.deepEqual(describeStream({ token: 'P1' }, /** @type {any} */ (meta)), {
+    address: 'rtsp://127.0.0.1:8554/mock/stream/P1',
+    gets: '404 Not Found, because the test picture cannot have the size of this encoder',
+  });
+  // A file plays whatever the encoder is set to, so every stream plays it.
+  const streams = meta.streams.map((stream) => ({ ...stream, plays: true }));
+  const film = { streams, video_file: 'yard-81.mp4' };
+  for (const [token, address] of [
+    ['P1', 'rtsp://127.0.0.1:8554/mock/stream/P1'],
+    ['P 2', 'rtsp://127.0.0.1:8554/mock/stream/P%202'],
+  ]) {
+    assert.deepEqual(describeStream({ token }, /** @type {any} */ (film)), {
+      address,
+      gets: 'the video file yard-81.mp4, whatever the encoder is set to',
+    });
+  }
+  // A profile without a video encoder, and a camera without a profile.
+  assert.equal(describeStream({ token: 'P3' }, /** @type {any} */ (meta)), null);
+  assert.equal(describeStream(undefined, /** @type {any} */ (meta)), null);
 });

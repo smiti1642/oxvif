@@ -53,6 +53,11 @@ struct Device {
     serial_number: Option<String>,
     scopes: Option<Vec<String>>,
     state_file: Option<PathBuf>,
+    /// Port 0 selects a free port for RTSP, which serves the video.
+    #[serde(default)]
+    rtsp_port: u16,
+    /// A file whose video track plays in place of the test picture.
+    video_file: Option<PathBuf>,
 }
 
 /// A device that is ready to start.
@@ -61,6 +66,8 @@ struct Member {
     name: String,
     endpoint: String,
     port: u16,
+    rtsp_port: u16,
+    video_file: Option<PathBuf>,
     state: DeviceState,
 }
 
@@ -183,6 +190,9 @@ impl Manifest {
                 Some("uuid")
             } else if member.port != 0 && !ports.insert(member.port) {
                 Some("port")
+            // HTTP and RTSP are both TCP on one address.
+            } else if member.rtsp_port != 0 && !ports.insert(member.rtsp_port) {
+                Some("rtsp_port")
             } else if !serials.insert(member.state.info.serial_number.clone()) {
                 Some("serial_number")
             } else {
@@ -210,6 +220,9 @@ impl Device {
         let uuid = self.uuid.unwrap_or_else(|| derived_uuid(&self.id));
         if !is_uuid(&uuid) {
             return Err("invalid uuid".into());
+        }
+        if self.rtsp_port != 0 && self.rtsp_port == self.port {
+            return Err("port and rtsp_port are the same".into());
         }
         let from_file = self.state_file.is_some();
         let mut state = match &self.state_file {
@@ -271,6 +284,8 @@ impl Device {
             name,
             endpoint: format!("urn:uuid:{}", uuid.to_ascii_lowercase()),
             port: self.port,
+            rtsp_port: self.rtsp_port,
+            video_file: self.video_file.map(|file| directory.join(file)),
             state,
         })
     }
@@ -312,11 +327,15 @@ impl MockFleet {
         for member in &members {
             let mut server = MockServer::builder()
                 .port(member.port)
+                .rtsp_port(member.rtsp_port)
                 .bind_ip(bind_ip)
                 .record_requests(true)
                 .initial_state(member.state.clone());
             if let Some(ip) = advertise_ip {
                 server = server.advertise_ip(ip);
+            }
+            if let Some(file) = &member.video_file {
+                server = server.video_file(file);
             }
             builder = builder.member(server, member.endpoint.clone(), member.state.scopes.clone());
         }
@@ -518,6 +537,25 @@ mod tests {
     }
 
     #[test]
+    fn a_device_names_its_rtsp_port_and_its_video_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let absolute = elsewhere.path().join("gate-32.mov");
+        let source = format!(
+            "schema_version = 1\n[[devices]]\nid = 'yard'\nrtsp_port = 18554\nvideo_file = 'films/yard-31.mp4'\n\
+             [[devices]]\nid = 'gate'\nvideo_file = '{}'\n[[devices]]\nid = 'hall'\n",
+            absolute.display()
+        );
+        let members = prepare_in(directory.path(), &source).unwrap();
+        let video = |member: &Member| (member.rtsp_port, member.video_file.clone());
+        // A relative path starts at the manifest, like `state_file`.
+        let relative = directory.path().join("films/yard-31.mp4");
+        assert_eq!(video(&members[0]), (18554, Some(relative)));
+        assert_eq!(video(&members[1]), (0, Some(absolute)));
+        assert_eq!(video(&members[2]), (0, None));
+    }
+
+    #[test]
     fn problems_are_reported_with_the_device_that_has_them() {
         let two = |first: &str, second: &str| {
             format!(
@@ -541,6 +579,23 @@ mod tests {
             (
                 two("port = 18080", "port = 18080"),
                 "(`b`): another device has the same port",
+            ),
+            (
+                two("rtsp_port = 18554", "rtsp_port = 18554"),
+                "(`b`): another device has the same rtsp_port",
+            ),
+            // HTTP and RTSP ports are taken from one set of TCP ports.
+            (
+                two("port = 18080", "rtsp_port = 18080"),
+                "(`b`): another device has the same rtsp_port",
+            ),
+            (
+                two("rtsp_port = 18080", "port = 18080"),
+                "(`b`): another device has the same port",
+            ),
+            (
+                two("", "port = 18080\nrtsp_port = 18080"),
+                "(`b`): port and rtsp_port are the same",
             ),
             (
                 two("serial_number = 's'", "serial_number = 's'"),

@@ -321,3 +321,77 @@ async fn real_cameras_have_no_control_endpoints() {
     let url = format!("{}{RESET}", mock.server.url());
     assert_eq!(http.post(url).send().await.unwrap().status(), 401);
 }
+
+/// A manifest with one camera, and the service over it.
+async fn cameras(directory: &std::path::Path, device: &str) -> Result<Cameras, String> {
+    let manifest = directory.join("fleet.toml");
+    let content = format!("schema_version = 1\n[[devices]]\nid = 'gate'\n{device}\n");
+    fs::write(&manifest, content).unwrap();
+    let started = Cameras::mock(&manifest).await;
+    started.map_err(|error| error.message)
+}
+
+#[tokio::test]
+async fn a_camera_serves_its_video_at_the_rtsp_port_of_the_manifest() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // A port that was free a moment ago.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let directory = tempfile::tempdir().unwrap();
+    let cameras = cameras(directory.path(), &format!("rtsp_port = {port}")).await;
+    let _cameras = cameras.unwrap();
+
+    let address = format!("rtsp://127.0.0.1:{port}/mock/stream/Profile_1");
+    let mut player = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .unwrap();
+    let request = format!("DESCRIBE {address} RTSP/1.0\r\nCSeq: 71\r\n\r\n");
+    player.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    while !answer.contains("a=rtpmap:") {
+        let mut part = [0; 2048];
+        let read = player.read(&mut part).await.unwrap();
+        assert_ne!(read, 0, "the answer ended early: {answer}");
+        answer.push_str(std::str::from_utf8(&part[..read]).unwrap());
+    }
+    assert!(answer.starts_with("RTSP/1.0 200 OK\r\n"), "{answer}");
+    for part in [
+        format!("\r\nContent-Base: {address}/\r\n"),
+        "\r\nCSeq: 71\r\n".into(),
+        "\r\na=rtpmap:96 H264/90000".into(),
+    ] {
+        assert!(answer.contains(&part), "{part}: {answer}");
+    }
+}
+
+#[tokio::test]
+async fn a_video_file_is_looked_for_beside_the_manifest_and_must_play() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::create_dir(directory.path().join("films")).unwrap();
+    // As the manifest writes it. `Path::join` keeps the separator it is given.
+    let film = directory.path().join("films/minutes-72.mp4");
+    fs::write(&film, "These are the minutes of a meeting, not a film.").unwrap();
+
+    let device = "video_file = 'films/minutes-72.mp4'";
+    let error = cameras(directory.path(), device).await.err().unwrap();
+    assert_eq!(
+        error,
+        format!(
+            "Mock fleet: startup failed: video file {}: the box at byte 0 does not fit the file: \
+             not an MP4 or MOV file, or a damaged one",
+            film.display()
+        )
+    );
+    // Without the file the reason is another one, so the path was the right one.
+    fs::remove_file(&film).unwrap();
+    let error = cameras(directory.path(), device).await.err().unwrap();
+    assert!(
+        error.starts_with(&format!(
+            "Mock fleet: startup failed: video file {}: ",
+            film.display()
+        )) && !error.contains("does not fit"),
+        "{error}"
+    );
+}

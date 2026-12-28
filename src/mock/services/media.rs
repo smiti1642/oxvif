@@ -155,8 +155,13 @@ pub(crate) fn stream_uri(
             &format!("Profile {want} has no video encoder configuration"),
         ));
     }
+    Ok(stream_address(&state.stream_base, want))
+}
+
+/// The address of the stream of a profile on the RTSP server at `base`.
+pub(crate) fn stream_address(base: &str, token: &str) -> String {
     // A token may hold anything. In the address it is one path segment.
-    let segment: String = want
+    let segment: String = token
         .bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
@@ -165,7 +170,7 @@ pub(crate) fn stream_uri(
             _ => format!("%{byte:02X}"),
         })
         .collect();
-    Ok(format!("{}{STREAM_PATH}{segment}", state.stream_base))
+    format!("{base}{STREAM_PATH}{segment}")
 }
 
 pub fn resp_stream_uri(state: &SharedState, operation: &crate::mock::request::Node) -> String {

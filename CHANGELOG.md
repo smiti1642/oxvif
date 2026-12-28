@@ -86,6 +86,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that cannot be played stops `start()` with an error that names the file and
   the reason. A fragmented file is not read. The `mock_server` example takes the
   file as `--video <file>`.
+- `oxvif serve --mock`: a device of the manifest takes `rtsp_port`, the port its
+  video is served on, and `video_file`, an MP4 or MOV file that plays in place of
+  the test picture. A relative path starts at the manifest. An RTSP port may not
+  be the HTTP or RTSP port of another device.
+- Mock server: the settings page shows the RTSP address of the picked profile
+  under the picture and says what a player gets there: the test picture, the
+  video file by its name, or `404`. `GET /mock/web/state` reports the same as
+  `meta.streams` and `meta.video_file`.
 - Agent guide version 9 explains how `serve` differs from one-shot commands.
 
 ### Changed

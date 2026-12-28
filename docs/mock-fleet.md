@@ -5,9 +5,9 @@
 `oxvif serve --mock` runs multiple independent ONVIF test devices in one
 foreground process, using one IPv4 address and different HTTP ports. The same
 process offers them as HTTP/JSON; see the [HTTP service guide](http-service.md)
-for that side. Each device also serves a test picture over RTSP, on a port the
-operating system chooses and `GetStreamUri` reports; see
-[Video](mock-server.md#15-video-mock-server-only). It does not provide a
+for that side. Each device also serves video over RTSP, at the address
+`GetStreamUri` reports: a test picture, or a video file that the manifest names;
+see [Video](mock-server.md#15-video-mock-server-only). It does not provide a
 production security boundary.
 
 Up to 0.19 this was the Rust example `mock_fleet_serve`. Its manifests still
@@ -59,6 +59,22 @@ oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-inte
 Stop the process before changing settings. The same manifest gives the same
 identities after a restart.
 
+To watch a camera in a player or a VMS, give it an RTSP port that stays the same
+and, if you have one, a video file:
+
+```toml
+[[devices]]
+id = "yard"
+port = 18081
+rtsp_port = 18554
+video_file = "yard.mp4"
+```
+
+A player then opens `rtsp://127.0.0.1:18554/mock/stream/Profile_1`, which is the
+address `GetStreamUri` reports. Without `video_file` it shows a moving test
+picture. The settings page of the camera, at `http://127.0.0.1:18081/`, lists the
+address of each profile and says what plays there.
+
 ## Configuration
 
 A manifest has 1–256 devices; this is not a promise of VMS capacity. Only
@@ -78,11 +94,16 @@ A manifest has 1–256 devices; this is not a promise of VMS capacity. Only
 | Device `manufacturer`, `model`, `serial_number` | Device-information identity; serial numbers must be unique. Defaults: `oxvif-mock`, `MockCamera`, `MOCK-` and the ID |
 | Device `scopes` | Optional absolute scope URIs, advertised but not used for scope-filter matching |
 | Device `state_file` | Optional existing `DeviceState` TOML; relative paths resolve from the manifest directory |
+| Device `rtsp_port` | TCP port of the RTSP server of the device, which serves its video; no other `port` or `rtsp_port` of the manifest may have the same number. Omitted or `0` selects a free one, which is another one at each start |
+| Device `video_file` | Optional MP4 or MOV file whose H.264 or H.265 video track plays in place of the test picture; relative paths resolve from the manifest directory. [Video](mock-server.md#15-video-mock-server-only) says which files play |
 
 The manifest rejects unknown fields, invalid/duplicate identities and invalid
 network combinations. Manifest and referenced state files are each limited to
 4 MiB. A missing or malformed referenced file is an error, not a request to use
-factory defaults. State files use the existing `DeviceState` parser.
+factory defaults. State files use the existing `DeviceState` parser. A
+`video_file` has no such limit, because its pictures stay on disk until they are
+sent. One that cannot be played stops the start, and the message names the file
+and the reason. Several devices may play the same file.
 
 Without `state_file`, factory state is used. With it, the ID replaces the
 hostname, and identity fields and scopes replace those of the file only where the
@@ -138,8 +159,7 @@ that identifies devices only by IP may also collapse this same-IP fleet.
   `FleetBuilder::discoverable` for the shared, fail-closed startup path.
 - Library callers can configure members with `FleetBuilder::member`, enumerate
   `Fleet::device_urls`, and await `Fleet::shutdown`. Default HTTP remains loopback.
-- The RTSP port of a device cannot be set in the file, and RTSP asks for no
-  login. No HTTP Digest, multi-brand Metamorph configuration,
+- RTSP asks for no login. No HTTP Digest, multi-brand Metamorph configuration,
   multiple-host-IP management or long-duration stability guarantee is provided.
   General Mock fidelity limits still apply; see the [Mock reference](mock-server.md).
 

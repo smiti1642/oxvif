@@ -1498,7 +1498,8 @@ do what the two digital-input endpoints do.
 
 Open the address of a mock camera (`server.base_url()`) in a browser. Like a
 camera, the mock serves a settings page: a live picture, which is the test
-pattern, and setup pages for identity, network, DNS, ports, video encoders,
+pattern, with the RTSP address of each profile under it, and setup pages for
+identity, network, DNS, ports, video encoders,
 imaging, OSD, PTZ positions and presets, alarm inputs and outputs, users and time.
 A value that is saved there is what the next ONVIF read returns, and event
 subscriptions stay. The page also triggers an alarm input, queues a fault, shows
@@ -1510,7 +1511,7 @@ The page uses these endpoints, and a test can call them too:
 | Endpoint | Method | Effect |
 |---|---|---|
 | `/` | GET | The page. |
-| `/mock/web/state` | GET | `{"state": …, "meta": …}`: the `DeviceState` as JSON, and `address`, `version`, `auth_enforced`, `records_requests`, `replays_recording`, `uptime_s` and `unix_time` of the server. |
+| `/mock/web/state` | GET | `{"state": …, "meta": …}`: the `DeviceState` as JSON, and `address`, `version`, `auth_enforced`, `records_requests`, `replays_recording`, `uptime_s` and `unix_time` of the server, the stream of each profile that has one (`streams`: `profile`, `address`, and `plays`, which is `false` where RTSP answers `404`), and the name of the video file that plays, or `null` (`video_file`). |
 | `/mock/web/state` | PATCH | A JSON merge patch (RFC 7396) of the state: objects merge, arrays are replaced. A result that is no valid state changes nothing and gets `422` with the reason. |
 | `/mock/web/state` | PUT | A whole state. The camera behaves as if it had been restarted with it, like `MockState::replace`. |
 | `/mock/web/reset` | POST | Back to the state at startup. Waiting faults and recorded requests are dropped. |
@@ -1523,7 +1524,8 @@ oxvif version and can change in any release. A camera clone that replays a recor
 shows a change only in what was not recorded; the page says so. The picture on the
 page is a still test pattern, the same for every profile. The video of a profile is
 what plays at its RTSP address ([§1.5](#15-video-mock-server-only)), which a browser
-cannot open.
+cannot open. The page shows that address under the picture and says what a player
+gets there: the test picture, the video file by its name, or `404`.
 
 Since the mock has a page, it is open in a browser, next to other web sites. So
 the endpoints above and those of [10.2](#102-over-http-mock-server-only) answer

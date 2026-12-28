@@ -22,7 +22,9 @@ use axum::{
 use serde_json::{Map, Value, json};
 
 use super::Ctx;
+use crate::mock::services::media;
 use crate::mock::state::DeviceState;
+use crate::mock::video;
 
 const PAGE: &str = include_str!("web/index.html");
 /// Requests that one answer of the request log holds.
@@ -185,6 +187,20 @@ struct Meta<'a> {
     replays_recording: bool,
     uptime_s: u64,
     unix_time: u64,
+    /// The profiles that have a stream, in their order.
+    streams: Vec<Stream>,
+    /// The name of the file that plays in place of the test picture.
+    video_file: Option<&'a str>,
+}
+
+/// Where a player finds the video of a profile.
+#[derive(serde::Serialize)]
+struct Stream {
+    profile: String,
+    address: String,
+    /// False where RTSP answers 404: the test picture cannot have the size of
+    /// the encoder.
+    plays: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -203,8 +219,17 @@ fn document(ctx: &Ctx) -> Response {
     let replays_recording = ctx.replay.is_some();
     #[cfg(not(feature = "metamorph"))]
     let replays_recording = false;
+    let state = ctx.state.read();
+    // The profiles `GetStreamUri` gives an address for.
+    let with_stream = state.profiles.profiles.iter();
+    let with_stream = with_stream.filter(|profile| profile.video_encoder_config_token.is_some());
+    let streams = with_stream.map(|profile| Stream {
+        address: media::stream_address(&ctx.state.stream_base, &profile.token),
+        plays: ctx.video_file.is_some() || video::setup(&state, &profile.token).is_some(),
+        profile: profile.token.clone(),
+    });
     let document = Document {
-        state: &ctx.state.read(),
+        state: &state,
         meta: Meta {
             address: &ctx.base,
             version: env!("CARGO_PKG_VERSION"),
@@ -215,6 +240,8 @@ fn document(ctx: &Ctx) -> Response {
             unix_time: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |time| time.as_secs()),
+            streams: streams.collect(),
+            video_file: ctx.video_file.as_deref(),
         },
     };
     match serde_json::to_string(&document) {

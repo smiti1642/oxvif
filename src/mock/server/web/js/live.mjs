@@ -3,7 +3,10 @@
 import { button } from './controls.mjs';
 import { h } from './dom.mjs';
 
-/** @import { ViewContext } from './pages/index.mjs' */
+/**
+ * @import { ViewContext } from './pages/index.mjs'
+ * @import { Meta } from './store.mjs'
+ */
 
 const PICTURE_MS = 1000;
 
@@ -21,16 +24,33 @@ export function describeProfile(profile, encoders) {
   return `${profile.name} (${profile.token}): ${stream}. The picture is a test pattern, the same for every profile.`;
 }
 
+/**
+ * Where a player finds the video of a profile, and what it gets there. `null`
+ * for a profile without a stream address.
+ * @param {any} profile
+ * @param {Meta} meta
+ */
+export function describeStream(profile, meta) {
+  const stream = meta.streams.find((each) => each.profile === profile?.token);
+  if (!stream) return null;
+  let gets = '404 Not Found, because the test picture cannot have the size of this encoder';
+  if (meta.video_file) gets = `the video file ${meta.video_file}, whatever the encoder is set to`;
+  else if (stream.plays) gets = 'a moving H.264 test picture at the size and rate of the encoder';
+  return { address: stream.address, gets };
+}
+
 /** The view, which remembers the profile that was picked for as long as the page is open. */
 export function createLiveView() {
   /** @type {string | undefined} */
   let picked;
 
   /** @param {ViewContext} context */
-  return function liveView({ state, api, redraw, every }) {
+  return function liveView({ state, meta, api, redraw, every }) {
     /** @type {any[]} */
     const profiles = state.profiles.profiles;
     const profile = profiles.find((each) => each.token === picked) ?? profiles[0];
+
+    const stream = describeStream(profile, meta);
 
     const picture = h('img', { alt: 'Picture of the mock camera', src: api.pictureUrl() });
     every(PICTURE_MS, () => {
@@ -58,6 +78,14 @@ export function createLiveView() {
       ),
       h('div', { class: 'live-frame' }, picture),
       h('div', { class: 'live-caption' }, describeProfile(profile, state.video_encoders)),
+      stream &&
+        h(
+          'div',
+          { class: 'live-caption' },
+          'A player opens ',
+          h('code', {}, stream.address),
+          ` and gets ${stream.gets}.`,
+        ),
     );
   };
 }

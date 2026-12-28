@@ -49,6 +49,8 @@ struct Ctx {
     enforce_auth: bool,
     ack_only: AckOnlyPolicy,
     requests: Option<RequestLog>,
+    /// The name of the file that plays in place of the test picture.
+    video_file: Option<String>,
     /// A loaded camera clone to replay reads from (feature `metamorph`); `None`
     /// for a plain synthetic mock.
     #[cfg(feature = "metamorph")]
@@ -312,6 +314,11 @@ impl MockServerBuilder {
             enforce_auth: self.enforce_auth,
             ack_only: self.ack_only,
             requests: self.record_requests.then(RequestLog::default),
+            video_file: self
+                .video_file
+                .as_deref()
+                .and_then(std::path::Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned()),
             #[cfg(feature = "metamorph")]
             replay: self.replay.map(|store| ReplayHandle {
                 store: Arc::new(store),

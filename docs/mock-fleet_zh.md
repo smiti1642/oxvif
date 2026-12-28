@@ -4,8 +4,8 @@
 
 `oxvif serve --mock` 以單一前景程序執行多台獨立的 ONVIF 測試設備，使用同一個 IPv4 位址及
 不同 HTTP 埠。同一個程序也以 HTTP/JSON 提供這些設備，見 [HTTP 服務指南](http-service_zh.md)。
-每台設備另外以 RTSP 提供測試畫面，連接埠由作業系統指派，並由 `GetStreamUri` 回報，見
-[影像](mock-server_zh.md#15-影像僅-mock-server)。不提供正式環境安全邊界。
+每台設備另外以 RTSP 提供影像，位址由 `GetStreamUri` 回報：內容是測試畫面，或 manifest 指定的
+影片檔，見[影像](mock-server_zh.md#15-影像僅-mock-server)。不提供正式環境安全邊界。
 
 在 0.19 以前，這是名為 `mock_fleet_serve` 的 Rust 範例。原有的 manifest 仍可使用，但有一項差異：
 設備 ID 現在就是 registry ID，因此不接受大寫字母和句點。
@@ -52,6 +52,20 @@ oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-inte
 
 修改設定前先停止程序。使用同一份 manifest 重新啟動，設備身分不變。
 
+要用播放器或 VMS 收看攝影機，可以指定固定的 RTSP 埠；手邊有影片檔時也可以一併指定：
+
+```toml
+[[devices]]
+id = "yard"
+port = 18081
+rtsp_port = 18554
+video_file = "yard.mp4"
+```
+
+播放器開啟 `rtsp://127.0.0.1:18554/mock/stream/Profile_1` 即可收看，這也是 `GetStreamUri` 回報的
+位址。沒有 `video_file` 時，內容是會動的測試畫面。該攝影機的設定頁面（`http://127.0.0.1:18081/`）會
+列出每個 profile 的位址與播放的內容。
+
 ## 設定
 
 一份 manifest 有 1–256 台設備，但不代表承諾 VMS 容量。必填的只有 `schema_version` 和每台設備的
@@ -71,10 +85,13 @@ oxvif device info --target http://127.0.0.1:18080/onvif/device --json --non-inte
 | 設備 `manufacturer`、`model`、`serial_number` | 裝置資訊身分；序號必須唯一。預設為 `oxvif-mock`、`MockCamera`、`MOCK-` 加上 ID |
 | 設備 `scopes` | 選填的絕對 scope URI；會公告，但不支援 scope 篩選比對 |
 | 設備 `state_file` | 選填的既有 `DeviceState` TOML；相對路徑以 manifest 所在目錄為基準 |
+| 設備 `rtsp_port` | 該設備 RTSP server 的 TCP 埠，用來提供影像；不得與 manifest 內任何 `port` 或 `rtsp_port` 相同。省略或 `0` 時使用空閒的埠，每次啟動都不同 |
+| 設備 `video_file` | 選填的 MP4 或 MOV 檔，以其 H.264 或 H.265 影像軌取代測試畫面；相對路徑以 manifest 所在目錄為基準。可播放的檔案見[影像](mock-server_zh.md#15-影像僅-mock-server) |
 
 Manifest 拒絕未知欄位、無效／重複身分及無效網路組合。Manifest 與每份引用的
 狀態檔上限均為 4 MiB。引用檔不存在或格式錯誤時直接失敗，不回退為出廠設定。
-狀態檔使用既有的 `DeviceState` parser。
+狀態檔使用既有的 `DeviceState` parser。`video_file` 不受此上限限制，因為畫面在送出前都留在
+磁碟上；無法播放時啟動失敗，訊息會指出檔案與原因。多台設備可以播放同一個檔案。
 
 未指定 `state_file` 時使用出廠狀態。有指定時，hostname 改為 ID；身分欄位與 scopes 只有在 manifest
 有設定時才取代檔案內容，設定 `name` 則會加上對應的 scope。輸入檔案均為唯讀；執行期間的 ONVIF 寫入只改變該成員的記憶體，重啟後不保留。
@@ -120,7 +137,7 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
   listener；共用且啟動失敗即停止的路徑請使用 `FleetBuilder::discoverable`。
 - 函式庫使用者可透過 `FleetBuilder::member` 設定成員、`Fleet::device_urls`
   取得端點，並等待 `Fleet::shutdown`。HTTP 預設仍為 loopback。
-- 設定檔無法指定設備的 RTSP 連接埠，RTSP 也不要求登入。不提供 HTTP Digest、
+- RTSP 不要求登入。不提供 HTTP Digest、
   多品牌 Metamorph 設定、多主機 IP 管理或長時間穩定性保證。其他 Mock 真實度限制仍適用，詳見 [Mock 參考](mock-server_zh.md)。
 
 ## 驗證
