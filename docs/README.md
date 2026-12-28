@@ -114,6 +114,7 @@ existing users reach what 0.18 already ships. A1–A7 shipped in 0.19.0
 | [`cli-shareable-diagnostics-plan_zh.md`](active/cli-shareable-diagnostics-plan_zh.md) (Traditional Chinese only) | Shareable `diagnose --share` / `config validate --share` reports shipped in 0.18.0 (`c7590b6`). Linux/macOS binary-redirection checks and multi-vendor acceptance remain. |
 | [`recording-replay-seek-plan_zh.md`](active/recording-replay-seek-plan_zh.md) (Traditional Chinese only) | Absolute-time Replay and same-session seek: R1–R3 shipped in 0.18.0 (`0b7ae54`). R4 real-device acceptance awaits a camera or NVR with a playable H.264 recording. |
 | [`http-service-plan_zh.md`](active/http-service-plan_zh.md) (Traditional Chinese only) | All stages delivered, not released: `oxvif serve`, a read-only HTTP/JSON gateway over registered cameras, with an exclusive `--mock` mode for test suites. Lists what to confirm before the release. |
+| [`mock-video-plan_zh.md`](active/mock-video-plan_zh.md) (Traditional Chinese only) | In progress: video from a mock camera over RTSP, either a built-in changing test picture or the user's own H.264/H.265 file, without a video encoder. The trial (V0) is done. |
 
 ## `done/` — completed plans
 
