@@ -2,21 +2,27 @@
 //!
 //! Every profile has its own address,
 //! `rtsp://<host>:<port>/mock/stream/<ProfileToken>`. Video goes over the RTSP
-//! connection itself (interleaved, RFC 2326 section 10.12). A client that asks
-//! for UDP is refused with 461 and asks again.
+//! connection itself (interleaved, RFC 2326 section 10.12) or in UDP datagrams
+//! to the address the connection comes from, as the client asks. Beside the
+//! video a stream reports on itself (RTCP sender reports).
 //!
 //! Each playing connection has its own picture and its own encoder, or its own
 //! place in the file, so each starts with a key picture and none waits for
 //! another.
+//!
+//! A camera that asks for a login asks for it here too: Digest, from any of
+//! its users.
 
 use std::{
     fmt::Write as _,
     fs::File,
+    net::IpAddr,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use digest_auth::{AuthContext, AuthorizationHeader, HttpMethod};
 use reqwest::Url;
 use rtsp_types::{
     Message, Method, ParseError, Request, Response, StatusCode, Version,
@@ -24,7 +30,7 @@ use rtsp_types::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpStream, UdpSocket},
     task::{JoinHandle, JoinSet, spawn_blocking},
     time::{Instant, sleep, sleep_until, timeout},
 };
@@ -47,8 +53,14 @@ const METHODS: &str =
 const MESSAGE_BYTES: usize = 80 * 1024;
 /// Connections served at once. A further one is closed as it arrives.
 const CONNECTIONS: usize = 64;
-/// A connection that is not playing is closed after this long without a request.
+/// A connection that is not playing is closed after this long without a
+/// request. One that plays over UDP is closed after this long without a
+/// request or a report from the client, which is all that shows it is there.
 const IDLE: Duration = Duration::from_secs(60);
+/// A playing stream reports on itself this often.
+const REPORT_EVERY: Duration = Duration::from_secs(5);
+/// A pair of UDP ports is looked for this many times.
+const PAIR_ATTEMPTS: usize = 16;
 /// A client that does not take what it is sent is dropped after this long.
 const STALLED: Duration = Duration::from_secs(10);
 /// The wait after a failed accept, which most often means no sockets are left.
@@ -60,15 +72,19 @@ const INTERLEAVED: u8 = b'$';
 /// has no stream.
 pub(crate) type Lookup = Arc<dyn Fn(&str) -> Option<Source> + Send + Sync>;
 
+/// Finds the password of a user: `None` when the camera has no such user.
+pub(crate) type Logins = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 /// The listening server. Dropping it closes every connection.
 pub(crate) struct Server {
     task: JoinHandle<()>,
 }
 
 impl Server {
-    pub(crate) fn spawn(listener: TcpListener, lookup: Lookup) -> Self {
+    /// With `logins`, every request but `OPTIONS` needs the login of a user.
+    pub(crate) fn spawn(listener: TcpListener, lookup: Lookup, logins: Option<Logins>) -> Self {
         Self {
-            task: tokio::spawn(accept(listener, lookup)),
+            task: tokio::spawn(accept(listener, lookup, logins)),
         }
     }
 }
@@ -87,7 +103,7 @@ impl Drop for Server {
     }
 }
 
-async fn accept(listener: TcpListener, lookup: Lookup) {
+async fn accept(listener: TcpListener, lookup: Lookup, logins: Option<Logins>) {
     // Dropped with this task, and that ends every connection.
     let mut connections = JoinSet::new();
     loop {
@@ -97,7 +113,7 @@ async fn accept(listener: TcpListener, lookup: Lookup) {
                     // A picture is written whole. Waiting to fill a segment
                     // would only hold its last packet back.
                     let _ = socket.set_nodelay(true);
-                    connections.spawn(serve(socket, lookup.clone()));
+                    connections.spawn(serve(socket, lookup.clone(), logins.clone(), IDLE));
                 }
                 Ok(_) => {}
                 Err(_) => sleep(ACCEPT_PAUSE).await,
@@ -107,16 +123,27 @@ async fn accept(listener: TcpListener, lookup: Lookup) {
     }
 }
 
-/// Serve one connection until it ends. `None` is how every path out of it
-/// ends: there is nobody to report an error to.
-async fn serve(mut socket: TcpStream, lookup: Lookup) -> Option<()> {
+/// Serve one connection until it ends, with `patience` for a client that is
+/// not heard from. `None` is how every path out of it ends: there is nobody
+/// to report an error to.
+async fn serve(
+    mut socket: TcpStream,
+    lookup: Lookup,
+    logins: Option<Logins>,
+    patience: Duration,
+) -> Option<()> {
     let mut connection = Connection {
         lookup,
+        logins,
+        patience,
+        nonce: format!("{:032x}", rand::random::<u128>()),
+        here: socket.local_addr().ok()?.ip(),
+        client: socket.peer_addr().ok()?.ip(),
         session: None,
     };
     let mut received = Vec::new();
     let mut chunk = [0; 4096];
-    let mut idle = Instant::now() + IDLE;
+    let mut idle = Instant::now() + patience;
     loop {
         loop {
             match Message::<Vec<u8>>::parse(&received) {
@@ -125,8 +152,9 @@ async fn serve(mut socket: TcpStream, lookup: Lookup) -> Option<()> {
                     // Anything but a request is a receiver report on the RTCP
                     // channel, or an answer to a question nobody asked.
                     if let Message::Request(request) = message {
-                        idle = Instant::now() + IDLE;
-                        write(&mut socket, &bytes(&connection.respond(&request))?).await?;
+                        idle = Instant::now() + patience;
+                        let response = connection.respond(&request).await;
+                        write(&mut socket, &bytes(&response)?).await?;
                     }
                 }
                 Err(ParseError::Incomplete(_)) if received.len() < MESSAGE_BYTES => break,
@@ -136,25 +164,29 @@ async fn serve(mut socket: TcpStream, lookup: Lookup) -> Option<()> {
                 }
             }
         }
-        let waiting = connection.playing().is_none();
+        let due = connection.playing().map(|playing| playing.due);
+        // A stream on the connection itself ends when the client stops taking
+        // it. Datagrams go out whether anybody takes them or not.
+        let may_be_gone = due.is_none() || connection.datagrams().is_some();
         tokio::select! {
             read = socket.read(&mut chunk) => match read {
                 Ok(count) if count > 0 => received.extend_from_slice(&chunk[..count]),
                 _ => return None,
             },
-            () = due(&mut connection) => {
-                write(&mut socket, &connection.picture().await?).await?;
+            () = at(due) => {
+                let batch = connection.picture().await?;
+                connection.send(&mut socket, &batch).await?;
             }
-            () = sleep_until(idle), if waiting => return None,
+            () = connection.heard() => idle = Instant::now() + patience,
+            () = sleep_until(idle), if may_be_gone => return None,
         }
     }
 }
 
-/// Ends when the next picture of a playing connection is due. Never ends for
-/// one that is not playing.
-async fn due(connection: &mut Connection) {
-    match connection.playing() {
-        Some(playing) => sleep_until(playing.due).await,
+/// Ends at `due`. Never ends without one: the connection is not playing.
+async fn at(due: Option<Instant>) {
+    match due {
+        Some(due) => sleep_until(due).await,
         None => std::future::pending().await,
     }
 }
@@ -180,6 +212,14 @@ fn plain(status: StatusCode) -> Response<Vec<u8>> {
 /// The RTSP state of one connection.
 struct Connection {
     lookup: Lookup,
+    logins: Option<Logins>,
+    /// How long a client may be silent, which a session tells it.
+    patience: Duration,
+    /// What a login on this connection has to be computed with.
+    nonce: String,
+    /// The addresses of the connection: ours, and that of the client.
+    here: IpAddr,
+    client: IpAddr,
     session: Option<Session>,
 }
 
@@ -187,11 +227,23 @@ struct Session {
     id: String,
     /// The profile whose stream this is.
     token: String,
-    /// The interleaved channels of RTP and of RTCP.
-    channels: (u8, u8),
+    carrier: Carrier,
     /// The SSRC of the stream.
     source: u32,
     playing: Option<Playing>,
+}
+
+/// How the packets of a session reach the client.
+enum Carrier {
+    /// On the RTSP connection, on these channels for RTP and for RTCP.
+    Interleaved(u8, u8),
+    Datagrams(Datagrams),
+}
+
+/// A pair of UDP sockets, each connected to the port the client named for it.
+struct Datagrams {
+    rtp: UdpSocket,
+    rtcp: UdpSocket,
 }
 
 impl Connection {
@@ -199,18 +251,118 @@ impl Connection {
         self.session.as_mut()?.playing.as_mut()
     }
 
-    /// The next picture of a playing connection, as interleaved RTP. `None`
-    /// when the stream is over: the profile or its encoder is gone, or the
-    /// file can no longer be read.
-    async fn picture(&mut self) -> Option<Vec<u8>> {
+    fn datagrams(&self) -> Option<&Datagrams> {
+        match &self.session.as_ref()?.carrier {
+            Carrier::Datagrams(datagrams) => Some(datagrams),
+            Carrier::Interleaved(..) => None,
+        }
+    }
+
+    /// The next picture of a playing connection. `None` when the stream is
+    /// over: the profile or its encoder is gone, or the file can no longer be
+    /// read.
+    async fn picture(&mut self) -> Option<Batch> {
         let session = self.session.as_mut()?;
         let playing = session.playing.as_mut()?;
         let source = (self.lookup)(&session.token)?;
-        playing.next(source, session.channels.0).await
+        playing.next(source).await
     }
 
-    fn respond(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-        let mut response = self.answer(request);
+    /// Send a picture, and the report before it, the way the session was set
+    /// up. `None` when the client no longer takes what the connection carries.
+    async fn send(&self, socket: &mut TcpStream, batch: &Batch) -> Option<()> {
+        match &self.session.as_ref()?.carrier {
+            Carrier::Interleaved(data, control) => {
+                let reports = batch.report.iter().map(|report| (*control, report));
+                let packets = batch.packets.iter().map(|packet| (*data, packet));
+                let mut frames = Vec::new();
+                for (channel, packet) in reports.chain(packets) {
+                    frames.extend_from_slice(&[INTERLEAVED, channel]);
+                    frames.extend_from_slice(&(packet.len() as u16).to_be_bytes());
+                    frames.extend_from_slice(packet);
+                }
+                write(socket, &frames).await
+            }
+            Carrier::Datagrams(datagrams) => {
+                // A datagram that cannot be sent is lost, as one can be lost
+                // on its way.
+                if let Some(report) = &batch.report {
+                    let _ = datagrams.rtcp.send(report).await;
+                }
+                for packet in &batch.packets {
+                    let _ = datagrams.rtp.send(packet).await;
+                }
+                Some(())
+            }
+        }
+    }
+
+    /// Ends when the client sends a datagram to the RTCP port: a receiver
+    /// report, which shows that it is still there. Never ends for a session
+    /// without datagrams.
+    async fn heard(&self) {
+        let Some(datagrams) = self.datagrams() else {
+            return std::future::pending().await;
+        };
+        let mut report = [0; 1500];
+        // An error here is the answer of the client's machine to a report it
+        // has no port for. It comes once for each such report.
+        while datagrams.rtcp.recv(&mut report).await.is_err() {}
+    }
+
+    /// A pair of UDP sockets on our address of the connection, for a client
+    /// that listens on these two ports. They go to the address the connection
+    /// comes from, whatever the request says: a stream is not to be sent to
+    /// somebody who did not ask for it.
+    async fn pair(&self, data: u16, control: u16) -> Option<Datagrams> {
+        for _ in 0..PAIR_ATTEMPTS {
+            let first = UdpSocket::bind((self.here, 0)).await.ok()?;
+            let port = first.local_addr().ok()?.port();
+            // Clients expect RTCP one port above RTP, and RTP on an even one.
+            let Ok(second) = UdpSocket::bind((self.here, port ^ 1)).await else {
+                continue;
+            };
+            let (rtp, rtcp) = if port % 2 == 0 {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            rtp.connect((self.client, data)).await.ok()?;
+            rtcp.connect((self.client, control)).await.ok()?;
+            return Some(Datagrams { rtp, rtcp });
+        }
+        None
+    }
+
+    /// The request has the login of a user of the camera, or the camera asks
+    /// for none.
+    fn admitted(&self, request: &Request<Vec<u8>>) -> bool {
+        let Some(logins) = &self.logins else {
+            return true;
+        };
+        let given = request.header(&headers::AUTHORIZATION);
+        let given = given.and_then(|value| AuthorizationHeader::parse(value.as_str()).ok());
+        let Some(given) = given else {
+            return false;
+        };
+        let Some(password) = logins(&given.username) else {
+            return false;
+        };
+        let method = HttpMethod(<&str>::from(request.method()).into());
+        let context = AuthContext::new_with_method(
+            given.username.as_str(),
+            password.as_str(),
+            given.uri.as_str(),
+            None::<&[u8]>,
+            method,
+        );
+        let mut expected = given.clone();
+        expected.digest(&context);
+        given.realm == SERVER && given.nonce == self.nonce && given.response == expected.response
+    }
+
+    async fn respond(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        let mut response = self.answer(request).await;
         if let Some(sequence) = request.header(&headers::CSEQ) {
             response.insert_header(headers::CSEQ, sequence.as_str());
         }
@@ -218,16 +370,24 @@ impl Connection {
         response
     }
 
-    fn answer(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    async fn answer(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         if request.version() != Version::V1_0 {
             return plain(StatusCode::RTSPVersionNotSupported);
+        }
+        // A client asks what the server can do before it knows that it has to
+        // log in.
+        if request.method() != Method::Options && !self.admitted(request) {
+            let challenge = format!("Digest realm=\"{SERVER}\", nonce=\"{}\"", self.nonce);
+            return reply(StatusCode::Unauthorized)
+                .header(headers::WWW_AUTHENTICATE, challenge)
+                .build(Vec::new());
         }
         match request.method() {
             Method::Options => reply(StatusCode::Ok)
                 .header(headers::PUBLIC, METHODS)
                 .build(Vec::new()),
             Method::Describe => self.describe(request),
-            Method::Setup => self.setup(request),
+            Method::Setup => self.setup(request).await,
             Method::Play => self.play(request),
             Method::Pause => match self.named(request) {
                 Some(session) => {
@@ -262,36 +422,50 @@ impl Connection {
             .build(description(&source).into_bytes())
     }
 
-    fn setup(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    async fn setup(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let Some((token, _)) = target(request).filter(|(token, _)| (self.lookup)(token).is_some())
         else {
             return plain(StatusCode::NotFound);
         };
-        let channels = match request.typed_header::<Transports>() {
-            Ok(Some(transports)) => transports.iter().find_map(interleaved),
+        let wanted = match request.typed_header::<Transports>() {
+            Ok(Some(transports)) => transports.iter().find_map(wanted),
             _ => None,
         };
-        let Some(channels) = channels else {
-            return plain(StatusCode::UnsupportedTransport);
+        let (carrier, transport) = match wanted {
+            Some(Wanted::Interleaved(data, control)) => (
+                Carrier::Interleaved(data, control),
+                format!("RTP/AVP/TCP;unicast;interleaved={data}-{control}"),
+            ),
+            Some(Wanted::Datagrams(data, control)) => {
+                let Some(datagrams) = self.pair(data, control).await else {
+                    return plain(StatusCode::InternalServerError);
+                };
+                let port = |socket: &UdpSocket| socket.local_addr().map_or(0, |at| at.port());
+                let (ours, beside) = (port(&datagrams.rtp), port(&datagrams.rtcp));
+                (
+                    Carrier::Datagrams(datagrams),
+                    format!(
+                        "RTP/AVP;unicast;client_port={data}-{control};server_port={ours}-{beside}"
+                    ),
+                )
+            }
+            None => return plain(StatusCode::UnsupportedTransport),
         };
         let session = self.session.insert(Session {
             id: format!("{:016x}", rand::random::<u64>()),
             token,
-            channels,
+            carrier,
             source: rand::random(),
             playing: None,
         });
         reply(StatusCode::Ok)
             .header(
                 headers::TRANSPORT,
-                format!(
-                    "RTP/AVP/TCP;unicast;interleaved={}-{};ssrc={:08X}",
-                    channels.0, channels.1, session.source
-                ),
+                format!("{transport};ssrc={:08X}", session.source),
             )
             .header(
                 headers::SESSION,
-                format!("{};timeout={}", session.id, IDLE.as_secs()),
+                format!("{};timeout={}", session.id, self.patience.as_secs()),
             )
             .build(Vec::new())
     }
@@ -384,16 +558,42 @@ fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-/// The channels of a transport that puts RTP on the RTSP connection.
-fn interleaved(transport: &Transport) -> Option<(u8, u8)> {
+/// What a client asks for that can be served, with where RTP and RTCP go.
+#[derive(Debug, PartialEq)]
+enum Wanted {
+    /// These channels of the RTSP connection.
+    Interleaved(u8, u8),
+    /// These UDP ports of the client.
+    Datagrams(u16, u16),
+}
+
+/// `None` for a transport that is not served: not plain RTP, or to a group
+/// of receivers.
+fn wanted(transport: &Transport) -> Option<Wanted> {
     let Transport::Rtp(rtp) = transport else {
         return None;
     };
-    if rtp.profile != RtpProfile::Avp || rtp.lower_transport != Some(RtpLowerTransport::Tcp) {
+    if rtp.profile != RtpProfile::Avp {
         return None;
     }
-    let (data, control) = rtp.params.interleaved.unwrap_or((0, None));
-    Some((data, control.unwrap_or(data.wrapping_add(1))))
+    match rtp.lower_transport {
+        Some(RtpLowerTransport::Tcp) => {
+            let (data, control) = rtp.params.interleaved.unwrap_or((0, None));
+            Some(Wanted::Interleaved(
+                data,
+                control.unwrap_or(data.wrapping_add(1)),
+            ))
+        }
+        // A transport that names no protocol under RTP means UDP.
+        None | Some(RtpLowerTransport::Udp) if !rtp.params.multicast => {
+            let (data, control) = rtp.params.client_port?;
+            Some(Wanted::Datagrams(
+                data,
+                control.unwrap_or(data.wrapping_add(1)),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// The session description (SDP) of a stream.
@@ -484,6 +684,16 @@ struct Playing {
     packets: Packetizer,
     /// When the next picture is sent.
     due: Instant,
+    /// When the stream next reports on itself.
+    report_due: Instant,
+}
+
+/// What a playing stream sends for one picture.
+struct Batch {
+    /// A sender report, when one is due. It goes first.
+    report: Option<Vec<u8>>,
+    /// The RTP packets of the picture.
+    packets: Vec<Vec<u8>>,
 }
 
 /// Where the pictures of a playing stream come from.
@@ -497,6 +707,9 @@ struct Shot {
     units: Vec<Vec<u8>>,
     /// Its RTP timestamp.
     timestamp: u32,
+    /// The RTP time at which it is sent. A file that stores its pictures out
+    /// of order sends some before they are shown.
+    sent_at: u32,
     /// How long until the next picture is sent.
     lasts: Duration,
 }
@@ -512,6 +725,7 @@ impl Playing {
             feed,
             packets: Packetizer::new(codec, ssrc, rand::random()),
             due: Instant::now(),
+            report_due: Instant::now(),
         })
     }
 
@@ -523,9 +737,8 @@ impl Playing {
         }
     }
 
-    /// The next picture, as interleaved RTP on `channel`. `None` when the
-    /// stream cannot go on.
-    async fn next(&mut self, source: Source, channel: u8) -> Option<Vec<u8>> {
+    /// The next picture. `None` when the stream cannot go on.
+    async fn next(&mut self, source: Source) -> Option<Batch> {
         let shot = match (&mut self.feed, source) {
             (Feed::Picture(drawn), Source::Picture(setup)) => drawn.next(setup),
             (Feed::Movie(reel), Source::Movie(_)) => reel.next().await?,
@@ -534,16 +747,21 @@ impl Playing {
         };
         // A late picture delays the ones after it. Sending them in a burst to
         // catch up is not what a camera does.
-        self.due = (self.due + shot.lasts).max(Instant::now());
+        let now = Instant::now();
+        self.due = (self.due + shot.lasts).max(now);
 
-        let packets = self.packets.packets(&shot.units, shot.timestamp);
-        let mut frames = Vec::with_capacity(packets.iter().map(|packet| packet.len() + 4).sum());
-        for packet in packets {
-            frames.extend_from_slice(&[INTERLEAVED, channel]);
-            frames.extend_from_slice(&(packet.len() as u16).to_be_bytes());
-            frames.extend_from_slice(&packet);
-        }
-        Some(frames)
+        // The first report comes with the first picture: a receiver that
+        // records wants the time of day of what it gets from the start.
+        let report = (now >= self.report_due).then(|| {
+            self.report_due = now + REPORT_EVERY;
+            let time = SystemTime::now().duration_since(UNIX_EPOCH);
+            self.packets
+                .report(time.unwrap_or_default(), shot.sent_at, SERVER)
+        });
+        Some(Batch {
+            report,
+            packets: self.packets.packets(&shot.units, shot.timestamp),
+        })
     }
 }
 
@@ -595,6 +813,7 @@ impl Drawn {
         let shot = Shot {
             units: self.encoder.encode(&self.frame, key),
             timestamp: self.timestamp,
+            sent_at: self.timestamp,
             lasts: Duration::from_secs_f32(1.0 / self.setup.rate),
         };
         self.count += 1;
@@ -633,15 +852,19 @@ impl Reel {
     /// when it is sent in a file that stores pictures out of order.
     fn timestamp(&self) -> u32 {
         let sample = &self.movie.samples[self.next];
-        let shown = i128::from(self.time) + i128::from(sample.shown_after);
-        let ticks = shown * i128::from(rtp::CLOCK_RATE) / i128::from(self.movie.timescale);
+        self.clock(i128::from(self.time) + i128::from(sample.shown_after))
+    }
+
+    /// The RTP time of a moment that is given in units of the movie.
+    fn clock(&self, moment: i128) -> u32 {
+        let ticks = moment * i128::from(rtp::CLOCK_RATE) / i128::from(self.movie.timescale);
         self.start.wrapping_add(ticks as u32)
     }
 
     /// The next picture. `None` when the file can no longer be read.
     async fn next(&mut self) -> Option<Shot> {
         let sample = self.movie.samples[self.next];
-        let timestamp = self.timestamp();
+        let (timestamp, sent_at) = (self.timestamp(), self.clock(self.time.into()));
         let (movie, mut file) = (self.movie.clone(), self.file.take()?);
         // Reading a file can take a while, on a network drive for one.
         let read = spawn_blocking(move || {
@@ -662,6 +885,7 @@ impl Reel {
         Some(Shot {
             units,
             timestamp,
+            sent_at,
             lasts: Duration::from_nanos(lasts),
         })
     }
@@ -721,31 +945,231 @@ mod tests {
     }
 
     #[test]
-    fn only_rtp_over_the_rtsp_connection_is_a_transport() {
-        let channels = |header: &str| {
+    fn a_transport_is_the_connection_itself_or_a_pair_of_ports_of_the_client() {
+        let asked = |header: &str| {
             let request = Request::builder(Method::Setup, Version::V1_0)
                 .header(headers::TRANSPORT, header)
                 .build(Vec::new());
             let transports = request.typed_header::<Transports>().unwrap().unwrap();
-            transports.iter().find_map(interleaved)
+            transports.iter().find_map(wanted)
         };
-        assert_eq!(
-            channels("RTP/AVP/TCP;unicast;interleaved=0-1"),
-            Some((0, 1))
-        );
-        assert_eq!(
-            channels("RTP/AVP/TCP;unicast;interleaved=4-5"),
-            Some((4, 5))
-        );
-        assert_eq!(channels("RTP/AVP/TCP;unicast;interleaved=6"), Some((6, 7)));
-        assert_eq!(channels("RTP/AVP/TCP;unicast"), Some((0, 1)));
+        let (on_connection, to_ports) = (Wanted::Interleaved, Wanted::Datagrams);
+        for (header, channels) in [
+            ("RTP/AVP/TCP;unicast;interleaved=0-1", (0, 1)),
+            ("RTP/AVP/TCP;unicast;interleaved=4-5", (4, 5)),
+            ("RTP/AVP/TCP;unicast;interleaved=6", (6, 7)),
+            ("RTP/AVP/TCP;unicast", (0, 1)),
+        ] {
+            assert_eq!(asked(header), Some(on_connection(channels.0, channels.1)));
+        }
+        for (header, ports) in [
+            ("RTP/AVP;unicast;client_port=5000-5001", (5000, 5001)),
+            ("RTP/AVP/UDP;unicast;client_port=5002-5010", (5002, 5010)),
+            ("RTP/AVP;unicast;client_port=5004", (5004, 5005)),
+            ("RTP/AVP;client_port=5006-5007", (5006, 5007)),
+        ] {
+            assert_eq!(asked(header), Some(to_ports(ports.0, ports.1)), "{header}");
+        }
         // The first that can be served, of several.
         assert_eq!(
-            channels("RTP/AVP;unicast;client_port=5000-5001,RTP/AVP/TCP;unicast;interleaved=2-3"),
-            Some((2, 3))
+            asked("RTP/AVP;unicast;client_port=5000-5001,RTP/AVP/TCP;unicast;interleaved=2-3"),
+            Some(to_ports(5000, 5001))
         );
-        assert_eq!(channels("RTP/AVP;unicast;client_port=5000-5001"), None);
-        assert_eq!(channels("RTP/AVP/UDP;unicast;client_port=5000-5001"), None);
-        assert_eq!(channels("RTP/SAVP/TCP;unicast;interleaved=0-1"), None);
+        assert_eq!(
+            asked("RTP/SAVP;unicast;client_port=5000-5001,RTP/AVP/TCP;unicast;interleaved=2-3"),
+            Some(on_connection(2, 3))
+        );
+        // No port to send to, a group of receivers, and RTP of another kind.
+        for header in [
+            "RTP/AVP;unicast",
+            "RTP/AVP;multicast;client_port=5000-5001",
+            "RTP/AVP;multicast;destination=239.0.0.9;port=5000-5001;ttl=4",
+            "RTP/SAVP/TCP;unicast;interleaved=0-1",
+        ] {
+            assert_eq!(asked(header), None, "{header}");
+        }
+    }
+
+    /// A small test picture, eight times a second.
+    fn pictures() -> Source {
+        let size = crate::mock::video::h264::Size::new(176, 144);
+        Source::Picture(Setup {
+            size: size.expect("a size H.264 can carry"),
+            rate: 8.0,
+            gop: 4,
+            lines: vec!["under test".into()],
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_reports_at_its_start_and_every_five_seconds_on_what_it_sent() {
+        const SOURCE: u32 = 0x5566_7788;
+        let mut playing = Playing::new(pictures(), SOURCE).expect("a test picture");
+        let (mut packets, mut octets) = (0, 0);
+        let mut reported = Vec::new();
+        for picture in 0..100 {
+            sleep_until(playing.due).await;
+            let batch = playing.next(pictures()).await.expect("a picture");
+            let word = |bytes: &[u8], at: usize| {
+                u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+            };
+            if let Some(report) = &batch.report {
+                // Whose report it is, the RTP time of this picture, and what
+                // was sent before it.
+                assert_eq!(
+                    [4, 16, 20, 24].map(|at| word(report, at)),
+                    [SOURCE, word(&batch.packets[0], 4), packets, octets],
+                    "picture {picture}"
+                );
+                reported.push(picture);
+            }
+            packets += batch.packets.len() as u32;
+            octets += batch
+                .packets
+                .iter()
+                .map(|packet| packet.len() as u32 - 12)
+                .sum::<u32>();
+        }
+        assert_eq!(reported, [0, 40, 80]);
+        assert!(octets > packets && packets >= 100);
+    }
+
+    /// The patience of the connections of these tests.
+    const SHORT: Duration = Duration::from_millis(1500);
+    /// How much later than it should something may happen on a busy machine.
+    const LATE: Duration = Duration::from_secs(3);
+
+    /// A connection to a server with little patience.
+    async fn connected() -> TcpStream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let address = listener.local_addr().expect("its address");
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.expect("a client");
+            serve(socket, Arc::new(|_| Some(pictures())), None, SHORT).await
+        });
+        TcpStream::connect(address).await.expect("connect")
+    }
+
+    /// Send a request that gets no body, and return the head of the answer.
+    async fn asked(socket: &mut TcpStream, request: &str) -> String {
+        socket.write_all(request.as_bytes()).await.expect("send");
+        let mut answer = Vec::new();
+        while !answer.ends_with(b"\r\n\r\n") {
+            let byte = socket.read_u8().await.expect("an answer");
+            answer.push(byte);
+        }
+        String::from_utf8(answer).expect("text")
+    }
+
+    /// When the server closes the connection. What it sent before is dropped.
+    async fn closed(socket: &mut TcpStream) -> Instant {
+        let ended = async {
+            let mut dropped = [0; 4096];
+            while matches!(socket.read(&mut dropped).await, Ok(count) if count > 0) {}
+        };
+        let ended = timeout(SHORT * 2 + LATE, ended).await;
+        ended.expect("the connection stayed open");
+        Instant::now()
+    }
+
+    fn between<'a>(text: &'a str, before: &str, after: &str) -> &'a str {
+        let rest = text.split_once(before).expect("the start").1;
+        rest.split_once(after).expect("the end").0
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_does_not_play_is_closed_when_it_falls_silent() {
+        let mut socket = connected().await;
+        let options = "OPTIONS rtsp://127.0.0.1/mock/stream/any RTSP/1.0\r\nCSeq: 1\r\n\r\n";
+        let answer = asked(&mut socket, options).await;
+        assert!(answer.starts_with("RTSP/1.0 200 OK\r\n"));
+        let asked_at = Instant::now();
+        let silent = closed(&mut socket).await - asked_at;
+        assert!((SHORT..SHORT + LATE).contains(&silent), "{silent:?}");
+    }
+
+    #[tokio::test]
+    async fn a_stream_on_the_connection_goes_on_without_a_word_from_the_client() {
+        let mut socket = connected().await;
+        let stream = "rtsp://127.0.0.1/mock/stream/any";
+        let transport = "Transport: RTP/AVP/TCP;unicast;interleaved=0-1";
+        let setup = format!("SETUP {stream} RTSP/1.0\r\nCSeq: 1\r\n{transport}\r\n\r\n");
+        let setup = asked(&mut socket, &setup).await;
+        // The session says how long the client may be silent.
+        assert_eq!(
+            between(&setup, "Session: ", "\r\n")
+                .split_once(';')
+                .map(|parts| parts.1),
+            Some("timeout=1")
+        );
+        let session = between(&setup, "Session: ", ";");
+        asked(
+            &mut socket,
+            &format!("PLAY {stream} RTSP/1.0\r\nCSeq: 2\r\nSession: {session}\r\n\r\n"),
+        )
+        .await;
+
+        // Twice the patience later the pictures still come.
+        let until = Instant::now() + SHORT * 2;
+        let mut taken = [0; 4096];
+        while Instant::now() < until {
+            let read = timeout(SHORT, socket.read(&mut taken)).await;
+            assert!(
+                matches!(read, Ok(Ok(count)) if count > 0),
+                "the stream ended"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stream_over_udp_ends_when_the_client_sends_no_request_and_no_report() {
+        let mut socket = connected().await;
+        let rtp = UdpSocket::bind("127.0.0.1:0").await.expect("a port");
+        let rtcp = UdpSocket::bind("127.0.0.1:0").await.expect("a port");
+        let port = |socket: &UdpSocket| socket.local_addr().expect("an address").port();
+        let stream = "rtsp://127.0.0.1/mock/stream/any";
+        let transport = format!(
+            "Transport: RTP/AVP;unicast;client_port={}-{}",
+            port(&rtp),
+            port(&rtcp)
+        );
+        let setup = format!("SETUP {stream} RTSP/1.0\r\nCSeq: 1\r\n{transport}\r\n\r\n");
+        let setup = asked(&mut socket, &setup).await;
+        let session = between(&setup, "Session: ", ";");
+        let beside: u16 = between(&setup, "server_port=", ";")
+            .split_once('-')
+            .expect("two ports")
+            .1
+            .parse()
+            .expect("a port");
+        asked(
+            &mut socket,
+            &format!("PLAY {stream} RTSP/1.0\r\nCSeq: 2\r\nSession: {session}\r\n\r\n"),
+        )
+        .await;
+
+        // A receiver report, two thirds of the patience in. What it says is
+        // not read: that it came is what counts.
+        sleep(SHORT * 2 / 3).await;
+        let report = [0x80, 201, 0, 1, 0, 0, 0, 9];
+        rtcp.send_to(&report, ("127.0.0.1", beside))
+            .await
+            .expect("send");
+        let reported = Instant::now();
+
+        // The stream came as datagrams all the while.
+        let mut datagram = [0; 2048];
+        let length = rtp.recv(&mut datagram).await.expect("a packet");
+        assert_eq!((datagram[0], datagram[1] & 0x7f), (0x80, rtp::PAYLOAD_TYPE));
+        assert!(length > 12);
+
+        let silent = closed(&mut socket).await - reported;
+        assert!((SHORT..SHORT + LATE).contains(&silent), "{silent:?}");
+        // With the connection the datagrams end: what was on its way is
+        // taken, and then none comes.
+        sleep(Duration::from_millis(300)).await;
+        while rtp.try_recv(&mut datagram).is_ok() {}
+        let more = timeout(Duration::from_millis(600), rtp.recv(&mut datagram)).await;
+        assert!(more.is_err(), "the stream went on");
     }
 }

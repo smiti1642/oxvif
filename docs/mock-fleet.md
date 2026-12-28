@@ -159,8 +159,10 @@ that identifies devices only by IP may also collapse this same-IP fleet.
   `FleetBuilder::discoverable` for the shared, fail-closed startup path.
 - Library callers can configure members with `FleetBuilder::member`, enumerate
   `Fleet::device_urls`, and await `Fleet::shutdown`. Default HTTP remains loopback.
-- RTSP asks for no login. No HTTP Digest, multi-brand Metamorph configuration,
-  multiple-host-IP management or long-duration stability guarantee is provided.
+- The command asks for no login, for ONVIF or for RTSP. A fleet built in Rust
+  with `FleetBuilder::enforce_auth(true)` asks for one on both. No HTTP Digest
+  for ONVIF requests, multi-brand Metamorph configuration, multiple-host-IP
+  management or long-duration stability guarantee is provided.
   General Mock fidelity limits still apply; see the [Mock reference](mock-server.md).
 
 ## Validation

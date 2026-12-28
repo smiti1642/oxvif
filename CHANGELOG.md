@@ -76,7 +76,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   live. Size, rate and distance between key pictures follow the video encoder
   configuration of the profile, also while a stream plays.
   `MockServerBuilder::rtsp_port` chooses the port and `MockServer::rtsp_port`
-  reads it. RTP goes over the RTSP connection only, and there is no login. See the
+  reads it. RTP goes over the RTSP connection or in UDP datagrams, as the player
+  asks, and the stream sends RTCP sender reports. With
+  `MockServerBuilder::enforce_auth(true)` the RTSP server asks for a Digest login
+  from a user of the camera, as the ONVIF side asks for WS-Security. See the
   [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#15-video-mock-server-only).
 - Mock server: `MockServerBuilder::video_file` plays the video track of an MP4 or
   MOV file in place of the test picture, on every profile that has a stream. The

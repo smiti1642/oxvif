@@ -104,7 +104,8 @@ impl FleetBuilder {
         self
     }
 
-    /// Enforce WS-Security `PasswordDigest` on every device (default `false`).
+    /// Enforce WS-Security `PasswordDigest` on every device, and a Digest
+    /// login on its RTSP server (default `false`).
     pub fn enforce_auth(mut self, yes: bool) -> Self {
         self.enforce_auth = yes;
         self

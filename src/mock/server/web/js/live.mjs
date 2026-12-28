@@ -25,8 +25,8 @@ export function describeProfile(profile, encoders) {
 }
 
 /**
- * Where a player finds the video of a profile, and what it gets there. `null`
- * for a profile without a stream address.
+ * Who may play the video of a profile, where it is, and what a player gets
+ * there. `null` for a profile without a stream address.
  * @param {any} profile
  * @param {Meta} meta
  */
@@ -36,7 +36,8 @@ export function describeStream(profile, meta) {
   let gets = '404 Not Found, because the test picture cannot have the size of this encoder';
   if (meta.video_file) gets = `the video file ${meta.video_file}, whatever the encoder is set to`;
   else if (stream.plays) gets = 'a moving H.264 test picture at the size and rate of the encoder';
-  return { address: stream.address, gets };
+  const who = meta.auth_enforced ? 'A player that logs in as a user of the camera' : 'A player';
+  return { who, address: stream.address, gets };
 }
 
 /** The view, which remembers the profile that was picked for as long as the page is open. */
@@ -82,7 +83,7 @@ export function createLiveView() {
         h(
           'div',
           { class: 'live-caption' },
-          'A player opens ',
+          `${stream.who} opens `,
           h('code', {}, stream.address),
           ` and gets ${stream.gets}.`,
         ),

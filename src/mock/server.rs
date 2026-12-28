@@ -180,7 +180,9 @@ impl MockServerBuilder {
 
     /// TCP port of the RTSP server, which serves the video `GetStreamUri`
     /// points at. `0` (the default) picks an ephemeral free port. It binds the
-    /// same address as HTTP and is advertised the same way.
+    /// same address as HTTP and is advertised the same way. A player that
+    /// asks for the video over UDP gets it from two more ports, which the
+    /// system picks for each stream.
     pub fn rtsp_port(mut self, port: u16) -> Self {
         self.rtsp_port = port;
         self
@@ -216,7 +218,9 @@ impl MockServerBuilder {
     }
 
     /// Enforce WS-Security `PasswordDigest` (default `false`). With it off, a
-    /// credential-less client works out of the box.
+    /// credential-less client works out of the box. With it on, the RTSP
+    /// server asks for a login too: Digest, with the name and password of any
+    /// user of the camera, on every request but `OPTIONS`.
     /// Credentials must be unique direct fields in the qualified SOAP Header
     /// UsernameToken, with explicit PasswordDigest Type and a nonempty base64
     /// nonce. Timestamp freshness and nonce replay protection use a 300-second
@@ -354,11 +358,21 @@ impl MockServerBuilder {
         });
 
         let streams = ctx.clone();
+        let logins = self.enforce_auth.then(|| {
+            let users = ctx.clone();
+            let password = move |name: &str| {
+                let state = users.state.read();
+                let user = state.users.iter().find(|user| user.username == name);
+                user.map(|user| user.password.clone())
+            };
+            Arc::new(password) as video::rtsp::Logins
+        });
         let rtsp = video::rtsp::Server::spawn(
             rtsp_listener,
             Arc::new(move |token: &str| {
                 video::source(&streams.state.read(), token, movie.as_ref())
             }),
+            logins,
         );
 
         let device_url = format!("{base}/onvif/device");

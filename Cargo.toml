@@ -58,7 +58,7 @@ serde = ["dep:serde"]
 # bound-port `MockServer` (pulls axum).
 mock = ["dep:serde"]
 mock-server = [
-    "mock", "dep:axum", "dep:serde_json", "dep:rtsp-types",
+    "mock", "dep:axum", "dep:serde_json", "dep:rtsp-types", "dep:digest_auth",
     "tokio/rt-multi-thread", "tokio/io-util",
 ]
 # Fast ONVIF health / conformance check (HealthCheck) for a target device.

@@ -41,8 +41,9 @@
 //!   each profile its address there, and what plays is a test picture in H.264
 //!   that follows the size, rate and GOP length of the profile's video encoder.
 //!   `MockServerBuilder::video_file` plays the video track of an MP4 or MOV
-//!   file instead. `docs/mock-server.md` §1.5 says what the picture shows,
-//!   which files play and what the server does not do.
+//!   file instead. A player gets the video over TCP or UDP, and logs in when
+//!   `MockServerBuilder::enforce_auth` is on. `docs/mock-server.md` §1.5 says
+//!   what the picture shows, which files play and what the server does not do.
 //!
 //! State is in-memory; the library never writes to disk. Opt into persistence
 //! via [`MockState::set_on_change`].

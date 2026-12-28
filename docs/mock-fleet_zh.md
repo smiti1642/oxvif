@@ -137,7 +137,8 @@ scope 比對屬性會被拒絕。** 若 VMS 使用 scoped Probe，可能無法�
   listener；共用且啟動失敗即停止的路徑請使用 `FleetBuilder::discoverable`。
 - 函式庫使用者可透過 `FleetBuilder::member` 設定成員、`Fleet::device_urls`
   取得端點，並等待 `Fleet::shutdown`。HTTP 預設仍為 loopback。
-- RTSP 不要求登入。不提供 HTTP Digest、
+- 此命令不要求登入，ONVIF 與 RTSP 皆然。以 Rust 的 `FleetBuilder::enforce_auth(true)` 建立的
+  fleet 則兩者都要求登入。不提供 ONVIF 請求的 HTTP Digest、
   多品牌 Metamorph 設定、多主機 IP 管理或長時間穩定性保證。其他 Mock 真實度限制仍適用，詳見 [Mock 參考](mock-server_zh.md)。
 
 ## 驗證

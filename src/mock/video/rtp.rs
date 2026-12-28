@@ -1,6 +1,8 @@
 //! RTP packets that carry H.264 (RFC 6184, packetization mode 1) or H.265
 //! (RFC 7798).
 
+use std::time::Duration;
+
 use super::{Codec, h264::NAL_TYPE};
 
 /// The dynamic payload type the session description gives to the video.
@@ -25,11 +27,22 @@ const FRAGMENT_END: u8 = 1 << 6;
 const H265_TYPE_SHIFT: u8 = 1;
 const H265_TYPE: u8 = 0b11_1111;
 
+/// The packet types of RTCP: a sender report, and a source description.
+const SENDER_REPORT: u8 = 200;
+const SOURCE_DESCRIPTION: u8 = 202;
+/// The item of a source description that names the sender (CNAME).
+const CANONICAL_NAME: u8 = 1;
+/// From 1900, where the time of a report starts, to 1970, in seconds.
+const TO_1970: u64 = 2_208_988_800;
+
 /// Splits NAL units into the RTP packets of one stream.
 pub(crate) struct Packetizer {
     codec: Codec,
     source: u32,
     sequence: u16,
+    /// Packets made so far, and the bytes they carry after their headers.
+    packets: u32,
+    octets: u32,
 }
 
 impl Packetizer {
@@ -39,12 +52,48 @@ impl Packetizer {
             codec,
             source,
             sequence,
+            packets: 0,
+            octets: 0,
         }
     }
 
     /// The sequence number the next packet gets.
     pub(crate) fn sequence(&self) -> u16 {
         self.sequence
+    }
+
+    /// What a receiver needs beside the packets (RTCP, RFC 3550 section 6): a
+    /// sender report, and the source description that has to follow it.
+    /// `timestamp` is the RTP time of `since_1970`, so a receiver can place
+    /// the pictures in time; the report also says how much was sent so far.
+    pub(crate) fn report(&self, since_1970: Duration, timestamp: u32, name: &str) -> Vec<u8> {
+        let seconds = since_1970.as_secs().wrapping_add(TO_1970) as u32;
+        let fraction = (u64::from(since_1970.subsec_nanos()) << 32) / 1_000_000_000;
+        let mut report = vec![VERSION, SENDER_REPORT, 0, 6];
+        for word in [
+            self.source,
+            seconds,
+            fraction as u32,
+            timestamp,
+            self.packets,
+            self.octets,
+        ] {
+            report.extend_from_slice(&word.to_be_bytes());
+        }
+
+        // The name is cut where its length no longer fits one byte.
+        let name = &name.as_bytes()[..name.len().min(usize::from(u8::MAX))];
+        let mut described = self.source.to_be_bytes().to_vec();
+        described.extend_from_slice(&[CANONICAL_NAME, name.len() as u8]);
+        described.extend_from_slice(name);
+        // The list of items ends with a zero, and fills its last word.
+        described.push(0);
+        described.resize(described.len().next_multiple_of(4), 0);
+        const ONE_SOURCE: u8 = 1;
+        report.extend_from_slice(&[VERSION | ONE_SOURCE, SOURCE_DESCRIPTION]);
+        report.extend_from_slice(&((described.len() / 4) as u16).to_be_bytes());
+        report.extend_from_slice(&described);
+        report
     }
 
     /// The packets of one picture, in order. A NAL unit that does not fit one
@@ -110,6 +159,8 @@ impl Packetizer {
             packet.extend_from_slice(part);
         }
         self.sequence = self.sequence.wrapping_add(1);
+        self.packets = self.packets.wrapping_add(1);
+        self.octets = self.octets.wrapping_add(length as u32);
         packet
     }
 }
@@ -134,6 +185,38 @@ mod tests {
             }
         }
         units
+    }
+
+    #[test]
+    fn a_report_says_when_it_was_made_and_how_much_was_sent() {
+        let mut packetizer = Packetizer::new(Codec::H264, 0x1122_3344, 7);
+        // Two packets, of 3 and of 1400 - 12 bytes after their headers.
+        packetizer.packets(&[vec![0x67, 1, 2], vec![0x65; 1388]], 0);
+        // Half a second into the third second of 1970.
+        let report = packetizer.report(Duration::from_millis(2500), 0xa1b2_c3d4, "camera-9");
+        let mut expected = vec![0x80, 200, 0, 6, 0x11, 0x22, 0x33, 0x44];
+        // Seconds since 1900, then the fraction of a second in 2^-32.
+        expected.extend_from_slice(&(2_208_988_800u32 + 2).to_be_bytes());
+        expected.extend_from_slice(&[0x80, 0, 0, 0]);
+        expected.extend_from_slice(&[0xa1, 0xb2, 0xc3, 0xd4]);
+        expected.extend_from_slice(&[0, 0, 0, 2, 0, 0, 0x05, 0x6f]);
+        // The description of one source: its name, a zero, and zeros up to
+        // the end of the word. Lengths count words after the first.
+        expected.extend_from_slice(&[0x81, 202, 0, 4, 0x11, 0x22, 0x33, 0x44, 1, 8]);
+        expected.extend_from_slice(b"camera-9");
+        expected.extend_from_slice(&[0, 0]);
+        assert_eq!(report, expected);
+
+        // The zero that ends the list is there when the name fills a word.
+        let report = packetizer.report(Duration::ZERO, 0, "camera");
+        assert_eq!(
+            report[28..],
+            [
+                0x81, 202, 0, 4, 0x11, 0x22, 0x33, 0x44, 1, 6, b'c', b'a', b'm', b'e', b'r', b'a',
+                0, 0, 0, 0
+            ]
+        );
+        assert_eq!(report[8..16], [0x83, 0xaa, 0x7e, 0x80, 0, 0, 0, 0]);
     }
 
     #[test]

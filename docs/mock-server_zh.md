@@ -79,7 +79,7 @@ Server 在背景 task 中執行，並於 `MockServer` 被 drop 時關閉，因�
 | `.advertise_ip(Ipv4Addr)` | 明確繫結位址 | URL 使用的本機位址；wildcard 繫結時必填 |
 | `.initial_state(DeviceState)` | factory default | 設定完整初始裝置 |
 | `.on_change(ChangeHook)` | 無 | 每次 mutation 後觸發，可供持久化；server 本身不存取檔案系統 |
-| `.enforce_auth(bool)` | `false` | 要求 WS-Security `PasswordDigest` |
+| `.enforce_auth(bool)` | `false` | ONVIF 請求要求 WS-Security `PasswordDigest`，RTSP 要求 Digest 登入 |
 | `.record_requests(bool)` | `false` | 保留最近的請求，見 [§10.3](#103-請求紀錄) |
 | `.discoverable(Vec<String>)` | 關閉 | 使用指定 scope，於 UDP `3702` 回應 WS-Discovery `Probe` |
 | `.replay(FixtureStore)` | 無 | 提供錄製的攝影機 clone；需要 `metamorph` feature |
@@ -182,11 +182,48 @@ let camera = MockServer::builder()
 H.264 檔案已由 VLC 透過 mock 攝影機解碼，每張畫面都與檔案中的畫面相同。H.265 由測試
 依 RTP 格式（RFC 7798）檢查，尚未以解碼器實際播放。
 
+#### 傳輸方式、報告與登入
+
+播放器在 `SETUP` 中指定影像的傳輸方式：
+
+| 請求的 `Transport` | Server 的做法 |
+|---|---|
+| `RTP/AVP/TCP;unicast;interleaved=0-1` | 在 RTSP 連線上傳送 RTP，使用播放器指定的兩個 channel。 |
+| `RTP/AVP;unicast;client_port=5000-5001` | 以 UDP datagram 將 RTP 送到第一個埠，報告送到第二個埠。回應中的 `server_port` 是 server 的兩個埠：RTP 使用偶數埠，報告使用其後一個埠。 |
+
+Datagram 只送往 RTSP 連線的來源位址。請求中的 `destination` 不採用，因此無法把串流
+送到未提出要求的機器。
+
+除了影像，串流也會回報自身狀態（RTCP）：第一張畫面附帶一份 sender report，之後每五秒
+一份。報告指出某個 RTP timestamp 對應的實際時間，播放器或錄影程式據此為畫面定時；報告
+也記錄目前已送出的封包數與位元組數。走 TCP 時，報告使用第二個 channel。
+
+走 RTSP 連線的串流在連線結束時結束。走 UDP 的串流另有一個條件：server 連續 60 秒沒有
+收到播放器的任何訊息時也會結束，也就是既沒有 RTSP 請求，第二個埠也沒有收到播放器的
+報告（RTCP）。`SETUP` 回應的 `Session` header 會說明這一點：`timeout=60`。
+
+設定 `.enforce_auth(true)` 時，RTSP server 也要求登入。方式是 HTTP Digest（MD5），使用
+攝影機任一使用者的名稱與密碼，也就是 `GetUsers` 列出、由 `CreateUsers`、`SetUser` 與
+`DeleteUsers` 變更的使用者。除了 `OPTIONS`，每個請求都需要登入；沒有登入的請求會得到
+`401 Unauthorized` 與 challenge。多數播放器可從位址取得登入資訊：
+
+```text
+rtsp://admin:admin@127.0.0.1:<RTSP 埠>/mock/stream/Profile_1
+```
+
+不接受 Basic。與 ONVIF 請求相同，不檢查使用者的等級。
+
+在同一台機器上，VLC 以 UDP 播放 1920x1080 的測試圖 75 秒，每張畫面都有收到；也以上述
+形式的位址完成登入。尚未在跨網路的情況下量測。
+
 #### RTSP server 不提供的部分
 
-- RTP 只走 RTSP 連線本身（`RTP/AVP/TCP`，interleaved）。要求 UDP 的 `SETUP` 會得到
-  `461 Unsupported Transport`，播放器會自行改用 TCP 再要求一次。
-- 不驗證身分，設定 `.enforce_auth(true)` 時也一樣。
+- 不提供對一組接收者的串流（multicast）、secure RTP（`RTP/SAVP`），也不提供包在 HTTP
+  內的 RTSP。`SETUP` 要求未提供的傳輸方式時會得到 `461 Unsupported Transport`。
+- 走 UDP 時，一張畫面會一次送出。1920x1080 測試圖的關鍵畫面約為 150 個 datagram；網路
+  若丟失其中一部分，畫面會損壞到下一張關鍵畫面為止。TCP 沒有這種遺失。
+- 不讀取播放器的報告內容。報告送達即可讓走 UDP 的串流繼續，除此之外沒有其他作用。
+- Digest challenge 不提供 `qop`，nonce 的有效期間與連線相同。
 - 只有影像，沒有聲音、metadata 或 backchannel。
 - 沒有 video encoder configuration 的設定檔沒有串流：`GetStreamUri` 回傳
   `ter:IncompleteConfiguration` fault，RTSP 回 `404`。使用測試圖時，H.264 無法承載的
@@ -370,7 +407,7 @@ extractor。這不是完整 XSD 驗證或整體 mock conformance。
 
 ## 4. 驗證
 
-驗證預設關閉，因此無憑證的 client 可直接連線。可使用 `MockTransport::with_auth()` 或 `MockServerBuilder::enforce_auth(true)` 啟用。
+驗證預設關閉，因此無憑證的 client 可直接連線。可使用 `MockTransport::with_auth()` 或 `MockServerBuilder::enforce_auth(true)` 啟用。後者也會讓 RTSP server 以自己的方式要求登入，見 [§1.5](#15-影像僅-mock-server)。
 
 啟用後會驗證 WS-Security **`PasswordDigest`**（`src/mock/auth.rs`），計算方式與實機相同：`Base64(SHA1(nonce + created + password))`。
 
@@ -399,7 +436,7 @@ volatile cache。重播 literal token 的測試，成功案例應各自產生新
 
 - 預載帳號為 `admin` / `admin`（Administrator）與 `operator` / `operator`（Operator）。
 - `GetSystemDateAndTime` 不需要驗證。ONVIF 規範要求此操作允許未驗證存取，因為 client 必須先取得裝置時間才能產生有效 digest。
-- 未實作 HTTP Digest。只設定 HTTP Digest 的 client 即使憑證正確也無法通過 mock 驗證。
+- ONVIF 請求未實作 HTTP Digest。只設定 HTTP Digest 的 client 即使憑證正確也無法通過 mock 驗證。只有 RTSP server 使用 Digest。
 
 ---
 
@@ -1091,9 +1128,9 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 
 ### 13.4 未實作的 protocol surface
 
-- HTTP Digest authentication；只支援 WS-Security `PasswordDigest`。
-- RTSP over UDP、RTSP 驗證，以及聲音、metadata 與 backchannel track。影像串流本身已提供，見
-  [§1.5](#15-影像僅-mock-server)。
+- ONVIF 請求的 HTTP Digest authentication；只支援 WS-Security `PasswordDigest`。RTSP 則使用 Digest。
+- Multicast 與 secure RTP、包在 HTTP 內的 RTSP，以及聲音、metadata 與 backchannel track。影像
+  串流本身已提供，可走 TCP 或 UDP，啟用驗證時需要登入，見 [§1.5](#15-影像僅-mock-server)。
 - Media2 `AddConfiguration` 會拒絕 `Metadata`、`Analytics`、`AudioOutput` 與 `AudioDecoder` configuration type，錯誤為 `UnmodelledConfigType-CFG2-5542`。`ProfileEntry` 與 `MediaProfile2` 未提供可觀察這些 binding 的欄位。
 
 ---

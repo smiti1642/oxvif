@@ -300,7 +300,8 @@
 //! picture that follows the encoder settings of the profile. With
 //! `MockServerBuilder::video_file` it gets the video track of an MP4 or MOV
 //! file instead, H.264 or H.265, sent as it is stored. RTP goes over the RTSP
-//! connection only.
+//! connection or over UDP, as the player asks, and a mock that enforces
+//! authentication asks for a Digest login over RTSP too.
 //! Synthetic requests share bounded XML and operation-identity checks; full
 //! field fidelity remains separate from that validation. HTTP checks SOAP
 //! Content-Type/UTF-8 representation before dispatch and maps recognized SOAP

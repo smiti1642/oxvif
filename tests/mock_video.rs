@@ -28,7 +28,7 @@ use oxvif::mock::{DeviceState, MockServer};
 use oxvif::{OnvifClient, OnvifSession};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    net::{TcpStream, UdpSocket},
     time::timeout,
 };
 
@@ -139,7 +139,8 @@ impl Picture {
     }
 }
 
-/// A minimal RTSP client that plays over the RTSP connection.
+/// A minimal RTSP client that plays over the RTSP connection, or over UDP
+/// once it is given the socket its packets come to.
 struct Player {
     socket: TcpStream,
     buffer: Vec<u8>,
@@ -148,6 +149,12 @@ struct Player {
     sequence: u32,
     /// Interleaved frames that arrived while a reply was awaited.
     frames: std::collections::VecDeque<(u8, Vec<u8>)>,
+    /// What came on the channel beside the one of the pictures (RTCP).
+    reports: Vec<Vec<u8>>,
+    /// Where the RTP packets of a stream over UDP arrive, and where the last
+    /// one came from.
+    datagrams: Option<UdpSocket>,
+    sender: Option<std::net::SocketAddr>,
 }
 
 impl Player {
@@ -161,6 +168,9 @@ impl Player {
             h265: false,
             sequence: 0,
             frames: Default::default(),
+            reports: Vec::new(),
+            datagrams: None,
+            sender: None,
         }
     }
 
@@ -256,16 +266,32 @@ impl Player {
         }
     }
 
-    /// The next RTP packet on `channel`.
+    /// The next RTP packet: on `channel` of the connection, or a datagram.
+    /// What comes on the channel after it is a report and is put aside.
     async fn packet(&mut self, channel: u8) -> Packet {
-        let (on, data) = match self.frames.pop_front() {
-            Some(frame) => frame,
-            None => match self.next().await.expect("a packet before the stream ends") {
-                Ok(frame) => frame,
-                Err(reply) => panic!("an unasked reply, status {}", reply.status),
-            },
+        let data = loop {
+            if let Some(socket) = &self.datagrams {
+                let mut datagram = vec![0; 2048];
+                let received = timeout(PATIENCE, socket.recv_from(&mut datagram)).await;
+                let (length, from) = received.expect("a packet in time").expect("receive");
+                datagram.truncate(length);
+                self.sender = Some(from);
+                break datagram;
+            }
+            let (on, data) = match self.frames.pop_front() {
+                Some(frame) => frame,
+                None => match self.next().await.expect("a packet before the stream ends") {
+                    Ok(frame) => frame,
+                    Err(reply) => panic!("an unasked reply, status {}", reply.status),
+                },
+            };
+            if on == channel + 1 {
+                self.reports.push(data);
+                continue;
+            }
+            assert_eq!(on, channel, "the channel SETUP agreed on");
+            break data;
         };
-        assert_eq!(on, channel, "the channel SETUP agreed on");
         assert_eq!(data[0], 0x80, "RTP version 2, nothing optional");
         Packet {
             marker: data[1] & 0x80 != 0,
@@ -654,10 +680,18 @@ async fn what_is_not_a_stream_is_refused() {
         );
     }
 
-    // UDP is refused in the way that makes a client ask again for TCP.
+    // A transport that is not served is refused in the way that makes a
+    // client ask for another: to a group, secure RTP, and none at all.
     let track = format!("{address}/track1");
-    let udp = ("Transport", "RTP/AVP;unicast;client_port=50000-50001");
-    assert_eq!(player.request("SETUP", &track, &[udp]).await.status, 461);
+    for transport in [
+        "RTP/AVP;multicast;destination=239.0.0.9;port=50000-50001;ttl=4",
+        "RTP/SAVP;unicast;client_port=50000-50001",
+        "RTP/AVP;unicast",
+    ] {
+        let transports = [("Transport", transport)];
+        let refused = player.request("SETUP", &track, &transports).await;
+        assert_eq!(refused.status, 461, "{transport}");
+    }
     assert_eq!(player.request("SETUP", &track, &[]).await.status, 461);
 
     // Nothing plays without a session, or with the session of somebody else.
@@ -860,6 +894,15 @@ async fn a_video_file_is_sent_as_it_is_stored_and_again_from_its_start() {
             sequence = sequence.wrapping_add(1);
         }
     }
+    // The stream reported once, with its first picture, on the moment that
+    // picture was sent: 60 milliseconds before it is shown.
+    assert_eq!(player.reports.len(), 1);
+    let [_, sent_at, packets, octets] = report(&player.reports[0]);
+    assert_eq!(
+        (sent_at, packets, octets),
+        (first_time.wrapping_sub(60 * 90), 0, 0)
+    );
+
     // Twelve pictures were sent, so eleven have had their time.
     let eleven: u64 = (0..11)
         .map(|index| u64::from(pictures[index % 5].duration))
@@ -1132,6 +1175,331 @@ async fn the_rtsp_port_can_be_chosen() {
     let mut player = Player::connect(&format!("rtsp://127.0.0.1:{port}/")).await;
     let address = format!("rtsp://127.0.0.1:{port}/mock/stream/Profile_1");
     assert_eq!(player.request("OPTIONS", &address, &[]).await.status, 200);
+}
+
+/// A sender report and the description after it (RFC 3550 section 6.4.1 and
+/// 6.5), taken apart: the source, the RTP time it speaks of, and the packets
+/// and bytes sent before it. What does not vary is asserted here.
+#[track_caller]
+fn report(bytes: &[u8]) -> [u32; 4] {
+    let word = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"));
+    assert_eq!(bytes[..4], [0x80, 200, 0, 6], "a sender report of 7 words");
+    // The time of day, from 1900: now, give or take what a test may take.
+    let since_1970 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = since_1970.expect("a clock after 1970").as_secs() + 2_208_988_800;
+    let said = u64::from(word(8));
+    assert!(
+        (now - 30..=now).contains(&said),
+        "{said} is not about {now}"
+    );
+    // The source says who it is, in a list that a zero ends and that fills
+    // its last word: the name ends on a word, so the zeros are a word more.
+    assert_eq!(bytes[28..32], [0x81, 202, 0, 5], "a description of 6 words");
+    assert_eq!(word(32), word(4), "of the same source");
+    assert_eq!(
+        bytes[36..],
+        [&[1, 10][..], b"oxvif-mock", &[0, 0, 0, 0][..]].concat()
+    );
+    [word(4), word(16), word(20), word(24)]
+}
+
+#[tokio::test]
+async fn a_stream_on_the_connection_reports_on_itself_before_its_first_picture() {
+    let (_server, session) = camera(small_streams()).await;
+    let address = stream_address(&session, "Profile_1").await;
+    let mut player = Player::connect(&address).await;
+    let transport = ("Transport", "RTP/AVP/TCP;unicast;interleaved=2-3");
+    let track = format!("{address}/track1");
+    let set_up = player.request("SETUP", &track, &[transport]).await;
+    let source = u32::from_str_radix(parameter(set_up.header("Transport"), "ssrc"), 16);
+    let session = session_id(&set_up);
+    let playing = player
+        .request("PLAY", &address, &[("Session", &session)])
+        .await;
+    assert_eq!(playing.status, 200);
+
+    let first = player.picture(2).await;
+    // One report, on the channel beside the one of the pictures.
+    assert_eq!(player.reports.len(), 1);
+    assert_eq!(
+        report(&player.reports[0]),
+        [source.expect("a number"), first.timestamp(), 0, 0]
+    );
+    // The next one is five seconds away.
+    for _ in 0..10 {
+        player.picture(2).await;
+    }
+    assert_eq!(player.reports.len(), 1);
+}
+
+#[tokio::test]
+async fn a_stream_plays_over_udp_to_the_address_of_its_connection() {
+    let (_server, session) = camera(small_streams()).await;
+    let address = stream_address(&session, "Profile_1").await;
+    let mut player = Player::connect(&address).await;
+    let port = |socket: &UdpSocket| socket.local_addr().expect("an address").port();
+    let rtp = UdpSocket::bind("127.0.0.1:0").await.expect("a port");
+    // The second port is not the one above the first, which is what a system
+    // tends to hand out next: a server that guessed it would report nowhere.
+    let mut others = Vec::new();
+    let rtcp = loop {
+        let socket = UdpSocket::bind("127.0.0.1:0").await.expect("a port");
+        if port(&socket) != port(&rtp).wrapping_add(1) {
+            break socket;
+        }
+        others.push(socket);
+    };
+    // The client asks for UDP first, and for the stream to go to somebody
+    // else. It goes to where the connection comes from.
+    let asked = format!(
+        "RTP/AVP;unicast;destination=192.0.2.9;client_port={}-{},RTP/AVP/TCP;unicast;interleaved=0-1",
+        port(&rtp),
+        port(&rtcp)
+    );
+    let track = format!("{address}/track1");
+    let server_ports = |reply: &Reply| {
+        let ports = parameter(reply.header("Transport"), "server_port");
+        let (ours, beside) = ports.split_once('-').expect("two ports");
+        let ports: (u16, u16) = (
+            ours.parse().expect("a port"),
+            beside.parse().expect("a port"),
+        );
+        ports
+    };
+    // RTP on an even port and RTCP on the one above, as players assume,
+    // whatever the system hands out: a socket taken between two tries moves
+    // its ports by one.
+    for _ in 0..4 {
+        let tried = player
+            .request("SETUP", &track, &[("Transport", &asked)])
+            .await;
+        let (ours, beside) = server_ports(&tried);
+        assert_eq!((ours % 2, beside), (0, ours + 1));
+        others.push(UdpSocket::bind("127.0.0.1:0").await.expect("a port"));
+    }
+    let set_up = player
+        .request("SETUP", &track, &[("Transport", &asked)])
+        .await;
+    assert_eq!(set_up.status, 200);
+    let transport = set_up.header("Transport");
+    let (ours, beside) = server_ports(&set_up);
+    assert_eq!((ours % 2, beside), (0, ours + 1));
+    let source = parameter(transport, "ssrc");
+    assert_eq!(
+        transport,
+        format!(
+            "RTP/AVP;unicast;client_port={}-{};server_port={ours}-{beside};ssrc={source}",
+            port(&rtp),
+            port(&rtcp)
+        )
+    );
+    let source = u32::from_str_radix(source, 16).expect("a number");
+
+    player.datagrams = Some(rtp);
+    let session = session_id(&set_up);
+    // How long the server waits for a word from the player.
+    assert_eq!(set_up.header("Session"), format!("{session};timeout=60"));
+    let playing = player
+        .request("PLAY", &address, &[("Session", &session)])
+        .await;
+    assert_eq!(playing.status, 200);
+    let info = playing.header("RTP-Info");
+    let mut sequence: u16 = parameter(info, "seq").parse().expect("a number");
+    let started: u32 = parameter(info, "rtptime").parse().expect("a number");
+
+    // The same pictures as over the connection: a key picture first, then the
+    // others, every packet in its place.
+    let mut kinds = Vec::new();
+    for picture in 0..6 {
+        let picture_at = player.picture(0).await;
+        for packet in &picture_at.packets {
+            assert_eq!(
+                (packet.sequence, packet.source),
+                (sequence, source),
+                "picture {picture}"
+            );
+            sequence = sequence.wrapping_add(1);
+        }
+        if picture == 0 {
+            assert_eq!(picture_at.timestamp(), started);
+        }
+        kinds.push(picture_at.kinds());
+    }
+    let key = vec![NAL_SPS, NAL_PPS, NAL_IDR];
+    let between = vec![NAL_SLICE];
+    // `small_streams` gives this profile a key picture every fourth.
+    assert_eq!(
+        kinds.iter().collect::<Vec<_>>(),
+        [&key, &between, &between, &between, &key, &between]
+    );
+    let from = player.sender.expect("a packet came");
+    assert_eq!(
+        (from.ip().to_string(), from.port()),
+        ("127.0.0.1".to_owned(), ours)
+    );
+
+    // Its report comes to the second port, from the port beside.
+    let mut datagram = [0; 256];
+    let received = timeout(PATIENCE, rtcp.recv_from(&mut datagram)).await;
+    let (length, from) = received.expect("a report in time").expect("receive");
+    assert_eq!(from.port(), beside);
+    assert_eq!(report(&datagram[..length]), [source, started, 0, 0]);
+
+    // TEARDOWN ends the datagrams: what was on its way is taken, then none
+    // comes.
+    let ended = player
+        .request("TEARDOWN", &address, &[("Session", &session)])
+        .await;
+    assert_eq!(ended.status, 200);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let socket = player.datagrams.as_ref().expect("the socket");
+    while socket.try_recv(&mut datagram).is_ok() {}
+    let more = timeout(Duration::from_millis(600), socket.recv(&mut datagram)).await;
+    assert!(more.is_err(), "the stream went on");
+}
+
+/// The `Authorization` of a request, computed as RFC 2617 section 3.2.2
+/// describes for a challenge without `qop`, with a hash function and nothing
+/// else of the crate the server computes it with.
+fn login(challenge: &str, user: &str, password: &str, method: &str, address: &str) -> String {
+    let quoted = |name: &str| {
+        let rest = challenge
+            .split_once(&format!("{name}=\""))
+            .expect("the parameter")
+            .1;
+        rest.split_once('"').expect("its end").0
+    };
+    let (realm, nonce) = (quoted("realm"), quoted("nonce"));
+    let md5 = |text: String| digest_auth::Algorithm::default().hash_str(&text);
+    let secret = md5(format!("{user}:{realm}:{password}"));
+    let request = md5(format!("{method}:{address}"));
+    let response = md5(format!("{secret}:{nonce}:{request}"));
+    format!(
+        "Digest username=\"{user}\", realm=\"{realm}\", nonce=\"{nonce}\", uri=\"{address}\", \
+         response=\"{response}\""
+    )
+}
+
+#[tokio::test]
+async fn a_camera_that_asks_for_a_login_asks_for_it_over_rtsp() {
+    let server = MockServer::builder()
+        .initial_state(small_streams())
+        .enforce_auth(true)
+        .start()
+        .await
+        .expect("start mock server");
+    let address = format!(
+        "rtsp://127.0.0.1:{}/mock/stream/Profile_1",
+        server.rtsp_port()
+    );
+    let mut player = Player::connect(&address).await;
+
+    // What the server can do is no secret. Everything else is.
+    assert_eq!(player.request("OPTIONS", &address, &[]).await.status, 200);
+    let refused = player.request("DESCRIBE", &address, &[]).await;
+    assert_eq!(refused.status, 401);
+    let challenge = refused.header("WWW-Authenticate").to_owned();
+    let nonce = challenge
+        .strip_prefix("Digest realm=\"oxvif-mock\", nonce=\"")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or_else(|| panic!("an unexpected challenge: {challenge}"));
+    assert!(nonce.len() == 32 && nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+
+    let status = async |player: &mut Player, method: &str, authorization: &str| {
+        let headers = [("Authorization", authorization)];
+        player.request(method, &address, &headers).await.status
+    };
+    // Every user of the camera may watch, with the password that is theirs.
+    for (user, password, expected) in [
+        ("admin", "admin", 200),
+        ("operator", "operator", 200),
+        ("admin", "operator", 401),
+        ("admin", "", 401),
+        ("nobody", "admin", 401),
+    ] {
+        let authorization = login(&challenge, user, password, "DESCRIBE", &address);
+        let got = status(&mut player, "DESCRIBE", &authorization).await;
+        assert_eq!(got, expected, "{user} with {password:?}");
+    }
+    // An answer is for this camera, for one kind of request, and for one
+    // connection.
+    let of_another = challenge.replace("oxvif-mock", "another-camera");
+    let elsewhere = login(&of_another, "admin", "admin", "DESCRIBE", &address);
+    assert_eq!(status(&mut player, "DESCRIBE", &elsewhere).await, 401);
+    let described = login(&challenge, "admin", "admin", "DESCRIBE", &address);
+    assert_eq!(status(&mut player, "PAUSE", &described).await, 401);
+    let mut other = Player::connect(&address).await;
+    assert_eq!(status(&mut other, "DESCRIBE", &described).await, 401);
+    let elsewhere = other.request("DESCRIBE", &address, &[]).await;
+    assert_ne!(elsewhere.header("WWW-Authenticate"), challenge);
+
+    // A password that is changed over ONVIF is the one that counts from then on.
+    let onvif = OnvifClient::new(server.device_url()).with_credentials("admin", "admin");
+    let changed = onvif
+        .set_user("operator", Some("changed-93"), "Operator")
+        .await;
+    changed.expect("SetUser");
+    for (password, expected) in [("operator", 401), ("changed-93", 200)] {
+        let authorization = login(&challenge, "operator", password, "DESCRIBE", &address);
+        let got = status(&mut player, "DESCRIBE", &authorization).await;
+        assert_eq!(got, expected, "{password}");
+    }
+
+    // With a login on each request the stream plays.
+    let track = format!("{address}/track1");
+    let set_up = [
+        ("Transport", "RTP/AVP/TCP;unicast;interleaved=0-1"),
+        (
+            "Authorization",
+            &login(&challenge, "admin", "admin", "SETUP", &track),
+        ),
+    ];
+    let set_up = player.request("SETUP", &track, &set_up).await;
+    assert_eq!(set_up.status, 200);
+    let play = [
+        ("Session", &*session_id(&set_up)),
+        (
+            "Authorization",
+            &login(&challenge, "admin", "admin", "PLAY", &address),
+        ),
+    ];
+    assert_eq!(player.request("PLAY", &address, &play).await.status, 200);
+    assert_eq!(player.picture(0).await.kinds(), [NAL_SPS, NAL_PPS, NAL_IDR]);
+}
+
+/// The stream probe of this crate logs in to a camera that asks for it.
+#[cfg(feature = "stream-probe")]
+#[tokio::test]
+async fn the_stream_probe_of_this_crate_logs_in() {
+    use oxvif::stream_probe::{StreamOutcome, StreamProbeOptions, probe};
+
+    let server = MockServer::builder()
+        .initial_state(small_streams())
+        .enforce_auth(true)
+        .start()
+        .await
+        .expect("start mock server");
+    let address = format!(
+        "rtsp://127.0.0.1:{}/mock/stream/Profile_1",
+        server.rtsp_port()
+    );
+    let options = StreamProbeOptions {
+        observe_packet: true,
+        ..StreamProbeOptions::default()
+    };
+    let (passed, wanted) = (StreamOutcome::Passed, StreamOutcome::AuthenticationRequired);
+    for (login, described, packet) in [
+        (Some(("admin", "admin")), passed, passed),
+        (Some(("admin", "wrong-94")), wanted, StreamOutcome::Skipped),
+        (None, wanted, StreamOutcome::Skipped),
+    ] {
+        let report = probe(&address, server.device_url(), login, &options).await;
+        assert_eq!(
+            (report.options, report.describe, report.packet),
+            (passed, described, packet),
+            "{login:?}"
+        );
+    }
 }
 
 /// The stream probe of this crate, which health checks run, plays the stream.

@@ -95,7 +95,7 @@ binds `127.0.0.1:0`; use `MockServer::builder().port(8080)` for a fixed port
 | `.advertise_ip(Ipv4Addr)` | concrete bind address | Local address used in URLs; required for wildcard binding. |
 | `.initial_state(DeviceState)` | factory defaults | Seed the whole device. |
 | `.on_change(ChangeHook)` | none | Fired after every mutation — the seam for persistence. The server itself never touches the filesystem. |
-| `.enforce_auth(bool)` | `false` | Require WS-Security `PasswordDigest`. |
+| `.enforce_auth(bool)` | `false` | Require WS-Security `PasswordDigest` for ONVIF requests, and a Digest login for RTSP. |
 | `.record_requests(bool)` | `false` | Keep the latest requests; see [§10.3](#103-recorded-requests). |
 | `.discoverable(Vec<String>)` | off | Answer WS-Discovery `Probe` on UDP `3702` with the given scopes. |
 | `.replay(FixtureStore)` | none | Serve a recorded camera clone (`metamorph` feature). |
@@ -220,12 +220,59 @@ An H.264 file was decoded by VLC from a mock camera with every picture equal
 to the picture in the file. H.265 is checked against the RTP format (RFC 7798)
 by the tests and has not been played by a decoder.
 
+#### Transport, reports and login
+
+A player says in its `SETUP` how the video is to reach it:
+
+| `Transport` of the request | What the server does |
+|---|---|
+| `RTP/AVP/TCP;unicast;interleaved=0-1` | Sends RTP on the RTSP connection, on the two channels the player names. |
+| `RTP/AVP;unicast;client_port=5000-5001` | Sends RTP in UDP datagrams to the first port and its reports to the second. The answer names the two ports of the server (`server_port`): an even one for RTP and the one above it for reports. |
+
+Datagrams go to the address the RTSP connection comes from. A `destination` in
+the request is not used, so a stream cannot be sent to a machine that did not
+ask for it.
+
+Beside the video a stream reports on itself (RTCP): a sender report with the
+first picture, and one every five seconds after it. A report gives the time of
+day of an RTP timestamp, which is what a player or a recorder places the
+pictures in time with, and counts the packets and bytes sent so far. Over TCP
+the reports come on the second channel.
+
+A stream on the RTSP connection ends when the connection does. A stream over
+UDP also ends when the server hears nothing from the player for 60 seconds:
+no RTSP request, and no report from it (RTCP) on the second port. The `Session`
+header of the `SETUP` answer says so: `timeout=60`.
+
+With `.enforce_auth(true)` the RTSP server asks for a login as well. It is HTTP
+Digest (MD5), with the name and password of any user of the camera: the users
+`GetUsers` lists and `CreateUsers`, `SetUser` and `DeleteUsers` change. Every
+request but `OPTIONS` needs it. A request without one gets `401 Unauthorized`
+and the challenge. Most players take the login from the address:
+
+```text
+rtsp://admin:admin@127.0.0.1:<RTSP port>/mock/stream/Profile_1
+```
+
+Basic is refused. As for ONVIF requests, the level of the user is not looked
+at.
+
+On one machine VLC played the test picture at 1920x1080 over UDP for 75
+seconds and received every picture, and it logged in with an address like the
+one above. Nothing was measured across a network.
+
 #### What the RTSP server does not do
 
-- RTP goes over the RTSP connection only (`RTP/AVP/TCP`, interleaved). A `SETUP`
-  that asks for UDP gets `461 Unsupported Transport`, and a player then asks
-  again for TCP by itself.
-- No authentication, with `.enforce_auth(true)` too.
+- No stream to a group of receivers (multicast), no secure RTP (`RTP/SAVP`),
+  and no RTSP inside HTTP. A `SETUP` that asks for a transport that is not
+  served gets `461 Unsupported Transport`.
+- Over UDP a picture is sent at once. A key picture of the test picture at
+  1920x1080 is about 150 datagrams, and a network that drops some of them
+  spoils the picture until the next key picture. TCP has no such loss.
+- The reports of a player are not read. That one arrived keeps a stream over
+  UDP going, and nothing else follows from it.
+- The Digest challenge offers no `qop`, and its nonce lasts as long as the
+  connection.
 - Video only: no audio, metadata or backchannel.
 - A profile without a video encoder configuration has no stream. `GetStreamUri`
   faults with `ter:IncompleteConfiguration` and RTSP answers `404`. For the
@@ -444,7 +491,9 @@ See the [hardening plan](active/mock-fidelity-hardening-plan.md).
 ## 4. Authentication
 
 Off by default, so a credential-less client works immediately. Enable with
-`MockTransport::with_auth()` or `MockServerBuilder::enforce_auth(true)`.
+`MockTransport::with_auth()` or `MockServerBuilder::enforce_auth(true)`. The
+second makes the RTSP server ask for a login too, in its own way:
+[§1.5](#15-video-mock-server-only).
 
 When on, the mock validates WS-Security **`PasswordDigest`**
 (`src/mock/auth.rs`) — the same `Base64(SHA1(nonce + created + password))`
@@ -487,8 +536,9 @@ SOAP authentication runs. Public Fault classification and auth-off defaults are 
 - **One action is exempt**: `GetSystemDateAndTime`. The ONVIF spec requires it
   to answer unauthenticated, because a client needs the device clock to build
   a valid digest in the first place.
-- HTTP Digest is **not** implemented. A client configured for HTTP Digest only
-  will fail against the mock even with correct credentials.
+- HTTP Digest is **not** implemented for ONVIF requests. A client configured
+  for HTTP Digest only will fail against the mock even with correct
+  credentials. The RTSP server is the one place that uses Digest.
 
 ---
 
@@ -1779,9 +1829,11 @@ Audit §6.
 
 ### 13.4 Protocol surface not implemented
 
-- HTTP Digest authentication (WS-Security `PasswordDigest` only).
-- RTSP over UDP, RTSP authentication, and audio, metadata and backchannel
-  tracks. The video stream itself is served: [§1.5](#15-video-mock-server-only).
+- HTTP Digest authentication of ONVIF requests (WS-Security `PasswordDigest`
+  only). RTSP does use Digest.
+- Multicast and secure RTP, RTSP inside HTTP, and audio, metadata and
+  backchannel tracks. The video stream itself is served, over TCP or UDP and
+  with a login when one is enforced: [§1.5](#15-video-mock-server-only).
 - `Metadata`, `Analytics`, `AudioOutput` and `AudioDecoder` configuration types
   are rejected by Media2 `AddConfiguration` with
   `UnmodelledConfigType-CFG2-5542`, because `ProfileEntry` has no slot for them

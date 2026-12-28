@@ -65,30 +65,35 @@ test('a profile is described by the encoder it uses', () => {
   assert.equal(describeProfile(undefined, encoders), 'The camera has no profile.');
 });
 
-test('a stream is described by its address and by what a player gets there', () => {
+test('a stream is described by who may play it, its address and what a player gets', () => {
   const meta = {
     streams: [
       { profile: 'P1', address: 'rtsp://127.0.0.1:8554/mock/stream/P1', plays: false },
       { profile: 'P 2', address: 'rtsp://127.0.0.1:8554/mock/stream/P%202', plays: true },
     ],
     video_file: null,
+    auth_enforced: false,
   };
   assert.deepEqual(describeStream({ token: 'P 2' }, /** @type {any} */ (meta)), {
+    who: 'A player',
     address: 'rtsp://127.0.0.1:8554/mock/stream/P%202',
     gets: 'a moving H.264 test picture at the size and rate of the encoder',
   });
   assert.deepEqual(describeStream({ token: 'P1' }, /** @type {any} */ (meta)), {
+    who: 'A player',
     address: 'rtsp://127.0.0.1:8554/mock/stream/P1',
     gets: '404 Not Found, because the test picture cannot have the size of this encoder',
   });
-  // A file plays whatever the encoder is set to, so every stream plays it.
+  // A file plays whatever the encoder is set to, so every stream plays it. A
+  // camera that asks for a login asks a player for it too.
   const streams = meta.streams.map((stream) => ({ ...stream, plays: true }));
-  const film = { streams, video_file: 'yard-81.mp4' };
+  const film = { streams, video_file: 'yard-81.mp4', auth_enforced: true };
   for (const [token, address] of [
     ['P1', 'rtsp://127.0.0.1:8554/mock/stream/P1'],
     ['P 2', 'rtsp://127.0.0.1:8554/mock/stream/P%202'],
   ]) {
     assert.deepEqual(describeStream({ token }, /** @type {any} */ (film)), {
+      who: 'A player that logs in as a user of the camera',
       address,
       gets: 'the video file yard-81.mp4, whatever the encoder is set to',
     });
