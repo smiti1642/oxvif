@@ -1,15 +1,51 @@
 //! Video from a mock camera.
 //!
 //! A profile that has a video encoder has a stream. Its picture is drawn by
-//! [`picture`], written as H.264 by [`h264`], packed by [`rtp`] and served by
-//! [`rtsp`].
+//! [`picture`] and written as H.264 by [`h264`], or it is the video track of a
+//! file, read by [`mp4`]. Either is packed by [`rtp`] and served by [`rtsp`].
 
 pub(crate) mod h264;
+pub(crate) mod mp4;
 pub(crate) mod picture;
 pub(crate) mod rtp;
 pub(crate) mod rtsp;
 
+use std::sync::Arc;
+
 use crate::mock::state::DeviceState;
+
+/// How the pictures of a stream are coded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Codec {
+    H264,
+    H265,
+}
+
+/// What the stream of a profile is made from.
+#[derive(Clone, Debug)]
+pub(crate) enum Source {
+    /// The test picture, drawn and encoded for each viewer.
+    Picture(Setup),
+    /// The video track of a file, sent as it is stored.
+    Movie(Arc<mp4::Movie>),
+}
+
+/// What the stream of a profile is made from: `movie` if the camera plays a
+/// file, the test picture if not. `None` for a profile that has no stream.
+pub(crate) fn source(
+    state: &DeviceState,
+    token: &str,
+    movie: Option<&Arc<mp4::Movie>>,
+) -> Option<Source> {
+    let Some(movie) = movie else {
+        return setup(state, token).map(Source::Picture);
+    };
+    // The same profiles have a stream as `GetStreamUri` gives an address for.
+    let profiles = &state.profiles.profiles;
+    let profile = profiles.iter().find(|profile| profile.token == token)?;
+    profile.video_encoder_config_token.as_ref()?;
+    Some(Source::Movie(movie.clone()))
+}
 
 /// The pictures a second of a stream are kept within these.
 const SLOWEST: f32 = 1.0;

@@ -146,6 +146,9 @@ tempfile = "3"
 # Reads back the H.264 headers the mock writes, with a parser that shares no
 # code with the writer (`src/mock/video/h264/tests.rs`).
 h264-reader = "0.10"
+# Writes the MP4 files the mock is tested with, so that the reader in
+# `src/mock/video/mp4.rs` is not checked against a writer by the same hand.
+mp4-atom = "0.18"
 
 # The mock_server example is now a thin wrapper over `oxvif::mock::MockServer`.
 [[example]]

@@ -132,6 +132,26 @@ pub(crate) struct Frame {
     cr: Vec<u8>,
 }
 
+#[cfg(test)]
+impl Frame {
+    /// The top left `width` by `height` pixels as planar 4:2:0, the form an
+    /// external decoder writes: the picture without what pads it to whole
+    /// macroblocks.
+    pub(crate) fn planar(&self, width: usize, height: usize) -> Vec<u8> {
+        let mut planar = Vec::new();
+        for (plane, side, across, down) in [
+            (&self.y, SIDE, width, height),
+            (&self.cb, SIDE / 2, width / 2, height / 2),
+            (&self.cr, SIDE / 2, width / 2, height / 2),
+        ] {
+            for line in plane.chunks(self.columns * side).take(down) {
+                planar.extend_from_slice(&line[..across]);
+            }
+        }
+        planar
+    }
+}
+
 impl Frame {
     pub(crate) fn new(size: Size, colour: Colour) -> Self {
         let (columns, rows) = (size.columns(), size.rows());
@@ -442,7 +462,6 @@ fn picture_parameters() -> Vec<u8> {
 /// Writes pictures of one size as one H.264 stream.
 pub(crate) struct Encoder {
     size: Size,
-    level: u8,
     sequence: Vec<u8>,
     picture: Vec<u8>,
     previous: Option<Frame>,
@@ -456,7 +475,6 @@ impl Encoder {
     pub(crate) fn new(size: Size, frame_rate: f32) -> Self {
         Self {
             size,
-            level: level(size, frame_rate),
             sequence: sequence_parameters(size, frame_rate),
             picture: picture_parameters(),
             previous: None,
@@ -469,11 +487,6 @@ impl Encoder {
     /// The sequence and picture parameter sets, as NAL units.
     pub(crate) fn parameter_sets(&self) -> [&[u8]; 2] {
         [&self.sequence, &self.picture]
-    }
-
-    /// `profile_idc`, the constraint flags and `level_idc`, as SDP wants them.
-    pub(crate) fn profile_level_id(&self) -> [u8; 3] {
-        [PROFILE_BASELINE, CONSTRAINED, self.level]
     }
 
     /// The NAL units of one picture, in order. A key picture stands alone and

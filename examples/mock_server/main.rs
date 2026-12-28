@@ -14,6 +14,10 @@
 //! # Custom port + config file
 //! cargo run --example mock_server --features mock-server -- 19090 --config /path/to/state.toml
 //!
+//! # Play the video track of a file (MP4 or MOV, H.264 or H.265) instead of
+//! # the test picture
+//! cargo run --example mock_server --features mock-server -- --video /path/to/film.mp4
+//!
 //! # Authentication is not enforced; credentials are optional.
 //! ```
 
@@ -33,17 +37,29 @@ async fn main() {
     let path = resolve_state_path();
     let initial = load_state(&path).unwrap_or_default();
 
+    let video = option("--video");
+
     let flush_path = path.clone();
-    let server = MockServer::builder()
-        .port(port)
+    let mut builder = MockServer::builder().port(port);
+    if let Some(video) = &video {
+        builder = builder.video_file(video);
+    }
+    let started = builder
         // Auth not enforced — connect credential-free (OxDM workflow). Default
         // users admin/admin & operator/operator still exist if a client sends
         // WS-Security; they're just not required.
         .initial_state(initial)
         .on_change(Arc::new(move |s: &DeviceState| flush_state(&flush_path, s)))
         .start()
-        .await
-        .expect("bind failed");
+        .await;
+    let server = match started {
+        Ok(server) => server,
+        // A port that is taken, or a video file that cannot be played.
+        Err(error) => {
+            eprintln!("mock server did not start: {error}");
+            std::process::exit(1);
+        }
+    };
 
     // Write the file once at startup so it exists even before the first Set.
     flush_state(&path, &server.device().read());
@@ -54,6 +70,9 @@ async fn main() {
         "  Video: rtsp://127.0.0.1:{}/mock/stream/<ProfileToken>",
         server.rtsp_port()
     );
+    if let Some(video) = &video {
+        println!("  Video file: {video}");
+    }
     println!("  Auth: not enforced (credentials optional)");
     println!("  State file: {}", path.display());
     println!();
@@ -61,6 +80,13 @@ async fn main() {
 
     // Keep the process (and the background server task) alive until killed.
     std::future::pending::<()>().await;
+}
+
+/// The value that follows `name` on the command line.
+fn option(name: &str) -> Option<String> {
+    let mut args = std::env::args();
+    args.find(|arg| arg == name)?;
+    args.next()
 }
 
 /// Parse `--config <path>` from the CLI, else default to `~/.oxvif/mock_device.toml`.

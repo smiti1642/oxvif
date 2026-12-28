@@ -74,6 +74,7 @@ Server 在背景 task 中執行，並於 `MockServer` 被 drop 時關閉，因�
 |---|---|---|
 | `.port(u16)` | `0`（ephemeral） | 要繫結的 TCP port |
 | `.rtsp_port(u16)` | `0`（ephemeral） | 提供影像的 RTSP server 所用的 TCP port，見 [§1.5](#15-影像僅-mock-server) |
+| `.video_file(path)` | 無（使用測試圖） | 以 MP4 或 MOV 檔的影像軌作為每個設定檔的串流，見 [§1.5](#15-影像僅-mock-server) |
 | `.bind_ip(Ipv4Addr)` | `127.0.0.1` | HTTP 介面；LAN 存取會暴露測試／控制端點 |
 | `.advertise_ip(Ipv4Addr)` | 明確繫結位址 | URL 使用的本機位址；wildcard 繫結時必填 |
 | `.initial_state(DeviceState)` | factory default | 設定完整初始裝置 |
@@ -136,15 +137,60 @@ rtsp://127.0.0.1:<RTSP 連接埠>/mock/stream/<ProfileToken>
 區塊與少量文字，所以不需要真正的編碼器也能維持很小的資料量：預設的 1920x1080、
 每秒 25 張、每 25 張一張關鍵畫面時，一路串流約 2 Mbit/s。
 
-目前不提供的部分：
+#### 以影片檔取代測試圖
+
+`.video_file(path)` 讓每個有串流的設定檔都播放檔案中的影像軌：
+
+```rust
+use oxvif::mock::MockServer;
+
+let camera = MockServer::builder()
+    .video_file("street.mp4")
+    .start()
+    .await?;
+```
+
+`mock_server` 範例以 `--video <file>` 接受同一個檔案。
+
+檔案須為 MP4 或 MOV，第一條影像軌須為 H.264（`avc1`、`avc3`）或 H.265（`hvc1`、
+`hev1`）。影像軌依儲存的內容原樣送出，不解碼也不重新編碼，因此：
+
+- 尺寸、張數、位元率、編碼格式與關鍵畫面都以檔案為準。video encoder configuration
+  不會套用到檔案上，其回應也不會改變：`GetVideoEncoderConfiguration` 仍回報設定的值。
+  若需要設定與串流一致的攝影機，請依檔案內容設定 encoder configuration 的初始值。
+- 每位觀看者都從檔案開頭收看，播完後再從頭播放，RTP timestamp 在接續處保持連續。
+  `PAUSE` 之後再 `PLAY` 同樣從頭播放。
+- 畫面依檔案記錄的間隔送出，每個 RTP timestamp 代表該畫面的顯示時間。儲存順序與
+  顯示順序不同的檔案（含 B 畫面）可正常播放。
+- session description 提供檔案中的 parameter set，串流在每張關鍵畫面之前重送一次。
+- 聲音與其他軌道不送出。
+
+檔案在 server 啟動時讀取；無法播放時，`start()` 回傳錯誤，訊息包含檔名與原因。
+播放期間仍持續從檔案讀取畫面，因此檔案必須留在原處。讀不到下一張畫面的串流會結束；
+檔案已不存在時，`PLAY` 得到 `500 Internal Server Error`。
+
+無法播放的檔案：
+
+- 分段（fragmented）檔案，其畫面記錄在 `moof` box。以 ffmpeg 這類工具複製一次
+  （`ffmpeg -i in.mp4 -c copy out.mp4`）即可得到非分段檔案。
+- H.264 與 H.265 以外的編碼格式。錯誤訊息會指出該軌道的編碼格式；這類檔案須先重新編碼。
+- 加密的軌道。
+- 索引超過 128 MiB、畫面超過 4,194,304 張，或單張畫面超過 16 MiB。
+
+不套用 edit list：影像軌從第一張關鍵畫面播放到最後一張畫面。
+
+H.264 檔案已由 VLC 透過 mock 攝影機解碼，每張畫面都與檔案中的畫面相同。H.265 由測試
+依 RTP 格式（RFC 7798）檢查，尚未以解碼器實際播放。
+
+#### RTSP server 不提供的部分
 
 - RTP 只走 RTSP 連線本身（`RTP/AVP/TCP`，interleaved）。要求 UDP 的 `SETUP` 會得到
   `461 Unsupported Transport`，播放器會自行改用 TCP 再要求一次。
 - 不驗證身分，設定 `.enforce_auth(true)` 時也一樣。
 - 只有影像，沒有聲音、metadata 或 backchannel。
 - 沒有 video encoder configuration 的設定檔沒有串流：`GetStreamUri` 回傳
-  `ter:IncompleteConfiguration` fault，RTSP 回 `404`。H.264 無法承載的尺寸（零、奇數，
-  或超過 36,864 個 macroblock）同樣回 `404`。
+  `ter:IncompleteConfiguration` fault，RTSP 回 `404`。使用測試圖時，H.264 無法承載的
+  尺寸（零、奇數，或超過 36,864 個 macroblock）同樣回 `404`。
 - 攝影機 clone（`.replay(...)`）重播錄下的 `GetStreamUri` 回應，其中的位址是被錄製的
   攝影機，不是這個 server。
 - [`MockTransport`](#11-程序內-transportfeature--mock) 沒有 server，回傳
@@ -917,7 +963,8 @@ server 啟動時的狀態。
 
 和 `/admin` 一樣，**頁面不需要登入**，即使 server 對 ONVIF 請求強制驗證也是如此。狀態文件是這個 oxvif
 版本的內部模型，任何版本都可能改變。重播錄製內容的攝影機分身，只有未被錄到的部分會反映變更，頁面上
-會註明。Mock 沒有影像，所以每個 profile 的畫面都是同一張測試圖樣。
+會註明。頁面上的畫面是靜態的測試圖樣，每個 profile 都相同。各 profile 的影像在其 RTSP 位址播放
+（[§1.5](#15-影像僅-mock-server)），瀏覽器無法開啟該位址。
 
 Mock 有了頁面，就會和其他網站一起開在瀏覽器裡。因此上述端點與 [10.2](#102-http-api僅-mock-server) 的端點，
 遇到瀏覽器標示為「由其他網站的頁面送出」的寫入請求（`POST`、`PUT`、`PATCH`、`DELETE`）時會回傳 `403`；
@@ -975,7 +1022,7 @@ conditional outcome 仍不通知；此機制不提供部分寫入的 rollback。
 - `info` 與 `video_sources`。
 - `digital_inputs`；只能由 REST simulator 驅動。
 - `MetadataEntry::pan_tilt_status_supported`、`zoom_status_supported` 與 Media2 已棄用的 `session_timeout`。
-- Multicast `auto_start` 為唯讀狀態；address／port／TTL 可儲存設定，但 mock 不產生串流。
+- Multicast `auto_start` 為唯讀狀態；address／port／TTL 可儲存設定，但 mock 不送出 multicast 串流。
 - 所有 `use_count`；實機會由 binding 關係推導。
 
 ---
@@ -992,6 +1039,7 @@ Mock 契約由使用 public API、且每次使用全新 server 的 property test
 | 選定的 55 組 write／read 配對可 round-trip | `tests/mock_roundtrip.rs`；不涵蓋全部 effectful 操作 |
 | 每個接受 token 的操作都能區分 token，或明確宣告為 blind | `tests/mock_token_discrimination.rs` |
 | 串流位址播放的是 H.264，並跟隨該設定檔的 encoder | `tests/mock_video.rs`，使用真實的 RTSP 連線；每張畫面解碼後與原始取樣完全相同，則由 `src/mock/video/h264/tests.rs` 內的解碼器檢查 |
+| 影片檔依儲存內容原樣送出，依檔案的間隔播放，播完後從頭再播 | `tests/mock_video.rs`，使用另一個函式庫寫出的 H.264 與 H.265 檔案（`tests/support/movie.rs`）；讀取器本身對各種檔案配置的處理，由 `src/mock/video/mp4/tests.rs` 檢查 |
 | Media1 與 Media2 的共享狀態保持一致 | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor 回應確實不同 | `tests/mock_multi_sensor.rs` |
 | End-to-end flow | `tests/mock_workflow.rs` |

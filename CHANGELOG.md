@@ -78,6 +78,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `MockServerBuilder::rtsp_port` chooses the port and `MockServer::rtsp_port`
   reads it. RTP goes over the RTSP connection only, and there is no login. See the
   [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#15-video-mock-server-only).
+- Mock server: `MockServerBuilder::video_file` plays the video track of an MP4 or
+  MOV file in place of the test picture, on every profile that has a stream. The
+  track is H.264 or H.265 and is sent as it is stored, at its own pace, and again
+  from its start when it ends. Nothing is decoded or encoded, so size, rate and
+  encoding are those of the file whatever the encoder configurations say. A file
+  that cannot be played stops `start()` with an error that names the file and
+  the reason. A fragmented file is not read. The `mock_server` example takes the
+  file as `--video <file>`.
 - Agent guide version 9 explains how `serve` differs from one-shot commands.
 
 ### Changed

@@ -32,7 +32,9 @@ session.set_synchronization_point_media2(&profile.token).await?;
 
 ## Mock behavior
 
-The mock has no video encoder or RTP/metadata delivery pipeline. Both methods
+The mock does not connect these operations to its video: a synchronization point
+does not make an RTSP stream of the mock send a key picture, and the mock sends no
+metadata stream. Both methods
 refuse by default with `s:Receiver` / `mock:UnmodeledEffect`. For receipt-only tests,
 explicitly select the exact service operation:
 

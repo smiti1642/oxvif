@@ -90,6 +90,7 @@ binds `127.0.0.1:0`; use `MockServer::builder().port(8080)` for a fixed port
 |---|---|---|
 | `.port(u16)` | `0` (ephemeral) | TCP port to bind. |
 | `.rtsp_port(u16)` | `0` (ephemeral) | TCP port of the RTSP server that serves video; see [§1.5](#15-video-mock-server-only). |
+| `.video_file(path)` | none (test picture) | Play the video track of an MP4 or MOV file as the stream of every profile; see [§1.5](#15-video-mock-server-only). |
 | `.bind_ip(Ipv4Addr)` | `127.0.0.1` | HTTP interface; LAN access exposes test/control endpoints. |
 | `.advertise_ip(Ipv4Addr)` | concrete bind address | Local address used in URLs; required for wildcard binding. |
 | `.initial_state(DeviceState)` | factory defaults | Seed the whole device. |
@@ -161,7 +162,65 @@ a key picture. The picture is plain areas and a little text, which is what
 keeps it small without a real encoder: at the default 1920x1080, 25 pictures a
 second and a key picture every 25, a stream is about 2 Mbit/s.
 
-What it does not do:
+#### A video file in place of the test picture
+
+`.video_file(path)` plays the video track of a file on every profile that has a
+stream:
+
+```rust
+use oxvif::mock::MockServer;
+
+let camera = MockServer::builder()
+    .video_file("street.mp4")
+    .start()
+    .await?;
+```
+
+The `mock_server` example takes the same file as `--video <file>`.
+
+The file is MP4 or MOV, and its first video track is H.264 (`avc1`, `avc3`) or
+H.265 (`hvc1`, `hev1`). The track is sent as it is stored. Nothing is decoded or
+encoded, so:
+
+- Size, rate, bit rate, encoding and key pictures are those of the file. The
+  video encoder configurations are not applied to it, and their answers do not
+  change: `GetVideoEncoderConfiguration` still reports what was set. For a
+  camera whose settings and stream agree, seed the encoder configurations to
+  match the file.
+- Every viewer gets the file from its start, and again from its start when it
+  ends. The RTP timestamps go on across that point. `PLAY` after `PAUSE` starts
+  the file again as well.
+- Pictures are sent at the pace the file gives them, and each RTP timestamp says
+  when its picture is shown. A file that stores pictures in another order than
+  they are shown in (B pictures) plays as it should.
+- The session description gives the parameter sets of the file, and the stream
+  repeats them before every key picture.
+- Sound and every other track are left out.
+
+The file is read when the server starts, and `start()` fails with an error
+that names the file and says why when it cannot be played. Its pictures are
+read from it while streams play, so it has to stay where it is. A stream whose
+next picture cannot be read ends, and `PLAY` for a file that is gone gets
+`500 Internal Server Error`.
+
+Not played:
+
+- A fragmented file, which keeps its pictures in `moof` boxes. A copy with a
+  tool such as ffmpeg (`ffmpeg -i in.mp4 -c copy out.mp4`) is not fragmented.
+- Another encoding than H.264 or H.265. The error names the encoding of the
+  track; such a file has to be encoded again first.
+- An encrypted track.
+- An index of more than 128 MiB, more than 4,194,304 pictures, or a picture of
+  more than 16 MiB.
+
+Edit lists are not applied: the track plays from its first key picture to its
+last picture.
+
+An H.264 file was decoded by VLC from a mock camera with every picture equal
+to the picture in the file. H.265 is checked against the RTP format (RFC 7798)
+by the tests and has not been played by a decoder.
+
+#### What the RTSP server does not do
 
 - RTP goes over the RTSP connection only (`RTP/AVP/TCP`, interleaved). A `SETUP`
   that asks for UDP gets `461 Unsupported Transport`, and a player then asks
@@ -169,9 +228,9 @@ What it does not do:
 - No authentication, with `.enforce_auth(true)` too.
 - Video only: no audio, metadata or backchannel.
 - A profile without a video encoder configuration has no stream. `GetStreamUri`
-  faults with `ter:IncompleteConfiguration` and RTSP answers `404`. A size
-  H.264 cannot carry gets `404` as well: zero, odd, or more than 36,864
-  macroblocks.
+  faults with `ter:IncompleteConfiguration` and RTSP answers `404`. For the
+  test picture a size H.264 cannot carry gets `404` as well: zero, odd, or more
+  than 36,864 macroblocks.
 - A camera clone (`.replay(...)`) replays the recorded `GetStreamUri` answer,
   which names the recorded camera and not this server.
 - [`MockTransport`](#11-in-process-transport-feature--mock) has no server. It
@@ -1461,8 +1520,10 @@ The page uses these endpoints, and a test can call them too:
 Like `/admin`, **the page asks for no login**, also on a server that enforces
 authentication for ONVIF requests. The state document is the internal model of this
 oxvif version and can change in any release. A camera clone that replays a recording
-shows a change only in what was not recorded; the page says so. The picture is the
-test pattern for every profile, because the mock has no video.
+shows a change only in what was not recorded; the page says so. The picture on the
+page is a still test pattern, the same for every profile. The video of a profile is
+what plays at its RTSP address ([§1.5](#15-video-mock-server-only)), which a browser
+cannot open.
 
 Since the mock has a page, it is open in a browser, next to other web sites. So
 the endpoints above and those of [10.2](#102-over-http-mock-server-only) answer
@@ -1535,7 +1596,8 @@ These are read-only over SOAP; use §11.1:
   capabilities, not part of `tt:MetadataConfiguration`.
 - `MetadataEntry::session_timeout` — Media2 ignores this deprecated setting.
 - Multicast `auto_start` — readonly status, not a configuration start command.
-  Address/port/TTL are writable configuration data; the mock does not stream.
+  Address/port/TTL are writable configuration data; the mock sends no multicast
+  stream.
 - `use_count` anywhere — derived from bindings on a real device.
 
 ---
@@ -1554,6 +1616,7 @@ check whether it is pinned or incidental.
 | The 55 selected write/read pairs round-trip | `tests/mock_roundtrip.rs` — does not cover every effectful operation |
 | Every token-taking operation either discriminates or is declared blind (57 rows) | `tests/mock_token_discrimination.rs` |
 | A stream address plays H.264 that follows the encoder of its profile | `tests/mock_video.rs`, over a real RTSP connection. That every picture decodes to the samples it was made from is checked by the decoder in `src/mock/video/h264/tests.rs` |
+| A video file is sent as it is stored, at its own pace, and again from its start | `tests/mock_video.rs`, with H.264 and H.265 files written by another library (`tests/support/movie.rs`). The reader alone, over the layouts files come in, is checked in `src/mock/video/mp4/tests.rs` |
 | Media1 and Media2 never disagree about shared state | `tests/mock_media1_media2_agree.rs` |
 | Per-sensor answers really differ | `tests/mock_multi_sensor.rs` |
 | End-to-end flows | `tests/mock_workflow.rs` |

@@ -6,10 +6,19 @@
 //! what the decoder in `src/mock/video/h264/tests.rs` and the external decoder
 //! check described there are for.
 //!
+//! The files a camera plays are written by `mp4-atom` (`support/movie.rs`),
+//! which shares no code with the reader either.
+//!
 //! Run with: `cargo test --all-features --test mock_video`
 #![cfg(feature = "mock-server")]
 
-use std::time::Duration;
+#[path = "support/movie.rs"]
+mod movie;
+
+use std::{
+    io::Write as _,
+    time::{Duration, Instant},
+};
 
 use h264_reader::{
     nal::sps::SeqParameterSet,
@@ -134,6 +143,8 @@ impl Picture {
 struct Player {
     socket: TcpStream,
     buffer: Vec<u8>,
+    /// The stream is H.265 (RFC 7798) and not H.264 (RFC 6184).
+    h265: bool,
     sequence: u32,
     /// Interleaved frames that arrived while a reply was awaited.
     frames: std::collections::VecDeque<(u8, Vec<u8>)>,
@@ -147,6 +158,7 @@ impl Player {
         Self {
             socket: socket.expect("connect in time").expect("connect"),
             buffer: Vec::new(),
+            h265: false,
             sequence: 0,
             frames: Default::default(),
         }
@@ -265,7 +277,7 @@ impl Player {
         }
     }
 
-    /// The packets up to the next marker, and their NAL units (RFC 6184).
+    /// The packets up to the next marker, and their NAL units.
     async fn picture(&mut self, channel: u8) -> Picture {
         let mut packets: Vec<Packet> = Vec::new();
         let mut units: Vec<Vec<u8>> = Vec::new();
@@ -284,22 +296,35 @@ impl Player {
                     "the marker ends a picture before the next one starts"
                 );
             }
-            match payload[0] & 0x1f {
-                28 => {
-                    let (start, end) = (payload[1] & 0x80 != 0, payload[1] & 0x40 != 0);
+            // The type of the payload, and for a fragment the header of the
+            // unit it is a part of and the bytes before the fragment itself.
+            let (kind, fragment) = if self.h265 {
+                let kind = payload[0] >> 1 & 0x3f;
+                let unit = [payload[0] & 0x81 | (payload[2] & 0x3f) << 1, payload[1]];
+                (kind, (kind == 49).then(|| (unit.to_vec(), 3)))
+            } else {
+                let kind = payload[0] & 0x1f;
+                let unit = [payload[0] & 0xe0 | payload[1] & 0x1f];
+                (kind, (kind == 28).then(|| (unit.to_vec(), 2)))
+            };
+            match fragment {
+                Some((unit, header)) => {
+                    let flags = payload[header - 1];
+                    let (start, end) = (flags & 0x80 != 0, flags & 0x40 != 0);
                     assert_eq!(start, !open, "a unit starts once, in its first fragment");
                     if start {
-                        units.push(vec![payload[0] & 0xe0 | payload[1] & 0x1f]);
+                        units.push(unit);
                     }
                     let unit = units.last_mut().expect("a unit that was started");
-                    unit.extend_from_slice(&payload[2..]);
+                    unit.extend_from_slice(&payload[header..]);
                     open = !end;
                 }
-                1..=23 => {
+                None => {
+                    let single = if self.h265 { 0..=47 } else { 1..=23 };
+                    assert!(single.contains(&kind), "unexpected payload type {kind}");
                     assert!(!open, "a unit in fragments ends before the next unit");
                     units.push(payload.clone());
                 }
-                other => panic!("unexpected payload type {other}"),
             }
             let last = packet.marker;
             packets.push(packet);
@@ -704,6 +729,310 @@ async fn a_token_of_any_text_is_one_part_of_the_address() {
     assert_eq!(described.header("Content-Base"), format!("{address}/"));
     // It shares the encoder of Profile_1.
     assert_eq!(dimensions(&player.picture(0).await.units[0]), (320, 180));
+}
+
+/// A picture of a test file: NAL units of these sizes, the first with this
+/// header. `seed` makes its bytes its own.
+fn stored(seed: u8, header: &[u8], sizes: &[usize], key: bool) -> movie::Picture {
+    let units = sizes.iter().enumerate().map(|(unit, &size)| {
+        let body = (0..size).map(|byte| seed.wrapping_mul(29).wrapping_add((unit + byte) as u8));
+        header.iter().copied().chain(body).collect()
+    });
+    movie::Picture {
+        units: units.collect(),
+        duration: 40,
+        shown_after: 0,
+        key,
+    }
+}
+
+fn written(file: &movie::Movie) -> tempfile::NamedTempFile {
+    let mut on_disk = tempfile::NamedTempFile::new().expect("a temporary file");
+    on_disk.write_all(&file.bytes()).expect("write it");
+    on_disk
+}
+
+async fn camera_playing(file: &std::path::Path) -> (MockServer, OnvifSession) {
+    let server = MockServer::builder()
+        .video_file(file)
+        .start()
+        .await
+        .expect("start mock server");
+    let session = OnvifSession::builder(server.device_url())
+        .build()
+        .await
+        .expect("build session");
+    (server, session)
+}
+
+#[tokio::test]
+async fn a_video_file_is_sent_as_it_is_stored_and_again_from_its_start() {
+    const IDR: [u8; 1] = [0x65];
+    const SLICE: [u8; 1] = [0x41];
+    // Two key pictures in five, one unit too large for a packet, durations
+    // that differ, and pictures shown in another order than they are stored.
+    let mut pictures = vec![
+        stored(1, &IDR, &[3000, 12], true),
+        stored(2, &SLICE, &[90], false),
+        stored(3, &SLICE, &[1], false),
+        stored(4, &IDR, &[700], true),
+        stored(5, &SLICE, &[40, 41], false),
+    ];
+    for (picture, (duration, shown_after)) in
+        pictures
+            .iter_mut()
+            .zip([(30, 60), (35, 0), (25, -20), (30, 60), (40, 0)])
+    {
+        (picture.duration, picture.shown_after) = (duration, shown_after);
+    }
+    let file = movie::Movie {
+        chunks: vec![2],
+        between_chunks: 3,
+        ..movie::Movie::plain(pictures.clone())
+    };
+    let movie::Coding::H264(sets) = file.coding.clone() else {
+        unreachable!()
+    };
+    let on_disk = written(&file);
+    let (_server, session) = camera_playing(on_disk.path()).await;
+
+    // The file is the stream of every profile, whatever its encoder says.
+    let address = stream_address(&session, "Profile_1").await;
+    let other = stream_address(&session, "Profile_2").await;
+    let mut player = Player::connect(&address).await;
+    let of_other = player.request("DESCRIBE", &other, &[]).await;
+
+    let started = Instant::now();
+    let (described, _, playing) = player.play(&address).await;
+    assert_eq!(described.body, of_other.body);
+    let sdp: Vec<&str> = described.body.split("\r\n").collect();
+    for line in [
+        "m=video 0 RTP/AVP 96",
+        "a=rtpmap:96 H264/90000",
+        // Profile, constraints and level of the file's parameter set, then
+        // both parameter sets.
+        "a=fmtp:96 packetization-mode=1;profile-level-id=42C01E;\
+         sprop-parameter-sets=Z0LAHqo=,aM44",
+        "a=control:track1",
+    ] {
+        assert!(sdp.contains(&line), "{line} in {sdp:?}");
+    }
+    assert_eq!(base64("Z0LAHqo="), sets[0]);
+    assert_eq!(base64("aM44"), sets[1]);
+    // The rate of the pictures is that of the file, which the description
+    // does not state.
+    assert!(!described.body.contains("a=framerate"), "{sdp:?}");
+
+    let first = playing.header("RTP-Info");
+    let first_time: u32 = parameter(first, "rtptime").parse().expect("a timestamp");
+    let mut sequence: u16 = parameter(first, "seq").parse().expect("a sequence number");
+
+    // Two and a half times through the file.
+    let mut decoded_at = 0_i64;
+    for index in 0..12 {
+        let stored = &pictures[index % pictures.len()];
+        let sent = player.picture(0).await;
+        // A viewer may start at any key picture, so each brings the
+        // parameter sets.
+        let mut units = if stored.key {
+            sets.to_vec()
+        } else {
+            Vec::new()
+        };
+        units.extend(stored.units.iter().cloned());
+        assert_eq!(sent.units, units, "picture {index}");
+
+        // A millisecond in the file is 90 ticks of the RTP clock. The
+        // timestamp says when a picture is shown, and PLAY gave that of the
+        // first picture.
+        let shown_at = decoded_at + i64::from(stored.shown_after - pictures[0].shown_after);
+        let shown_at = shown_at * 90;
+        assert_eq!(
+            sent.timestamp(),
+            first_time.wrapping_add(shown_at as u32),
+            "picture {index}"
+        );
+        decoded_at += i64::from(stored.duration);
+
+        for packet in &sent.packets {
+            assert_eq!(packet.payload_type, 96);
+            assert_eq!(packet.sequence, sequence, "picture {index}");
+            sequence = sequence.wrapping_add(1);
+        }
+    }
+    // Twelve pictures were sent, so eleven have had their time.
+    let eleven: u64 = (0..11)
+        .map(|index| u64::from(pictures[index % 5].duration))
+        .sum();
+    assert!(
+        started.elapsed() >= Duration::from_millis(eleven),
+        "pictures are sent at the pace of the file, not as fast as it reads"
+    );
+}
+
+#[tokio::test]
+async fn an_h265_file_is_announced_and_packed_as_h265() {
+    // An IDR picture and a trailing picture, in layer 0.
+    const IDR: [u8; 2] = [19 << 1, 1];
+    const TRAILING: [u8; 2] = [1 << 1, 1];
+    let sets = [
+        vec![32 << 1, 1, 0x0c, 0x01],
+        vec![33 << 1, 1, 0x01, 0x60, 0x00],
+        vec![34 << 1, 1, 0xc1],
+    ];
+    let pictures = vec![
+        stored(7, &IDR, &[5000, 30], true),
+        stored(8, &TRAILING, &[64], false),
+        stored(9, &TRAILING, &[2900], false),
+    ];
+    let file = movie::Movie {
+        coding: movie::Coding::H265(sets.clone()),
+        timescale: 90_000,
+        ..movie::Movie::plain(pictures.clone())
+    };
+    let on_disk = written(&file);
+    let (_server, session) = camera_playing(on_disk.path()).await;
+    let address = stream_address(&session, "Profile_1").await;
+
+    let mut player = Player::connect(&address).await;
+    player.h265 = true;
+    let (described, _, playing) = player.play(&address).await;
+    let sdp: Vec<&str> = described.body.split("\r\n").collect();
+    for line in [
+        "m=video 0 RTP/AVP 96",
+        "a=rtpmap:96 H265/90000",
+        "a=fmtp:96 sprop-vps=QAEMAQ==;sprop-sps=QgEBYAA=;sprop-pps=RAHB",
+    ] {
+        assert!(sdp.contains(&line), "{line} in {sdp:?}");
+    }
+    for (text, set) in ["QAEMAQ==", "QgEBYAA=", "RAHB"].into_iter().zip(&sets) {
+        assert_eq!(&base64(text), set);
+    }
+
+    let first_time: u32 = parameter(playing.header("RTP-Info"), "rtptime")
+        .parse()
+        .expect("a timestamp");
+    for index in 0..7 {
+        let stored = &pictures[index % pictures.len()];
+        let sent = player.picture(0).await;
+        let mut units = if stored.key {
+            sets.to_vec()
+        } else {
+            Vec::new()
+        };
+        units.extend(stored.units.iter().cloned());
+        assert_eq!(sent.units, units, "picture {index}");
+        // The file counts time at the rate of the RTP clock.
+        assert_eq!(
+            sent.timestamp(),
+            first_time.wrapping_add(index as u32 * 40),
+            "picture {index}"
+        );
+        // 5000 and 2900 bytes do not fit a packet: these went in fragments.
+        let fragments = sent.packets.iter().filter(|p| p.payload[0] >> 1 == 49);
+        let expected = match index % 3 {
+            0 => 5002_usize.div_ceil(1400 - 12 - 3),
+            1 => 0,
+            _ => 2902_usize.div_ceil(1400 - 12 - 3),
+        };
+        assert_eq!(fragments.count(), expected, "picture {index}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_plays_on_the_profiles_that_have_a_stream_address() {
+    let file = movie::Movie::plain(vec![stored(1, &[0x65], &[50], true)]);
+    let on_disk = written(&file);
+    let mut state = DeviceState::default();
+    // A size the test picture cannot have. The file does not ask.
+    state.video_encoders[0].width = 1281;
+    state.profiles.profiles[1].video_encoder_config_token = None;
+    let (one, two) = {
+        let profiles = &state.profiles.profiles;
+        (profiles[0].token.clone(), profiles[1].token.clone())
+    };
+    let server = MockServer::builder()
+        .initial_state(state)
+        .video_file(on_disk.path())
+        .start()
+        .await
+        .expect("start mock server");
+
+    let root = format!("rtsp://127.0.0.1:{}/mock/stream", server.rtsp_port());
+    let mut player = Player::connect(&root).await;
+    for (token, status) in [(one.as_str(), 200), (two.as_str(), 404), ("Lens_9", 404)] {
+        let address = format!("{root}/{token}");
+        let described = player.request("DESCRIBE", &address, &[]).await;
+        assert_eq!(described.status, status, "{token}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_be_played_stops_the_camera_from_starting() {
+    let mut notes = tempfile::NamedTempFile::new().expect("a temporary file");
+    notes
+        .write_all(b"These are the minutes of a meeting, not a film.")
+        .expect("write it");
+    let error = MockServer::builder()
+        .video_file(notes.path())
+        .start()
+        .await
+        .err()
+        .expect("no camera");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "video file {}: the box at byte 0 does not fit the file: not an MP4 or MOV file, \
+             or a damaged one",
+            notes.path().display()
+        )
+    );
+
+    let missing = notes.path().with_extension("mp4");
+    let error = MockServer::builder()
+        .video_file(&missing)
+        .start()
+        .await
+        .err()
+        .expect("no camera");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    // What follows the name is the text of the operating system.
+    let named = format!("video file {}: ", missing.display());
+    assert!(error.to_string().starts_with(&named), "{error}");
+}
+
+#[tokio::test]
+async fn a_file_that_goes_away_ends_its_streams() {
+    let pictures = vec![stored(1, &[0x65], &[200], true)];
+    let file = movie::Movie::plain(pictures);
+    let on_disk = written(&file);
+    let (_server, session) = camera_playing(on_disk.path()).await;
+    let address = stream_address(&session, "Profile_1").await;
+
+    // Cut short: the camera can open the file, and the picture is not there.
+    let cut = &file.bytes()[..100];
+    std::fs::write(on_disk.path(), cut).expect("cut the file short");
+    let mut player = Player::connect(&address).await;
+    player.play(&address).await;
+    player.ends().await;
+
+    // Removed: there is nothing to play, and the camera says the fault is
+    // its own.
+    let path = on_disk.path().to_owned();
+    drop(on_disk);
+    assert!(!path.exists());
+    let mut player = Player::connect(&address).await;
+    let described = player.request("DESCRIBE", &address, &[]).await;
+    assert_eq!(described.status, 200, "the camera knows what the file held");
+    let transport = ("Transport", "RTP/AVP/TCP;unicast;interleaved=0-1");
+    let track = format!("{address}/track1");
+    let set_up = player.request("SETUP", &track, &[transport]).await;
+    let session = ("Session", session_id(&set_up));
+    let playing = player
+        .request("PLAY", &address, &[(session.0, &session.1)])
+        .await;
+    assert_eq!(playing.status, 500);
 }
 
 #[tokio::test]

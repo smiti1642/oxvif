@@ -40,8 +40,9 @@
 //!   It serves video as well, over RTSP on a second port. `GetStreamUri` gives
 //!   each profile its address there, and what plays is a test picture in H.264
 //!   that follows the size, rate and GOP length of the profile's video encoder.
-//!   `docs/mock-server.md` §1.5 says what the picture shows and what the
-//!   server does not do.
+//!   `MockServerBuilder::video_file` plays the video track of an MP4 or MOV
+//!   file instead. `docs/mock-server.md` §1.5 says what the picture shows,
+//!   which files play and what the server does not do.
 //!
 //! State is in-memory; the library never writes to disk. Opt into persistence
 //! via [`MockState::set_on_change`].
@@ -173,7 +174,8 @@
 //! search-ending stubs refuse by default with Receiver / `mock:UnmodeledEffect`,
 //! including Events SetSynchronizationPoint. Media1/Media2 synchronization has
 //! separate selections and validates scoped profile selectors after opt-in;
-//! neither generates video or metadata streams. Select individual
+//! neither makes a video stream send a key picture, and there is no metadata
+//! stream. Select individual
 //! [`AckOnlyOperation`] values using `with_acknowledgment_only` on mock, replay
 //! or adapter transports, or the HTTP builder, for receipt-only workflow tests.
 //! Neither path changes state, invokes hooks or invalidates replay; reset,

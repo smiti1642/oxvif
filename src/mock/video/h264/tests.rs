@@ -564,7 +564,8 @@ fn the_headers_read_back_with_another_parser() {
         let first = encoder.encode(&frame, false);
         let second = encoder.encode(&frame, false);
         let third = encoder.encode(&frame, true);
-        assert_eq!(encoder.profile_level_id(), [66, 0xC0, level]);
+        // What a session description quotes as `profile-level-id`.
+        assert_eq!(first[0][1..4], [66, 0xC0, level]);
         assert_eq!(encoder.parameter_sets(), [&first[0][..], &first[1][..]]);
 
         let rbsp = |unit: &[u8]| decode_nal(unit).unwrap().into_owned();
@@ -633,15 +634,7 @@ fn dump_a_stream_for_an_external_decoder() {
             stream.extend_from_slice(&[0, 0, 0, 1]);
             stream.extend_from_slice(&unit);
         }
-        for (plane, side, across, down) in [
-            (&frame.y, 16, width as usize, height as usize),
-            (&frame.cb, 8, width as usize / 2, height as usize / 2),
-            (&frame.cr, 8, width as usize / 2, height as usize / 2),
-        ] {
-            for line in plane.chunks(frame.columns * side).take(down) {
-                expected.extend_from_slice(&line[..across]);
-            }
-        }
+        expected.extend(frame.planar(width as usize, height as usize));
     }
     std::fs::write(directory.join("stream.h264"), stream).unwrap();
     std::fs::write(directory.join("expected.yuv"), expected).unwrap();

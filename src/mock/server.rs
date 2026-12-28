@@ -6,7 +6,8 @@
 //! background task and shuts down gracefully when the [`MockServer`] is dropped.
 //!
 //! Beside it runs an RTSP server on a port of its own, which serves the video
-//! of every profile at the address `GetStreamUri` gives.
+//! of every profile at the address `GetStreamUri` gives: a test picture, or
+//! the file given to [`MockServerBuilder::video_file`].
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -91,11 +92,24 @@ struct ReplayHandle {
     invalidated: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
+/// The video track of the file a mock camera plays. Reading it can take a
+/// while, so it does not run on the task that starts the server.
+async fn opened(path: std::path::PathBuf) -> std::io::Result<video::mp4::Movie> {
+    let read = tokio::task::spawn_blocking(move || {
+        video::mp4::Movie::open(&path).map_err(|error| {
+            let message = format!("video file {}: {error}", path.display());
+            std::io::Error::new(error.kind(), message)
+        })
+    });
+    read.await.map_err(std::io::Error::other)?
+}
+
 /// Builder for [`MockServer`].
 #[derive(Default)]
 pub struct MockServerBuilder {
     port: u16,
     rtsp_port: u16,
+    video_file: Option<std::path::PathBuf>,
     bind_ip: Option<Ipv4Addr>,
     advertise_ip: Option<Ipv4Addr>,
     initial_state: Option<DeviceState>,
@@ -167,6 +181,20 @@ impl MockServerBuilder {
     /// same address as HTTP and is advertised the same way.
     pub fn rtsp_port(mut self, port: u16) -> Self {
         self.rtsp_port = port;
+        self
+    }
+
+    /// Play the video track of an MP4 or MOV file in place of the test
+    /// picture, on every profile that has a stream. The track must be H.264
+    /// or H.265 and is sent as it is stored: nothing is decoded or encoded, so
+    /// size, rate and encoding are those of the file whatever the video
+    /// encoder configurations say. Each viewer gets the file from its start,
+    /// and again from its start when it ends.
+    ///
+    /// The file is read when the server starts and whenever a picture is
+    /// sent. [`start`](Self::start) fails if it cannot be played.
+    pub fn video_file(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.video_file = Some(path.into());
         self
     }
 
@@ -252,10 +280,16 @@ impl MockServerBuilder {
     /// background tasks.
     ///
     /// # Errors
-    /// Returns an I/O error for invalid/nonlocal network settings, or when
-    /// either port cannot be bound.
+    /// Returns an I/O error for invalid/nonlocal network settings, when
+    /// either port cannot be bound, or when the file given to
+    /// [`video_file`](Self::video_file) cannot be played. The message of the
+    /// last names the file and says why.
     pub async fn start(self) -> std::io::Result<MockServer> {
         let (bind, advertise) = self.network()?;
+        let movie = match self.video_file.clone() {
+            Some(path) => Some(Arc::new(opened(path).await?)),
+            None => None,
+        };
         let listener = TcpListener::bind(SocketAddr::from((bind, self.port))).await?;
         let local = listener.local_addr()?;
         let base = format!("http://{}", SocketAddr::from((advertise, local.port())));
@@ -315,7 +349,9 @@ impl MockServerBuilder {
         let streams = ctx.clone();
         let rtsp = video::rtsp::Server::spawn(
             rtsp_listener,
-            Arc::new(move |token: &str| video::setup(&streams.state.read(), token)),
+            Arc::new(move |token: &str| {
+                video::source(&streams.state.read(), token, movie.as_ref())
+            }),
         );
 
         let device_url = format!("{base}/onvif/device");

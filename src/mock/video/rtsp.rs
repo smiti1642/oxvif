@@ -5,10 +5,13 @@
 //! connection itself (interleaved, RFC 2326 section 10.12). A client that asks
 //! for UDP is refused with 461 and asks again.
 //!
-//! Each playing connection has its own picture and its own encoder, so each
-//! starts with a key picture and none waits for another.
+//! Each playing connection has its own picture and its own encoder, or its own
+//! place in the file, so each starts with a key picture and none waits for
+//! another.
 
 use std::{
+    fmt::Write as _,
+    fs::File,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -22,13 +25,14 @@ use rtsp_types::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    task::{JoinHandle, JoinSet},
-    time::{Instant, Interval, MissedTickBehavior, interval, sleep, sleep_until, timeout},
+    task::{JoinHandle, JoinSet, spawn_blocking},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 
 use super::{
-    Setup,
-    h264::{Encoder, Frame},
+    Codec, Setup, Source,
+    h264::{Encoder, Frame, NAL_TYPE},
+    mp4::Movie,
     picture::Picture,
     rtp::{self, Packetizer},
 };
@@ -54,7 +58,7 @@ const INTERLEAVED: u8 = b'$';
 
 /// Finds what the stream of a profile is made from: `None` when the profile
 /// has no stream.
-pub(crate) type Lookup = Arc<dyn Fn(&str) -> Option<Setup> + Send + Sync>;
+pub(crate) type Lookup = Arc<dyn Fn(&str) -> Option<Source> + Send + Sync>;
 
 /// The listening server. Dropping it closes every connection.
 pub(crate) struct Server {
@@ -138,7 +142,9 @@ async fn serve(mut socket: TcpStream, lookup: Lookup) -> Option<()> {
                 Ok(count) if count > 0 => received.extend_from_slice(&chunk[..count]),
                 _ => return None,
             },
-            () = due(&mut connection) => write(&mut socket, &connection.picture()?).await?,
+            () = due(&mut connection) => {
+                write(&mut socket, &connection.picture().await?).await?;
+            }
             () = sleep_until(idle), if waiting => return None,
         }
     }
@@ -148,9 +154,7 @@ async fn serve(mut socket: TcpStream, lookup: Lookup) -> Option<()> {
 /// one that is not playing.
 async fn due(connection: &mut Connection) {
     match connection.playing() {
-        Some(playing) => {
-            playing.timer.tick().await;
-        }
+        Some(playing) => sleep_until(playing.due).await,
         None => std::future::pending().await,
     }
 }
@@ -196,15 +200,13 @@ impl Connection {
     }
 
     /// The next picture of a playing connection, as interleaved RTP. `None`
-    /// when the stream is over: the profile or its encoder is gone.
-    fn picture(&mut self) -> Option<Vec<u8>> {
+    /// when the stream is over: the profile or its encoder is gone, or the
+    /// file can no longer be read.
+    async fn picture(&mut self) -> Option<Vec<u8>> {
         let session = self.session.as_mut()?;
         let playing = session.playing.as_mut()?;
-        let setup = (self.lookup)(&session.token)?;
-        if setup != playing.setup {
-            playing.restart(setup);
-        }
-        Some(playing.next(session.channels.0))
+        let source = (self.lookup)(&session.token)?;
+        playing.next(source, session.channels.0).await
     }
 
     fn respond(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
@@ -251,13 +253,13 @@ impl Connection {
 
     fn describe(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let found = target(request).and_then(|(token, base)| Some(((self.lookup)(&token)?, base)));
-        let Some((setup, base)) = found else {
+        let Some((source, base)) = found else {
             return plain(StatusCode::NotFound);
         };
         reply(StatusCode::Ok)
             .header(headers::CONTENT_TYPE, "application/sdp")
             .header(headers::CONTENT_BASE, base.as_str())
-            .build(description(&setup).into_bytes())
+            .build(description(&source).into_bytes())
     }
 
     fn setup(&mut self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
@@ -300,17 +302,21 @@ impl Connection {
             return plain(StatusCode::SessionNotFound);
         };
         let found = target(request).and_then(|(_, base)| Some((lookup(&session.token)?, base)));
-        let Some((setup, base)) = found else {
+        let Some((source, base)) = found else {
             return plain(StatusCode::NotFound);
         };
-        let source = session.source;
-        let playing = session
-            .playing
-            .get_or_insert_with(|| Playing::new(setup, source));
+        let playing = match session.playing.as_ref() {
+            Some(playing) => playing,
+            None => match Playing::new(source, session.source) {
+                Some(playing) => session.playing.insert(playing),
+                // The file was there when the camera started and is gone.
+                None => return plain(StatusCode::InternalServerError),
+            },
+        };
         let first = format!(
             "url={base}{TRACK};seq={};rtptime={}",
             playing.packets.sequence(),
-            playing.timestamp
+            playing.timestamp()
         );
         reply(StatusCode::Ok)
             .header(headers::SESSION, session.id.as_str())
@@ -391,10 +397,19 @@ fn interleaved(transport: &Transport) -> Option<(u8, u8)> {
 }
 
 /// The session description (SDP) of a stream.
-fn description(setup: &Setup) -> String {
-    let encoder = Encoder::new(setup.size, setup.rate);
-    let [sequence, picture] = encoder.parameter_sets().map(|set| STANDARD.encode(set));
-    let [profile, constraints, level] = encoder.profile_level_id();
+fn description(source: &Source) -> String {
+    let format = match source {
+        Source::Picture(setup) => {
+            let encoder = Encoder::new(setup.size, setup.rate);
+            let mut format = h264_format(&encoder.parameter_sets());
+            let _ = write!(format, "a=framerate:{}\r\n", setup.rate);
+            format
+        }
+        Source::Movie(movie) => match movie.codec {
+            Codec::H264 => h264_format(&movie.parameter_sets),
+            Codec::H265 => h265_format(&movie.parameter_sets),
+        },
+    };
     format!(
         "v=0\r\n\
          o=- 0 0 IN IP4 0.0.0.0\r\n\
@@ -404,26 +419,140 @@ fn description(setup: &Setup) -> String {
          a=control:*\r\n\
          a=range:npt=now-\r\n\
          m=video 0 RTP/AVP {payload}\r\n\
-         a=rtpmap:{payload} H264/{clock}\r\n\
-         a=fmtp:{payload} packetization-mode=1;\
-         profile-level-id={profile:02X}{constraints:02X}{level:02X};\
-         sprop-parameter-sets={sequence},{picture}\r\n\
-         a=framerate:{rate}\r\n\
+         {format}\
          a=control:{TRACK}\r\n",
         payload = rtp::PAYLOAD_TYPE,
-        clock = rtp::CLOCK_RATE,
-        rate = setup.rate,
     )
+}
+
+/// The lines that tell a receiver about H.264: the profile and level of the
+/// first sequence parameter set, and all the parameter sets.
+fn h264_format<S: AsRef<[u8]>>(sets: &[S]) -> String {
+    const SEQUENCE_PARAMETER_SET: u8 = 7;
+    let (payload, clock) = (rtp::PAYLOAD_TYPE, rtp::CLOCK_RATE);
+    let mut format = format!(
+        "a=rtpmap:{payload} H264/{clock}\r\n\
+         a=fmtp:{payload} packetization-mode=1"
+    );
+    let sequence = sets.iter().find_map(|set| match set.as_ref() {
+        [header, profile, constraints, level, ..]
+            if header & NAL_TYPE == SEQUENCE_PARAMETER_SET =>
+        {
+            Some([*profile, *constraints, *level])
+        }
+        _ => None,
+    });
+    if let Some([profile, constraints, level]) = sequence {
+        let _ = write!(
+            format,
+            ";profile-level-id={profile:02X}{constraints:02X}{level:02X}"
+        );
+    }
+    if !sets.is_empty() {
+        let sets: Vec<String> = sets.iter().map(|set| STANDARD.encode(set)).collect();
+        let _ = write!(format, ";sprop-parameter-sets={}", sets.join(","));
+    }
+    format + "\r\n"
+}
+
+/// The lines that tell a receiver about H.265, with the parameter sets by
+/// their kind.
+fn h265_format(sets: &[Vec<u8>]) -> String {
+    const KINDS: [(u8, &str); 3] = [(32, "sprop-vps"), (33, "sprop-sps"), (34, "sprop-pps")];
+    let (payload, clock) = (rtp::PAYLOAD_TYPE, rtp::CLOCK_RATE);
+    let parameters: Vec<String> = KINDS
+        .iter()
+        .filter_map(|&(kind, name)| {
+            let of_kind: Vec<String> = sets
+                .iter()
+                .filter(|set| set.first().is_some_and(|header| header >> 1 & 0x3f == kind))
+                .map(|set| STANDARD.encode(set))
+                .collect();
+            (!of_kind.is_empty()).then(|| format!("{name}={}", of_kind.join(",")))
+        })
+        .collect();
+    let mut format = format!("a=rtpmap:{payload} H265/{clock}\r\n");
+    if !parameters.is_empty() {
+        let _ = write!(format, "a=fmtp:{payload} {}\r\n", parameters.join(";"));
+    }
+    format
 }
 
 /// A stream that is being sent.
 struct Playing {
+    feed: Feed,
+    packets: Packetizer,
+    /// When the next picture is sent.
+    due: Instant,
+}
+
+/// Where the pictures of a playing stream come from.
+enum Feed {
+    Picture(Box<Drawn>),
+    Movie(Reel),
+}
+
+/// One picture of a stream.
+struct Shot {
+    units: Vec<Vec<u8>>,
+    /// Its RTP timestamp.
+    timestamp: u32,
+    /// How long until the next picture is sent.
+    lasts: Duration,
+}
+
+impl Playing {
+    /// `None` when the file of a movie cannot be opened.
+    fn new(source: Source, ssrc: u32) -> Option<Self> {
+        let (codec, feed) = match source {
+            Source::Picture(setup) => (Codec::H264, Feed::Picture(Box::new(Drawn::new(setup)))),
+            Source::Movie(movie) => (movie.codec, Feed::Movie(Reel::new(movie)?)),
+        };
+        Some(Self {
+            feed,
+            packets: Packetizer::new(codec, ssrc, rand::random()),
+            due: Instant::now(),
+        })
+    }
+
+    /// The RTP timestamp of the next picture.
+    fn timestamp(&self) -> u32 {
+        match &self.feed {
+            Feed::Picture(drawn) => drawn.timestamp,
+            Feed::Movie(reel) => reel.timestamp(),
+        }
+    }
+
+    /// The next picture, as interleaved RTP on `channel`. `None` when the
+    /// stream cannot go on.
+    async fn next(&mut self, source: Source, channel: u8) -> Option<Vec<u8>> {
+        let shot = match (&mut self.feed, source) {
+            (Feed::Picture(drawn), Source::Picture(setup)) => drawn.next(setup),
+            (Feed::Movie(reel), Source::Movie(_)) => reel.next().await?,
+            // A camera plays a file or the test picture for as long as it runs.
+            _ => return None,
+        };
+        // A late picture delays the ones after it. Sending them in a burst to
+        // catch up is not what a camera does.
+        self.due = (self.due + shot.lasts).max(Instant::now());
+
+        let packets = self.packets.packets(&shot.units, shot.timestamp);
+        let mut frames = Vec::with_capacity(packets.iter().map(|packet| packet.len() + 4).sum());
+        for packet in packets {
+            frames.extend_from_slice(&[INTERLEAVED, channel]);
+            frames.extend_from_slice(&(packet.len() as u16).to_be_bytes());
+            frames.extend_from_slice(&packet);
+        }
+        Some(frames)
+    }
+}
+
+/// The test picture, drawn and encoded for one viewer.
+struct Drawn {
     setup: Setup,
     picture: Picture,
     encoder: Encoder,
     frame: Frame,
-    packets: Packetizer,
-    timer: Interval,
     /// Pictures sent.
     count: u64,
     /// Pictures to send before the next key picture.
@@ -432,64 +561,110 @@ struct Playing {
     timestamp: u32,
 }
 
-impl Playing {
-    fn new(setup: Setup, source: u32) -> Self {
-        let (picture, encoder, timer) = parts(&setup);
+impl Drawn {
+    fn new(setup: Setup) -> Self {
+        let picture = Picture::new(setup.size, &setup.lines);
         Self {
             frame: picture.blank(),
             picture,
-            encoder,
-            timer,
+            encoder: Encoder::new(setup.size, setup.rate),
             setup,
-            packets: Packetizer::new(source, rand::random()),
             count: 0,
             until_key: 0,
             timestamp: rand::random(),
         }
     }
 
-    /// Go on with another setup, from a key picture: what happens to a stream
-    /// whose encoder settings change while it plays.
-    fn restart(&mut self, setup: Setup) {
-        let (picture, encoder, timer) = parts(&setup);
-        self.frame = picture.blank();
-        (self.picture, self.encoder, self.timer, self.setup) = (picture, encoder, timer, setup);
-        self.until_key = 0;
-    }
-
-    /// The next picture, as interleaved RTP on `channel`.
-    fn next(&mut self, channel: u8) -> Vec<u8> {
+    /// The next picture. With another setup than before it is a key picture
+    /// of the new one: what happens to a stream whose encoder settings change
+    /// while it plays.
+    fn next(&mut self, setup: Setup) -> Shot {
+        if setup != self.setup {
+            let (count, timestamp) = (self.count, self.timestamp);
+            *self = Self {
+                count,
+                timestamp,
+                ..Self::new(setup)
+            };
+        }
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let seconds = now.map_or(0, |since| since.as_secs());
         self.picture.draw(&mut self.frame, seconds, self.count);
         let key = self.until_key == 0;
         self.until_key = if key { self.setup.gop } else { self.until_key } - 1;
-        let units = self.encoder.encode(&self.frame, key);
-        let packets = self.packets.packets(&units, self.timestamp);
+        let shot = Shot {
+            units: self.encoder.encode(&self.frame, key),
+            timestamp: self.timestamp,
+            lasts: Duration::from_secs_f32(1.0 / self.setup.rate),
+        };
         self.count += 1;
         let step = (rtp::CLOCK_RATE as f32 / self.setup.rate).round() as u32;
         self.timestamp = self.timestamp.wrapping_add(step);
-
-        let mut frames = Vec::with_capacity(packets.iter().map(|packet| packet.len() + 4).sum());
-        for packet in packets {
-            frames.extend_from_slice(&[INTERLEAVED, channel]);
-            frames.extend_from_slice(&(packet.len() as u16).to_be_bytes());
-            frames.extend_from_slice(&packet);
-        }
-        frames
+        shot
     }
 }
 
-fn parts(setup: &Setup) -> (Picture, Encoder, Interval) {
-    let mut timer = interval(Duration::from_secs_f32(1.0 / setup.rate));
-    // A late picture delays the ones after it. Sending them in a burst to
-    // catch up is not what a camera does.
-    timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    (
-        Picture::new(setup.size, &setup.lines),
-        Encoder::new(setup.size, setup.rate),
-        timer,
-    )
+/// A file that is played to one viewer, again from its start when it ends.
+struct Reel {
+    movie: Arc<Movie>,
+    /// `None` while a picture is read.
+    file: Option<File>,
+    /// The sample that is sent next.
+    next: usize,
+    /// When that sample is decoded, in units of the timescale of the movie,
+    /// counted from the first picture this viewer got.
+    time: u64,
+    /// The RTP timestamp of that first moment.
+    start: u32,
+}
+
+impl Reel {
+    fn new(movie: Arc<Movie>) -> Option<Self> {
+        Some(Self {
+            file: Some(movie.reader().ok()?),
+            movie,
+            next: 0,
+            time: 0,
+            start: rand::random(),
+        })
+    }
+
+    /// The RTP timestamp of the next picture: when it is shown, which is not
+    /// when it is sent in a file that stores pictures out of order.
+    fn timestamp(&self) -> u32 {
+        let sample = &self.movie.samples[self.next];
+        let shown = i128::from(self.time) + i128::from(sample.shown_after);
+        let ticks = shown * i128::from(rtp::CLOCK_RATE) / i128::from(self.movie.timescale);
+        self.start.wrapping_add(ticks as u32)
+    }
+
+    /// The next picture. `None` when the file can no longer be read.
+    async fn next(&mut self) -> Option<Shot> {
+        let sample = self.movie.samples[self.next];
+        let timestamp = self.timestamp();
+        let (movie, mut file) = (self.movie.clone(), self.file.take()?);
+        // Reading a file can take a while, on a network drive for one.
+        let read = spawn_blocking(move || {
+            let units = movie.units(&mut file, &sample);
+            (file, units)
+        });
+        let (file, units) = read.await.ok()?;
+        self.file = Some(file);
+        let mut units = units.ok()?;
+        if sample.key {
+            // A viewer starts at a key picture and needs these before it.
+            units.splice(0..0, self.movie.parameter_sets.iter().cloned());
+        }
+        self.time += u64::from(sample.duration);
+        self.next = (self.next + 1) % self.movie.samples.len();
+        const NANOSECONDS: u64 = 1_000_000_000;
+        let lasts = u64::from(sample.duration) * NANOSECONDS / u64::from(self.movie.timescale);
+        Some(Shot {
+            units,
+            timestamp,
+            lasts: Duration::from_nanos(lasts),
+        })
+    }
 }
 
 #[cfg(test)]

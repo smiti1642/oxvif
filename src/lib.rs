@@ -297,8 +297,10 @@
 //! optional shared, unscoped discovery.
 //! A `MockServer` also has video: `GetStreamUri` gives each profile an RTSP
 //! address on the mock, and a player that opens it gets H.264 with a test
-//! picture that follows the encoder settings of the profile. RTP goes over the
-//! RTSP connection only.
+//! picture that follows the encoder settings of the profile. With
+//! `MockServerBuilder::video_file` it gets the video track of an MP4 or MOV
+//! file instead, H.264 or H.265, sent as it is stored. RTP goes over the RTSP
+//! connection only.
 //! Synthetic requests share bounded XML and operation-identity checks; full
 //! field fidelity remains separate from that validation. HTTP checks SOAP
 //! Content-Type/UTF-8 representation before dispatch and maps recognized SOAP

@@ -31,7 +31,8 @@ session.set_synchronization_point_media2(&profile.token).await?;
 
 ## Mock 行為
 
-Mock 沒有影音編碼器或 RTP／metadata 傳送管線，兩個方法預設均回傳
+Mock 沒有把這兩個操作接到它的影像上：synchronization point 不會讓 mock 的 RTSP 串流送出
+關鍵畫面，mock 也不送出 metadata 串流。兩個方法預設均回傳
 `s:Receiver`／`mock:UnmodeledEffect`。僅收件確認測試須明確選擇對應 service 操作：
 
 ```rust
