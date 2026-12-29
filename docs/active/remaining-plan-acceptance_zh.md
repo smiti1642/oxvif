@@ -52,11 +52,14 @@ Keyring 探針刻意寫入唯一 synthetic account：
 python -X utf8 packaging/check_keyring_migration.py --run-native
 ```
 
-它建立隔離 Cargo 專案、固定 keyring 版本、不改正式 lockfile，驗證 v3 create →
-v4 read／update → v3 rollback read → v4 delete → v4 create → v3 read／delete →
+它建立隔離 Cargo 專案，把固定的 keyring 3.6.3 與本 checkout 的 CLI 放在一起，以正式
+lockfile 的副本為起點且不改該檔，驗證舊版 create → 新版 read／update → 舊版 rollback
+read → 新版 delete → 新版 create → 舊版 read／update → 新版 read → 舊版 delete →
 兩版均不存在。一般錯誤返回亦會 cleanup；程序／OS 被強制終止仍可打斷清理，
 原生驗收宜使用可拋棄 session。不列舉既有帳號，不輸出 raw backend error／value。
-Windows 使用 native-store 1.1.0；正式選 facade 或 explicit store 仍未決定。
+正式採用 explicit store 而非 facade
+（[2026-12-29 紀錄](../dependency-pitfalls.md#after-0190-2026-12-29-keyring-363-to-keyring-core-11-and-one-store-per-platform)），
+CI 的 `Native credentials` 工作在每個支援的 OS 上執行此探針。
 
 Snapshot 離線入口：
 

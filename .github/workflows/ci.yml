@@ -319,6 +319,16 @@ jobs:
           gnome-keyring-daemon --components=secrets --daemonize --unlock <<< 'oxvif-ci'
       - name: Verify native credential lifecycle
         run: cargo test -p oxvif-cli system_store_contract --locked -- --ignored
+      # The CLI used keyring 3.6.3 up to 0.19.0. An entry either of the two
+      # writes must be the entry the other reads, updates and deletes.
+      - name: Verify entries are shared with keyring 3.6.3
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          set -euo pipefail
+          python=$(command -v python3 || command -v python)
+          "$python" -X utf8 packaging/check_keyring_migration.py --run-native
 
   package:
     name: Package and docs

@@ -19,6 +19,7 @@ checked before every publish.
 | [Audit log](#audit-log) | Version-specific findings |
 | [Current XML and digest migration](#017--quick-xml-042-and-sha2-011) | Current APIs and compatibility gates |
 | [Post-0.17 maintenance](#post-017--reviewed-maintenance-batch-2026-09-22) | Reviewed updates, rustls advisory fix and keyring migration boundary |
+| [Keyring migration](#after-0190-2026-12-29-keyring-363-to-keyring-core-11-and-one-store-per-platform) | The credential stores the CLI uses, and why not the `keyring` facade |
 
 ---
 
@@ -108,6 +109,94 @@ API behind `not(feature = …)`.
 ---
 
 ## Audit log
+
+### After 0.19.0, 2026-12-29: keyring 3.6.3 to keyring-core 1.1 and one store per platform
+
+`cargo audit` began to fail on 2026-12-26, when
+[RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) was filed
+against `zbus` 4.4.0. No build of the CLI compiled that crate. `keyring` 3.6.3
+names its unused `secret-service` backend in a weak dependency feature
+(`crypto-rust = ["dbus-secret-service?/crypto-rust", "secret-service?/crypto-rust"]`),
+Cargo keeps such a dependency in the lockfile, and the lockfile is all
+`cargo audit` reads. `zbus` 4 has no fixed release and `secret-service` 4.0.0
+accepts no other, so the entry could leave only together with `keyring` 3.
+
+This settles the question the [disposition](#keyring-42-disposition) left open:
+**explicit stores, not the `v1` facade of `keyring` 4.2.0.** The facade picks the
+zbus Secret Service store on Linux and opens its store once for the process.
+`crates/oxvif-cli` depends on `keyring-core` 1.1.1 and on one store per platform:
+
+| Platform | Store crate | Where an entry is |
+| --- | --- | --- |
+| Windows | `windows-native-keyring-store` 1.1.0, without its `search` feature | Credential Manager target `<reference>.oxvif` |
+| macOS | `apple-native-keyring-store` 1.0.3, feature `keychain` | generic password of the login keychain, service `oxvif`, account `<reference>` |
+| Linux | `dbus-secret-service-keyring-store` 1.1.0, features `crypto-rust` and `vendored` | item of the default collection with the attributes `service`, `username` and `target = default` |
+
+These are the places keyring 3.6.3 used, read from the source of both versions.
+
+- **Linux passes the modifier `target = default`.** With it an item has the
+  attributes keyring 3 wrote, and each version finds the item of the other with
+  its first search. Without it the new store writes no `target`, and keyring 3
+  reaches such an item only through its fallback search for items of keyring 1.
+- **The store is opened for each operation and not kept**
+  (`entry` in `crates/oxvif-cli/src/credential.rs`). A store that could not be
+  reached is tried again by the next operation. On Linux opening it connects to
+  the Secret Service, which keyring 3 did inside the operation, so that failure
+  is still reported as a failure of the operation ("could not load the secret").
+  `system_store_unavailable_contract` asserts the text.
+- The Linux backend is still `dbus-secret-service` over a vendored libdbus,
+  4.1.0 before and 4.2.1 now.
+
+Lockfile: 428 packages before, 380 after. 58 entries left, among them
+`keyring`, `secret-service`, `zbus`, `zbus_macros`, `zbus_names`, `zvariant`,
+`zvariant_derive`, `zvariant_utils`, the `async-*` crates under them,
+`security-framework` 2.11.1 and `windows-sys` 0.59.0 and 0.60.2. Ten came:
+the three stores, `keyring-core`, and newer versions of five crates already
+locked (`dbus-secret-service` 4.2.1, `libc` 0.2.192, which it requires, and
+`openssl`, `openssl-macros`, `openssl-src` and `openssl-sys`).
+
+**`openssl` is still in the lockfile and still built by nothing.**
+`dbus-secret-service` names it the same way
+(`vendored = [..., "openssl?/vendored"]`), so
+`cargo tree --workspace --all-features --target all -i openssl` prints nothing
+while `cargo audit` reads four `openssl` entries. An advisory against one of
+them would fail the audit job as RUSTSEC-2026-0724 did. Before changing a
+dependency for such an advisory, run that `cargo tree` line for the crate it
+names.
+
+Feature unification: none of the four crates has a feature that removes an API.
+`windows-native-keyring-store` only adds `search` (and `regex`) with its default
+feature, which the CLI turns off and does not call.
+
+Checked on this change:
+
+- `cargo audit`: zero vulnerabilities and no warning, across 380 locked
+  packages. `cargo tree --workspace --all-features --target all -i zbus` now
+  fails with "did not match any packages".
+- Windows: the full gate (format, the three clippy lines, 1,614 all-feature and
+  694 default library tests, 308 CLI tests) and
+  `cargo +1.88.0 check --workspace --all-features --locked`.
+- Linux, under WSL with Rust 1.99.1: `cargo check` and `cargo clippy` of the CLI
+  with all targets, its `credential` unit tests, and
+  `system_store_unavailable_contract` without a D-Bus session. Reporting the
+  failure to open the store as "access" instead of the operation turns that
+  test red.
+- macOS: nothing here. The resolved graph for both Apple targets selects
+  `apple-native-keyring-store` and `security-framework` 3.7.0; CI compiles and
+  runs it.
+- Entries shared with keyring 3.6.3:
+  `packaging/check_keyring_migration.py` now compares keyring 3.6.3 with
+  `SystemCredentialStore` of the checkout, so it probes the code that ships,
+  and the `Native credentials` job of CI runs it on Windows, two macOS and two
+  Linux runners. Here it was type-checked on Windows and not run. The
+  [probe of 2026-09-22](#native-migration-probe-2026-09-22) passed on Windows
+  with the same store configuration, `Store::new()`.
+
+Not checked here: a locked store, a store that refuses access, and a second
+operation that succeeds after a first one failed. The mapping of those errors to
+the one redacted error of the CLI is tested
+(`native_backend_error_contract_does_not_echo_sensitive_context`); the native
+behavior is not.
 
 ### 0.19.0, 2026-12-18: digest_auth 0.4, if-addrs 0.16, rtsp-types 0.2, jsonschema 0.66
 
@@ -333,6 +422,10 @@ tests are not counted as passes. No new PR is created; work is committed directl
 to the current branch.
 
 #### Keyring 4.2 disposition
+
+Superseded on 2026-12-29 by
+[the migration](#after-0190-2026-12-29-keyring-363-to-keyring-core-11-and-one-store-per-platform).
+What follows is the record of 2026-09-22.
 
 Keep keyring 3.6.3 for this batch. The inspected 4.2.0 registry source declares
 Rust 1.88, so MSRV is not the blocker. Its default `v1` facade delegates to

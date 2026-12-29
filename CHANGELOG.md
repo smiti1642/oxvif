@@ -117,6 +117,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   by a page of another web site. The mock is open in a browser now that it has a
   page, and these endpoints ask for no login. A program that is no browser is not
   affected, and neither are ONVIF requests.
+- `oxvif-cli` reaches the credential store of the platform through `keyring-core`
+  1.1 and one store crate per platform, instead of `keyring` 3.6.3. A saved
+  password stays where it is and a CLI of 0.19.0 still reads it: the same
+  Credential Manager target on Windows, the same item of the login keychain on
+  macOS, and the same Secret Service attributes on Linux, still over libdbus. The
+  lockfile no longer holds `zbus` 4.4.0, which
+  [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) names. No
+  build of the CLI had compiled that crate.
 
 ### Removed
 

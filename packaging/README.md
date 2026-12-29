@@ -26,10 +26,12 @@ non-publishing staging workflow against the exact pushed commit.
 
 
 `check_keyring_migration.py --run-native` is an opt-in native credential probe.
-It writes only one fresh synthetic account using exact keyring 3.6.3/4.2.0 in a
-temporary consumer project, checks cross-version reads/updates/deletes, and cleans
-up. Production dependencies are unchanged. Run each supported OS in a disposable
-native store session; a Windows pass does not establish other platform behavior.
+It writes only one fresh synthetic account, with exact keyring 3.6.3 and with the
+credential store of the CLI in this checkout, in a temporary consumer project,
+checks cross-version reads/updates/deletes, and cleans up. keyring 3.6.3 stays
+out of the production lockfile. The `Native credentials` job of CI runs it on
+every supported OS. By hand, run it only in a disposable native store session; a
+pass on one OS does not establish the behavior of another.
 See the [acceptance register](../docs/active/remaining-plan-acceptance.md).
 
 The offline `snapshot_probe` example reads a captured body and reports bounded

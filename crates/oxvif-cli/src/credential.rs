@@ -33,36 +33,63 @@ pub struct SystemCredentialStore;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl CredentialStore for SystemCredentialStore {
     fn set(&self, reference: &str, password: &str) -> Result<(), AppError> {
-        entry(reference)?
+        entry(reference, "store")?
             .set_password(password)
             .map_err(|error| backend_error("store", error))
     }
 
     fn get(&self, reference: &str) -> Result<Option<SecretString>, AppError> {
-        match entry(reference)?.get_password() {
+        match entry(reference, "load")?.get_password() {
             Ok(password) => SecretString::new(password)
                 .map(Some)
                 .map_err(|_| AppError::credential_backend_unavailable("load")),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(backend_error("load", error)),
         }
     }
 
     fn delete(&self, reference: &str) -> Result<(), AppError> {
-        match entry(reference)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        match entry(reference, "delete")?.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(error) => Err(backend_error("delete", error)),
         }
     }
 }
 
+/// The entry of `reference` in the native store of this platform, for
+/// `operation`.
+///
+/// The store is opened for each operation and not kept, so a store that could
+/// not be reached is tried again by the next operation. On Linux opening it
+/// connects to the Secret Service, and a failure there is reported as a failure
+/// of `operation`.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-fn entry(reference: &str) -> Result<keyring::Entry, AppError> {
-    keyring::Entry::new(KEYRING_SERVICE, reference).map_err(|error| backend_error("access", error))
+fn entry(reference: &str, operation: &str) -> Result<keyring_core::Entry, AppError> {
+    use keyring_core::api::CredentialStoreApi as _;
+
+    #[cfg(windows)]
+    let (store, modifiers) = (windows_native_keyring_store::Store::new(), None);
+    #[cfg(target_os = "macos")]
+    let (store, modifiers) = (apple_native_keyring_store::keychain::Store::new(), None);
+    // keyring 3 gave each item the attribute `target = default` and searched
+    // for it. The same modifier makes this store write and find the same item,
+    // so a reference has one item whichever of the two wrote it.
+    #[cfg(target_os = "linux")]
+    let target = std::collections::HashMap::from([("target", "default")]);
+    #[cfg(target_os = "linux")]
+    let (store, modifiers) = (
+        dbus_secret_service_keyring_store::Store::new(),
+        Some(&target),
+    );
+
+    store
+        .map_err(|error| backend_error(operation, error))?
+        .build(KEYRING_SERVICE, reference, modifiers)
+        .map_err(|error| backend_error("access", error))
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-fn backend_error(operation: &str, _error: keyring::Error) -> AppError {
+fn backend_error(operation: &str, _error: keyring_core::Error) -> AppError {
     // Native errors can contain account identifiers and secret material.
     AppError::credential_backend_unavailable(operation)
 }
@@ -337,33 +364,45 @@ mod tests {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     #[test]
     fn native_backend_error_contract_does_not_echo_sensitive_context() {
+        // A failure of the platform, a store that is locked or refuses, and a
+        // reference the store does not accept. Each carries text of its own.
+        let failures = || {
+            let detail = || Box::new(std::io::Error::other("sensitive-account: sensitive-secret"));
+            [
+                keyring_core::Error::PlatformFailure(detail()),
+                keyring_core::Error::NoStorageAccess(detail()),
+                keyring_core::Error::Invalid(
+                    "sensitive-account".to_owned(),
+                    "sensitive-secret".to_owned(),
+                ),
+            ]
+        };
         for operation in ["access", "store", "load", "delete"] {
-            let raw = keyring::Error::PlatformFailure(Box::new(std::io::Error::other(
-                "sensitive-account: sensitive-secret",
-            )));
-            assert!(raw.to_string().contains("sensitive-account"));
-            assert!(raw.to_string().contains("sensitive-secret"));
-            let error = backend_error(operation, raw);
-            assert_eq!(error.code, crate::ErrorCode::CredentialUnavailable);
-            for rendered in [
-                error.to_string(),
-                format!("{error:?}"),
-                serde_json::to_string(&error).unwrap(),
-            ] {
-                assert!(!rendered.contains("sensitive-account"));
-                assert!(!rendered.contains("sensitive-secret"));
+            for raw in failures() {
+                assert!(raw.to_string().contains("sensitive-account"));
+                assert!(raw.to_string().contains("sensitive-secret"));
+                let error = backend_error(operation, raw);
+                assert_eq!(error.code, crate::ErrorCode::CredentialUnavailable);
+                for rendered in [
+                    error.to_string(),
+                    format!("{error:?}"),
+                    serde_json::to_string(&error).unwrap(),
+                ] {
+                    assert!(!rendered.contains("sensitive-account"));
+                    assert!(!rendered.contains("sensitive-secret"));
+                }
+                assert_eq!(
+                    error.message,
+                    format!("The native credential backend could not {operation} the secret.")
+                );
+                assert!(!error.retryable);
+                assert!(
+                    error
+                        .suggested_action
+                        .unwrap()
+                        .contains("plaintext fallback")
+                );
             }
-            assert_eq!(
-                error.message,
-                format!("The native credential backend could not {operation} the secret.")
-            );
-            assert!(!error.retryable);
-            assert!(
-                error
-                    .suggested_action
-                    .unwrap()
-                    .contains("plaintext fallback")
-            );
         }
     }
 
@@ -377,6 +416,12 @@ mod tests {
             .expect_err("a missing D-Bus session must be reported");
         let rendered = format!("{error:?}");
         assert_eq!(error.code, crate::ErrorCode::CredentialUnavailable);
+        // The store is opened before the entry is read. The failure is still
+        // that of the read, as it was when only the read reached the store.
+        assert_eq!(
+            error.message,
+            "The native credential backend could not load the secret."
+        );
         assert!(!rendered.contains("sensitive-account"));
         assert!(rendered.contains("Secret Service"));
         assert!(rendered.contains("plaintext fallback"));

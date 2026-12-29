@@ -1,11 +1,24 @@
 //! Opt-in native compatibility probe. Uses only a unique synthetic account.
+//!
+//! `old` is keyring 3.6.3, which the CLI used up to 0.19.0. `new` is the
+//! credential store of the CLI in this checkout.
 use std::time::{SystemTime, UNIX_EPOCH};
 
-struct Cleanup(keyring3::Entry, keyring4::Entry);
-impl Drop for Cleanup {
+use oxvif_cli::{CredentialStore, SystemCredentialStore};
+
+struct Cleanup<'a>(&'a keyring3::Entry, &'a str);
+impl Drop for Cleanup<'_> {
     fn drop(&mut self) {
         let _ = self.0.delete_credential();
-        let _ = self.1.delete_credential();
+        let _ = SystemCredentialStore.delete(self.1);
+    }
+}
+
+/// What the store of this checkout holds for `account`.
+fn new_value(account: &str, stage: &'static str) -> Result<Option<String>, &'static str> {
+    match SystemCredentialStore.get(account) {
+        Ok(secret) => Ok(secret.map(|secret| secret.expose_secret().to_owned())),
+        Err(_) => Err(stage),
     }
 }
 
@@ -16,52 +29,43 @@ fn run() -> Result<(), &'static str> {
         .as_nanos();
     let account = format!("migration-probe/{}/{nonce}", std::process::id());
     // Production identity layout, with a fresh synthetic reference only.
-    let old = keyring3::Entry::new("oxvif", &account).map_err(|_| "v3 entry")?;
-    let new = keyring4::Entry::new("oxvif", &account).map_err(|_| "v4 entry")?;
+    let old = keyring3::Entry::new("oxvif", &account).map_err(|_| "old entry")?;
+    let new = SystemCredentialStore;
     if !matches!(old.get_password(), Err(keyring3::Error::NoEntry))
-        || !matches!(new.get_password(), Err(keyring4::Error::NoEntry))
+        || new_value(&account, "new read of a fresh account")?.is_some()
     {
         return Err("fresh account must be absent in both versions");
     }
-    let entries = Cleanup(old, new);
-    entries
-        .0
-        .set_password("synthetic-v3-測試")
-        .map_err(|_| "v3 write")?;
-    if entries
-        .1
-        .get_password()
-        .map_err(|_| "v4 read of v3 entry")?
-        != "synthetic-v3-測試"
-    {
-        return Err("v3 to v4 value mismatch");
+    let _cleanup = Cleanup(&old, &account);
+    old.set_password("synthetic-old-測試")
+        .map_err(|_| "old write")?;
+    if new_value(&account, "new read of old entry")?.as_deref() != Some("synthetic-old-測試") {
+        return Err("old to new value mismatch");
     }
-    entries
-        .1
-        .set_password("synthetic-v4-更新")
-        .map_err(|_| "v4 update")?;
-    if entries.0.get_password().map_err(|_| "v3 rollback read")? != "synthetic-v4-更新" {
-        return Err("v4 to v3 value mismatch");
+    new.set(&account, "synthetic-new-更新")
+        .map_err(|_| "new update")?;
+    if old.get_password().map_err(|_| "old rollback read")? != "synthetic-new-更新" {
+        return Err("new to old value mismatch");
     }
-    entries.1.delete_credential().map_err(|_| "v4 delete")?;
-    if !matches!(entries.0.get_password(), Err(keyring3::Error::NoEntry)) {
-        return Err("v4 deletion not visible to v3");
+    new.delete(&account).map_err(|_| "new delete")?;
+    if !matches!(old.get_password(), Err(keyring3::Error::NoEntry)) {
+        return Err("new deletion not visible to old");
     }
-    entries
-        .1
-        .set_password("synthetic-v4-new")
-        .map_err(|_| "v4 create")?;
-    if entries
-        .0
-        .get_password()
-        .map_err(|_| "v3 read of v4 entry")?
-        != "synthetic-v4-new"
-    {
-        return Err("v4 creation not visible to v3");
+    new.set(&account, "synthetic-new-created")
+        .map_err(|_| "new create")?;
+    if old.get_password().map_err(|_| "old read of new entry")? != "synthetic-new-created" {
+        return Err("new creation not visible to old");
     }
-    entries.0.delete_credential().map_err(|_| "v3 delete")?;
-    if !matches!(entries.1.get_password(), Err(keyring4::Error::NoEntry))
-        || !matches!(entries.0.get_password(), Err(keyring3::Error::NoEntry))
+    // An update by the old version must change the entry the new one made,
+    // not add a second entry beside it.
+    old.set_password("synthetic-old-again")
+        .map_err(|_| "old update of new entry")?;
+    if new_value(&account, "new read after old update")?.as_deref() != Some("synthetic-old-again") {
+        return Err("old update not visible to new");
+    }
+    old.delete_credential().map_err(|_| "old delete")?;
+    if new_value(&account, "new read after old delete")?.is_some()
+        || !matches!(old.get_password(), Err(keyring3::Error::NoEntry))
     {
         return Err("cleanup verification");
     }
@@ -71,7 +75,7 @@ fn run() -> Result<(), &'static str> {
 fn main() {
     match run() {
         Ok(()) => println!(
-            "PASS: keyring 3.6.3 <-> 4.2.0 v1 facade; native create/read/update/rollback/delete; synthetic account removed"
+            "PASS: keyring 3.6.3 <-> credential store of this checkout; native create/read/update/rollback/delete; synthetic account removed"
         ),
         Err(stage) => {
             eprintln!(

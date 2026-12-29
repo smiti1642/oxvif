@@ -83,13 +83,16 @@ Keyring probe (synthetic account only; a native store write is intentional):
 python -X utf8 packaging/check_keyring_migration.py --run-native
 ```
 
-It creates an isolated Cargo project with exact keyring versions, leaves the
-production lockfile untouched, and checks v3 create → v4 read/update → v3 rollback
-read → v4 delete → v4 create → v3 read/delete → absence in both. Cleanup also runs
-on ordinary error returns. Forced process/OS termination can interrupt cleanup;
-use a disposable native session for acceptance. No existing account is enumerated
-and raw backend errors/values are withheld. Windows used native-store 1.1.0;
-the facade versus explicit-store production choice is still open.
+It creates an isolated Cargo project with exact keyring 3.6.3 beside the CLI of
+this checkout, starts from a copy of the production lockfile and leaves that
+file untouched, and checks old create → new read/update → old rollback read →
+new delete → new create → old read/update → new read → old delete → absence in
+both. Cleanup also runs on ordinary error returns. Forced process/OS termination
+can interrupt cleanup; use a disposable native session for acceptance. No
+existing account is enumerated and raw backend errors/values are withheld.
+Production uses explicit stores, not the facade
+([record of 2026-12-29](../dependency-pitfalls.md#after-0190-2026-12-29-keyring-363-to-keyring-core-11-and-one-store-per-platform)),
+and the `Native credentials` job of CI runs this probe on each supported OS.
 
 Snapshot evidence:
 

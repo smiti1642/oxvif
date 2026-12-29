@@ -115,3 +115,14 @@ major update removes the configured native/backend feature names, which explains
 the outdated tool's obsolete-feature warnings for the candidate version. Keep
 the existing credential integration until its separate migration acceptance is
 complete. No blanket dependency update or advisory suppression was performed.
+
+## Superseded, 2026-12-29
+
+[RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), filed on
+2026-12-26 against `zbus` 4.4.0, turned the three warnings above into a failing
+`cargo audit`: a vulnerability entry for a crate that the lockfile held and no
+build compiled. The reassessment condition "when the keyring migration is
+undertaken" is met. The CLI now uses `keyring-core` with one explicit store per
+platform, and `keyring` 3.6.3, `secret-service`, `zbus` and the three crates of
+the table left the lockfile. No advisory is ignored. See the
+[migration record](../dependency-pitfalls.md#after-0190-2026-12-29-keyring-363-to-keyring-core-11-and-one-store-per-platform).
