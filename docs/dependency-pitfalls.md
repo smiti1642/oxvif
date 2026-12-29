@@ -168,7 +168,7 @@ Feature unification: none of the four crates has a feature that removes an API.
 `windows-native-keyring-store` only adds `search` (and `regex`) with its default
 feature, which the CLI turns off and does not call.
 
-Checked on this change:
+Checked on this change, before the push:
 
 - `cargo audit`: zero vulnerabilities and no warning, across 380 locked
   packages. `cargo tree --workspace --all-features --target all -i zbus` now
@@ -181,18 +181,29 @@ Checked on this change:
   `system_store_unavailable_contract` without a D-Bus session. Reporting the
   failure to open the store as "access" instead of the operation turns that
   test red.
-- macOS: nothing here. The resolved graph for both Apple targets selects
-  `apple-native-keyring-store` and `security-framework` 3.7.0; CI compiles and
-  runs it.
+- macOS: not compiled. The resolved graph for both Apple targets selects
+  `apple-native-keyring-store` and `security-framework` 3.7.0.
 - Entries shared with keyring 3.6.3:
   `packaging/check_keyring_migration.py` now compares keyring 3.6.3 with
-  `SystemCredentialStore` of the checkout, so it probes the code that ships,
-  and the `Native credentials` job of CI runs it on Windows, two macOS and two
-  Linux runners. Here it was type-checked on Windows and not run. The
+  `SystemCredentialStore` of the checkout, so it probes the code that ships.
+  It was type-checked on Windows and not run. The
   [probe of 2026-09-22](#native-migration-probe-2026-09-22) passed on Windows
   with the same store configuration, `Store::new()`.
 
-Not checked here: a locked store, a store that refuses access, and a second
+CI on `ff96697`, the commit of this change (run 52511246361, 28 jobs, all
+green):
+
+- `Security audit` passes again.
+- `Native credentials` on Windows, macOS arm64, macOS Intel, Linux x86_64 and
+  Linux arm64: the lifecycle test passes, and the probe prints
+  `PASS: keyring 3.6.3 <-> credential store of this checkout` on each of the
+  five. So on every supported platform an entry of keyring 3.6.3 is the entry
+  the new store reads, updates and deletes, and the reverse. The two Linux
+  runners also pass `system_store_unavailable_contract`.
+- `MSRV` passes on Ubuntu and Windows, which is Rust 1.88 on Linux.
+- `Tests` and `CLI smoke` pass on all five runners, both macOS ones among them.
+
+Still not checked: a locked store, a store that refuses access, and a second
 operation that succeeds after a first one failed. The mapping of those errors to
 the one redacted error of the CLI is tested
 (`native_backend_error_contract_does_not_echo_sensitive_context`); the native
