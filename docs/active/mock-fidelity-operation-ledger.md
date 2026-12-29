@@ -99,6 +99,16 @@ writes and reads them back in `tests/mock_roundtrip.rs`. That proves
 the route and the shape the client reads, not the operation contract, so C stays
 TODO.
 
+SV1: the two `GetStreamUri` routes name the RTSP server of the mock, which
+serves the video of each profile ([video plan](mock-video-plan_zh.md)). Each
+reads `ProfileToken` and answers with the stream address of that profile, or
+with a fault for an unknown profile and for a profile without a video encoder.
+`tests/mock_video.rs` drives the public client through `MockServer`:
+`what_is_not_a_stream_is_refused` asserts both faults on both services, and
+`a_stream_address_plays_the_h264_its_description_announces` plays the address
+both services return. `StreamSetup` is not read, so the stream type and the
+transport a caller asks for change nothing, and C stays TODO.
+
 ## device
 
 [dispatch_device](../../src/mock/dispatch.rs) · [services/device.rs](../../src/mock/services/device.rs)
@@ -168,7 +178,7 @@ modeled assembly/capacity behavior. These slices remain partial operation accept
 | `media.GetProfile` | `media::resp_profile` | `state, operation` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2 |
 | `media.CreateProfile` | `media::handle_create_profile` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
 | `media.DeleteProfile` | `media::handle_delete_profile` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | E1,P1/PA1 |
-| `media.GetStreamUri` | `media::resp_stream_uri` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
+| `media.GetStreamUri` | `media::resp_stream_uri` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | SV1 |
 | `media.GetSnapshotUri` | `media::resp_snapshot_uri` | `base` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media.SetSynchronizationPoint` | `media::handle_set_synchronization_point` | `state, operation, false` | W26 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | B16 |
 | `media.GetVideoSources` | `media::resp_video_sources` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |
@@ -224,7 +234,7 @@ modeled assembly/capacity behavior. These slices remain partial operation accept
 | `media2.DeleteProfile` | `media2::handle_delete_profile_media2` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | E1,P1/PA1 |
 | `media2.AddConfiguration` | `media2::handle_add_configuration_media2` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
 | `media2.RemoveConfiguration` | `media2::handle_remove_configuration_media2` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
-| `media2.GetStreamUri` | `media2::resp_stream_uri_media2` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
+| `media2.GetStreamUri` | `media2::resp_stream_uri_media2` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | SV1 |
 | `media2.GetSnapshotUri` | `media2::resp_snapshot_uri_media2` | `base` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media2.SetSynchronizationPoint` | `media::handle_set_synchronization_point` | `state, operation, true` | W26 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | B16 |
 | `media2.GetVideoSourceConfigurations` | `media2::resp_video_source_configurations_media2` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |

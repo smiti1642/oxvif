@@ -87,6 +87,14 @@ R35：0.18.0 之後替出貨時沒有路由的用戶端 Action 補上的路由�
 送出，公開 client 的寫入與讀回則位於 `tests/mock_roundtrip.rs`。這證明了路由
 與 client 讀取的結構，而非操作契約，因此 C 維持 TODO。
 
+SV1：兩個 `GetStreamUri` 路由回覆 Mock 本身的 RTSP 伺服器位址，該伺服器提供每個 profile
+的影像（見[影像計畫](mock-video-plan_zh.md)）。兩者都讀取 `ProfileToken`，回覆該 profile
+的串流位址；profile 不存在，或 profile 沒有 video encoder 時回覆 Fault。
+`tests/mock_video.rs` 經 `MockServer` 驅動公開 client：`what_is_not_a_stream_is_refused`
+在兩個服務上斷言這兩種 Fault，`a_stream_address_plays_the_h264_its_description_announces`
+播放兩個服務回覆的位址。路由不讀取 `StreamSetup`，呼叫端要求的串流類型與傳輸方式不會改變
+回覆，因此 C 維持 TODO。
+
 ## device
 
 [dispatch_device](../../src/mock/dispatch.rs) · [services/device.rs](../../src/mock/services/device.rs)
@@ -155,7 +163,7 @@ profile token 政策，PA1 提供模型組裝／容量行為；這些批次仍�
 | `media.GetProfile` | `media::resp_profile` | `state, operation` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2 |
 | `media.CreateProfile` | `media::handle_create_profile` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
 | `media.DeleteProfile` | `media::handle_delete_profile` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | E1,P1/PA1 |
-| `media.GetStreamUri` | `media::resp_stream_uri` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
+| `media.GetStreamUri` | `media::resp_stream_uri` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | SV1 |
 | `media.GetSnapshotUri` | `media::resp_snapshot_uri` | `base` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media.SetSynchronizationPoint` | `media::handle_set_synchronization_point` | `state, operation, false` | W26 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | B16 |
 | `media.GetVideoSources` | `media::resp_video_sources` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |
@@ -211,7 +219,7 @@ profile token 政策，PA1 提供模型組裝／容量行為；這些批次仍�
 | `media2.DeleteProfile` | `media2::handle_delete_profile_media2` | `state, operation, effect` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | E1,P1/PA1 |
 | `media2.AddConfiguration` | `media2::handle_add_configuration_media2` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
 | `media2.RemoveConfiguration` | `media2::handle_remove_configuration_media2` | `state, body, operation, effect` | W10 | PARTIAL | PARTIAL | TODO | PARTIAL | PARTIAL | P1/P2/PA1 |
-| `media2.GetStreamUri` | `media2::resp_stream_uri_media2` | `` | W10 | TODO | TODO | TODO | TODO | TODO | - |
+| `media2.GetStreamUri` | `media2::resp_stream_uri_media2` | `state, operation` | W10 | TODO | PARTIAL | PARTIAL | PARTIAL | PARTIAL | SV1 |
 | `media2.GetSnapshotUri` | `media2::resp_snapshot_uri_media2` | `base` | W10 | TODO | TODO | TODO | TODO | TODO | - |
 | `media2.SetSynchronizationPoint` | `media::handle_set_synchronization_point` | `state, operation, true` | W26 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | B16 |
 | `media2.GetVideoSourceConfigurations` | `media2::resp_video_source_configurations_media2` | `state, operation` | W10 | PARTIAL | PARTIAL | PARTIAL | PARTIAL | PARTIAL | VS1 |

@@ -167,6 +167,14 @@ cargo test --all-features --test <file>          # each tests/<file>.rs that exe
   unit tests of the page script; no cargo command runs them, and CI does in its
   `Mock page script` job. `jsconfig.json` there makes an editor check the types
   of the script; nothing in the gate or in CI does.
+- A route of the mock (an arm of `src/mock/dispatch.rs`: a new one, another
+  handler or other arguments), an action a client sends, or a call of a reader
+  helper such as `extract_tag` under `src/mock/`: `pwsh -NoProfile -File
+  docs/active/check-mock-fidelity-inventory.ps1 -SelfTest`. It compares all
+  three with the two operation ledgers and the two source audits in
+  `docs/active/`. No cargo command runs it, not even the full gate, and CI does
+  in its `Mock inventory` job. Measured on `c30b777`: the five gate lines were
+  green and that job was red, because `GetStreamUri` had gained two arguments.
 - A doc example you touched: add `cargo test --all-features --doc <item>`.
 - **Some changes have no small set — run the full gate instead:** `src/soap/`,
   `src/transport.rs`, `src/types/mod.rs`, `src/mock/state.rs`, a public
