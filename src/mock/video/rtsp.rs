@@ -1081,9 +1081,11 @@ mod tests {
     async fn a_connection_that_does_not_play_is_closed_when_it_falls_silent() {
         let mut socket = connected().await;
         let options = "OPTIONS rtsp://127.0.0.1/mock/stream/any RTSP/1.0\r\nCSeq: 1\r\n\r\n";
+        // The server counts the silence from the request, not from its answer,
+        // so this clock starts before the request goes out.
+        let asked_at = Instant::now();
         let answer = asked(&mut socket, options).await;
         assert!(answer.starts_with("RTSP/1.0 200 OK\r\n"));
-        let asked_at = Instant::now();
         let silent = closed(&mut socket).await - asked_at;
         assert!((SHORT..SHORT + LATE).contains(&silent), "{silent:?}");
     }
@@ -1152,10 +1154,12 @@ mod tests {
         // not read: that it came is what counts.
         sleep(SHORT * 2 / 3).await;
         let report = [0x80, 201, 0, 1, 0, 0, 0, 9];
+        // The server counts the silence from when the report reaches it, so
+        // this clock starts before the report goes out.
+        let reported = Instant::now();
         rtcp.send_to(&report, ("127.0.0.1", beside))
             .await
             .expect("send");
-        let reported = Instant::now();
 
         // The stream came as datagrams all the while.
         let mut datagram = [0; 2048];
