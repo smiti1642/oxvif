@@ -1,20 +1,29 @@
 import { actions, button, cells, grid, note, row, section, select, text, value } from '../controls.mjs';
 import { h } from '../dom.mjs';
-import { operationOf } from '../format.mjs';
+import { faultName, faultOf, operationOf } from '../format.mjs';
 
 /**
- * @import { Fault, RequestLog } from '../api.mjs'
+ * @import { RequestLog } from '../api.mjs'
  * @import { Page } from './index.mjs'
  */
 
-const FAULT_CODES = ['ter:NotAuthorized', 'ter:InvalidArgVal', 'ter:ActionNotSupported', 'env:Receiver', 'env:Sender'];
+/**
+ * The faults that the form offers, each as a camera sends it: the SOAP code,
+ * and under it the ONVIF error if there is one.
+ */
+const FAULTS = [
+  'env:Sender / ter:NotAuthorized',
+  'env:Sender / ter:InvalidArgVal',
+  'env:Receiver / ter:ActionNotSupported',
+  'env:Receiver',
+  'env:Sender',
+];
 
 /**
- * The fault that the form holds. It is no part of the state of the camera, so
- * it lives here and is still there when the page is drawn again.
- * @type {Fault}
+ * What the form holds. It is no part of the state of the camera, so it lives
+ * here and is still there when the page is drawn again.
  */
-const faultForm = { action: 'GetProfiles', code: 'ter:NotAuthorized', reason: 'Injected fault' };
+const faultForm = { action: 'GetProfiles', fault: FAULTS[0], reason: 'Injected fault' };
 
 /** @type {Page} */
 export const faults = {
@@ -29,7 +38,7 @@ export const faults = {
         waiting.length
           ? grid(
               ['Operation', 'Code', 'Reason'],
-              waiting.map((fault) => cells(value(fault.action), value(fault.code), value(fault.reason))),
+              waiting.map((fault) => cells(value(fault.action), value(faultName(fault)), value(fault.reason))),
             )
           : note('No fault is waiting.'),
       );
@@ -48,10 +57,23 @@ export const faults = {
       section(
         'Inject a Fault',
         row('Operation', text(faultForm, 'action'), 'The next request whose action ends with this fails once.'),
-        row('Fault Code', select(faultForm, 'code', FAULT_CODES)),
+        row('Fault Code', select(faultForm, 'fault', FAULTS)),
         row('Reason', text(faultForm, 'reason')),
         actions(
-          button('Inject', () => send(() => api.injectFault(faultForm), 'Fault injected.'), 'primary'),
+          button(
+            'Inject',
+            () =>
+              send(
+                () =>
+                  api.injectFault({
+                    action: faultForm.action,
+                    ...faultOf(faultForm.fault),
+                    reason: faultForm.reason,
+                  }),
+                'Fault injected.',
+              ),
+            'primary',
+          ),
           button('Clear All', () => send(api.clearFaults, 'Faults cleared.')),
         ),
       ),

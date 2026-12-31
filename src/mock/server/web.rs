@@ -340,7 +340,14 @@ async fn read_faults(State(ctx): State<Arc<Ctx>>) -> Json<Value> {
         .faults
         .pending_snapshot()
         .into_iter()
-        .map(|fault| json!({"action": fault.action_suffix, "code": fault.code, "reason": fault.reason}))
+        .map(|fault| {
+            json!({
+                "action": fault.action_suffix,
+                "code": fault.code,
+                "subcode": fault.subcode,
+                "reason": fault.reason,
+            })
+        })
         .collect();
     Json(json!({ "faults": faults }))
 }
@@ -389,8 +396,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{ASSETS, PAGE, is_cross_site, merge};
-    use crate::OnvifClient;
     use crate::mock::{DeviceState, MockServer};
+    use crate::soap::SoapError;
+    use crate::{OnvifClient, OnvifError};
 
     /// What a browser adds to a request that a page of another site makes.
     const FROM_ANOTHER_SITE: &[(&str, &str)] = &[
@@ -760,7 +768,12 @@ mod tests {
         let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
         assert_eq!(
             faults["faults"],
-            json!([{"action": "GetProfiles", "code": "ter:NotAuthorized", "reason": "Waiting-92"}])
+            json!([{
+                "action": "GetProfiles",
+                "code": "ter:NotAuthorized",
+                "subcode": null,
+                "reason": "Waiting-92",
+            }])
         );
 
         // The page of the mock sends the same writes, and they happen.
@@ -790,6 +803,138 @@ mod tests {
         let (status, _, answer) = send(&server, "POST", "/onvif/device", &headers, envelope).await;
         assert_eq!(status, 200, "{answer}");
         assert!(answer.contains("kept-91"), "{answer}");
+    }
+
+    /// What a failed call of the client reports, as code, subcode and reason.
+    fn fault_of(error: OnvifError) -> (String, Option<String>, String, bool) {
+        match error {
+            OnvifError::Soap(fault) => {
+                let denied = fault.not_authorized();
+                match fault {
+                    SoapError::Fault {
+                        code,
+                        subcode,
+                        reason,
+                        ..
+                    } => (code, subcode, reason, denied),
+                    other => panic!("expected a fault, got {other:?}"),
+                }
+            }
+            other => panic!("expected a fault, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fault_with_a_subcode_is_answered_as_a_camera_answers() {
+        let server = MockServer::start().await.unwrap();
+        let client = OnvifClient::new(server.device_url());
+        let inject = |reason: &str| {
+            format!(
+                "/admin/inject_fault?action=GetHostname&code=env:Sender\
+                 &subcode=ter:NotAuthorized&reason={reason}"
+            )
+        };
+
+        let (status, _, _) = call(&server, "POST", &inject("Denied-72"), None).await;
+        assert_eq!(status, 200);
+        let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
+        assert_eq!(
+            faults["faults"],
+            json!([{
+                "action": "GetHostname",
+                "code": "env:Sender",
+                "subcode": "ter:NotAuthorized",
+                "reason": "Denied-72",
+            }])
+        );
+
+        // On the wire: the error under the SOAP code, and the status of a
+        // Sender fault.
+        let envelope = "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"><s:Body>\
+                        <tds:GetHostname xmlns:tds=\"http://www.onvif.org/ver10/device/wsdl\"/>\
+                        </s:Body></s:Envelope>";
+        let headers = [(
+            "Content-Type",
+            "application/soap+xml; charset=utf-8; \
+             action=\"http://www.onvif.org/ver10/device/wsdl/GetHostname\"",
+        )];
+        let (status, _, answer) = send(&server, "POST", "/onvif/device", &headers, envelope).await;
+        assert_eq!(status, 400);
+        assert!(
+            answer.contains(
+                "<s:Code><s:Value>env:Sender</s:Value><s:Subcode>\
+                 <s:Value>ter:NotAuthorized</s:Value></s:Subcode></s:Code>"
+            ),
+            "{answer}"
+        );
+        assert!(answer.contains(">Denied-72</s:Text>"), "{answer}");
+
+        // Through the client: the subcode is where its helpers look for it.
+        call(&server, "POST", &inject("Denied-73"), None).await;
+        assert_eq!(
+            fault_of(client.get_hostname().await.unwrap_err()),
+            (
+                "env:Sender".into(),
+                Some("ter:NotAuthorized".into()),
+                "Denied-73".into(),
+                true
+            )
+        );
+
+        // A fault without a subcode is still the flat one, with the code alone.
+        server.inject_fault("GetHostname", "ter:NotAuthorized", "Flat-74");
+        assert_eq!(
+            fault_of(client.get_hostname().await.unwrap_err()),
+            ("ter:NotAuthorized".into(), None, "Flat-74".into(), false)
+        );
+        assert_eq!(
+            client.get_hostname().await.unwrap().name,
+            Some("mock-camera".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_subcode_that_cannot_be_written_queues_nothing() {
+        const NEEDS_CODE: &str = "a subcode needs the code env:Sender or env:Receiver\n";
+        const NEEDS_NAME: &str = "the subcode must be ter:<Name>\n";
+        let server = MockServer::start().await.unwrap();
+        for (query, problem) in [
+            ("code=ter:NoProfile&subcode=ter:NotAuthorized", NEEDS_CODE),
+            (
+                "code=env:MustUnderstand&subcode=ter:NotAuthorized",
+                NEEDS_CODE,
+            ),
+            ("code=env:Sender&subcode=NotAuthorized", NEEDS_NAME),
+            (
+                "code=env:Sender&subcode=wsse:FailedAuthentication",
+                NEEDS_NAME,
+            ),
+            ("code=env:Sender&subcode=ter:", NEEDS_NAME),
+            ("code=env:Sender&subcode=ter:9Lives", NEEDS_NAME),
+            ("code=env:Sender&subcode=ter:A%3Cb", NEEDS_NAME),
+            ("code=env:Sender&subcode=", NEEDS_NAME),
+        ] {
+            let path = format!("/admin/inject_fault?action=GetHostname&{query}");
+            let (status, _, answer) = call(&server, "POST", &path, None).await;
+            assert_eq!((status, answer.as_str()), (400, problem), "{query}");
+        }
+        let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
+        assert_eq!(faults["faults"], json!([]));
+
+        // The code that an absent `code` stands for takes a subcode.
+        let path = "/admin/inject_fault?action=GetHostname&subcode=ter:Action-_.75";
+        let (status, _, _) = call(&server, "POST", path, None).await;
+        assert_eq!(status, 200);
+        let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
+        assert_eq!(
+            faults["faults"],
+            json!([{
+                "action": "GetHostname",
+                "code": "s:Receiver",
+                "subcode": "ter:Action-_.75",
+                "reason": "Injected fault",
+            }])
+        );
     }
 
     #[tokio::test]
@@ -962,7 +1107,12 @@ mod tests {
         let (_, faults) = json_of(&server, "GET", "/mock/web/faults", None).await;
         assert_eq!(
             faults["faults"],
-            json!([{"action": "GetProfiles", "code": "ter:NotAuthorized", "reason": "Injected-54"}])
+            json!([{
+                "action": "GetProfiles",
+                "code": "ter:NotAuthorized",
+                "subcode": null,
+                "reason": "Injected-54",
+            }])
         );
         OnvifClient::new(server.device_url())
             .get_hostname()

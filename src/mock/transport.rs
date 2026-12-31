@@ -113,6 +113,7 @@ impl MockTransport {
         self.faults.inject(PendingFault {
             action_suffix: action_suffix.into(),
             code: code.into(),
+            subcode: None,
             reason: reason.into(),
         });
     }

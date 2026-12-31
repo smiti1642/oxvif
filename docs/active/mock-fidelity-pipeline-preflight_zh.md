@@ -144,7 +144,7 @@ passed；default：1,112 passed；兩者均為 26 suites、5 ignored。Inventory
 | `mock/server.rs::handle_soap` | helpers::extract_action 只讀 Content-Type，缺少時成為空字串；bytes 經 lossy UTF-8 轉換；建立預設或 replay chain；所有結果皆回 HTTP 200 | W03／W07；仍需 HTTP binding 核對 |
 | `metamorph/replay.rs::MetamorphTransport::soap_post` | 使用 Chain::mock_with_extra 加入 ReplayResponder；沒有 HTTP status 層 | W03／W19 |
 | `responder.rs::Chain::{mock_with_extra,respond}` | Fault → Auth → custom／replay responders → Synthetic；第一個 Some(String) 結束處理；RequestCtx 欄位與 Responder trait 均為公開 API | W03／W06／W09／W19 |
-| `FaultResponder::respond` | FaultInjector::take_for_action 消耗 suffix-matched 項目；resp_soap_fault 對 code／reason escaping | W05／W09；不可意外改成 auth 之後才消耗 |
+| `FaultResponder::respond` | FaultInjector::take_for_action 消耗 suffix-matched 項目；resp_soap_fault 對 code／reason escaping，有 subcode 的項目由 resp_soap_fault_with_subcode 處理 | W05／W09；不可意外改成 auth 之後才消耗 |
 | `AuthResponder::respond` | auth::requires_auth 精確比對豁免 URI；validate_ws_security 以舊 extract_tag 讀四個 local name；auth_fault 使用獨立的 raw reason formatter | W08／W05；一般 Fault helper 修正不涵蓋此處 |
 | `ReplayResponder::respond` | Action 尾段分類寫入 → synthetic 執行前先使 family 失效；讀取使用 canonicalize(Key)、store.lookup(Action,key)、response_raw | W19；見 K17 |
 | `canon::canonicalize` → `write_node` | 去 namespace 的 XmlNode；mask_text／mask_attr；排序 attribute、摺疊文字；解析失敗則摺疊原始字串空白 | W19；不是嚴格 synthetic request reader |

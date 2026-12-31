@@ -64,6 +64,8 @@ test('a token or a reason cannot change the address it is sent to', async () => 
   await api.setInput('DI_0', false);
   await api.pulseInput('a b#64');
   await api.injectFault({ action: 'Get&Profiles', code: 'ter:NotAuthorized', reason: 'why = 65?' });
+  await api.injectFault({ action: 'GetUsers', code: 'env:Sender', subcode: 'ter:Not&Allowed', reason: 'r-70' });
+  await api.injectFault({ action: 'GetUsers', code: 'env:Receiver', subcode: null, reason: 'r-71' });
   assert.deepEqual(
     sent.map(({ method, path }) => `${method} ${path}`),
     [
@@ -71,12 +73,14 @@ test('a token or a reason cannot change the address it is sent to', async () => 
       'POST /mock/digital-input/DI_0/set?state=inactive',
       'POST /mock/digital-input/a%20b%2364/pulse',
       'POST /admin/inject_fault?action=Get%26Profiles&code=ter%3ANotAuthorized&reason=why+%3D+65%3F',
+      'POST /admin/inject_fault?action=GetUsers&code=env%3ASender&reason=r-70&subcode=ter%3ANot%26Allowed',
+      'POST /admin/inject_fault?action=GetUsers&code=env%3AReceiver&reason=r-71',
     ],
   );
 });
 
 test('the faults that wait come out of their envelope', async () => {
-  const waiting = [{ action: 'GetProfiles', code: 'env:Receiver', reason: 'Injected-66' }];
+  const waiting = [{ action: 'GetProfiles', code: 'env:Receiver', subcode: 'ter:Action', reason: 'Injected-66' }];
   const { api } = recording(() => Response.json({ faults: waiting }));
   assert.deepEqual(await api.readFaults(), waiting);
 });

@@ -26,7 +26,7 @@ use tokio::sync::oneshot;
 use crate::discovery::{DiscoveredDevice, new_uuid};
 use crate::mock::discovery_responder::DiscoveryResponder;
 use crate::mock::fault::{Code, Fault, MOCK_REQUEST_POLICY};
-use crate::mock::fault_injection::{FaultInjector, PendingFault};
+use crate::mock::fault_injection::{FaultInjector, PendingFault, subcode_problem};
 use crate::mock::policy::{AckOnlyOperation, AckOnlyPolicy};
 use crate::mock::request_log::{RecordedRequests, RequestLog};
 use crate::mock::responder::{Chain, RequestCtx};
@@ -534,6 +534,7 @@ impl MockServer {
         self.ctx.faults.inject(PendingFault {
             action_suffix: action_suffix.into(),
             code: code.into(),
+            subcode: None,
             reason: reason.into(),
         });
     }
@@ -674,6 +675,8 @@ async fn handle_snapshot(State(ctx): State<Arc<Ctx>>) -> impl IntoResponse {
 /// `POST /admin/inject_fault?action=<suffix>&code=<faultcode>&reason=<text>` —
 /// test-only helper for non-Rust harnesses (Rust callers use
 /// [`MockServer::inject_fault`]). No auth: the server binds to 127.0.0.1.
+/// With `&subcode=ter:<Name>` and the code `env:Sender` or `env:Receiver`, the
+/// Fault has the ONVIF error under the SOAP code, as a camera sends it.
 async fn handle_inject_fault(
     State(ctx): State<Arc<Ctx>>,
     Query(params): Query<HashMap<String, String>>,
@@ -689,6 +692,13 @@ async fn handle_inject_fault(
         .get("code")
         .cloned()
         .unwrap_or_else(|| "s:Receiver".to_string());
+    let subcode = params.get("subcode").cloned();
+    if let Some(problem) = subcode
+        .as_deref()
+        .and_then(|subcode| subcode_problem(&code, subcode))
+    {
+        return (StatusCode::BAD_REQUEST, format!("{problem}\n"));
+    }
     let reason = params
         .get("reason")
         .cloned()
@@ -696,6 +706,7 @@ async fn handle_inject_fault(
     ctx.faults.inject(PendingFault {
         action_suffix,
         code,
+        subcode,
         reason,
     });
     (StatusCode::OK, "fault injected\n".to_string())

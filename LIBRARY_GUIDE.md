@@ -2216,7 +2216,7 @@ pass via `OnvifClient::with_transport(Arc::new(..))`:
 | `.device_url()` / `.base_url()` / `.port()` | Connection info for `OnvifClient` / `OnvifSession` |
 | `.device()` / `.inject_fault(..)` / `.clear_faults()` | Same as `MockTransport` |
 
-HTTP extras: `GET /mock/snapshot.jpg`, `POST /admin/inject_fault?action=&code=&reason=`, `POST /admin/clear_faults`.
+HTTP extras: `GET /mock/snapshot.jpg`, `POST /admin/inject_fault?action=&code=&subcode=&reason=`, `POST /admin/clear_faults`.
 
 **`MockState`** — shared device state (seed / assert / persist):
 

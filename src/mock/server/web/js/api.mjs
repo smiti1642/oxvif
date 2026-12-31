@@ -3,7 +3,14 @@
 
 /** @import { DeviceState, Snapshot } from './store.mjs' */
 
-/** @typedef {{ action: string, code: string, reason: string }} Fault */
+/**
+ * @typedef {object} Fault
+ * @property {string} action
+ * @property {string} code
+ * @property {string | null} [subcode] The ONVIF error under the code, as a
+ *   camera sends one. A fault without it is the code alone.
+ * @property {string} reason
+ */
 
 /**
  * @typedef {object} RequestLog
@@ -103,7 +110,11 @@ export function createApi(send = fetch) {
     /** @returns {Promise<Fault[]>} The faults that wait for a request. */
     readFaults: async () => (await call('GET', '/mock/web/faults')).faults,
     /** @param {Fault} fault */
-    injectFault: (fault) => call('POST', `/admin/inject_fault?${new URLSearchParams(fault)}`),
+    injectFault: ({ action, code, subcode, reason }) => {
+      const query = new URLSearchParams({ action, code, reason });
+      if (subcode) query.set('subcode', subcode);
+      return call('POST', `/admin/inject_fault?${query}`);
+    },
     clearFaults: () => call('POST', '/admin/clear_faults'),
 
     /** @returns {Promise<RequestLog>} */

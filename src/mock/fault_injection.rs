@@ -4,7 +4,9 @@
 //! to arm a single-shot SOAP Fault keyed by action suffix. The next
 //! matching ONVIF call consumes the entry and the mock returns that
 //! Fault instead of the canned success response. `POST /admin/clear_faults`
-//! drops all pending entries (e.g. between test fixtures).
+//! drops all pending entries (e.g. between test fixtures). With
+//! `&subcode=ter:...` the Fault has that ONVIF error under its SOAP code,
+//! which is the shape a camera sends.
 //!
 //! Faults are intentionally *not* persisted; this is ephemeral test
 //! state that lives alongside but separate from the device's TOML state.
@@ -21,9 +23,34 @@ pub struct PendingFault {
     /// SOAP 1.2 fault code, e.g. `"ter:NotAuthorized"` /
     /// `"ter:InvalidArgs"` / `"s:Receiver"`.
     pub code: String,
+    /// The ONVIF error under `code`, e.g. `"ter:NotAuthorized"` under
+    /// `"env:Sender"`, which is how a camera sends one. `None` gives the
+    /// flat Fault that has `code` alone. [`subcode_problem`] says which
+    /// pairs can be written.
+    pub subcode: Option<String>,
     /// Human-readable reason text. Surfaces in the consumer side as
     /// part of the SOAP fault Reason/Text element.
     pub reason: String,
+}
+
+/// Why a Fault cannot have `subcode` under `code`, or `None` if it can. The
+/// envelope of the mock binds `env:` and `s:` to SOAP and `ter:` to the ONVIF
+/// errors, so a name with another prefix would be bound to nothing.
+pub fn subcode_problem(code: &str, subcode: &str) -> Option<&'static str> {
+    if !matches!(
+        code,
+        "env:Sender" | "env:Receiver" | "s:Sender" | "s:Receiver"
+    ) {
+        return Some("a subcode needs the code env:Sender or env:Receiver");
+    }
+    let mut name = subcode.strip_prefix("ter:").unwrap_or_default().chars();
+    let starts = name
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    if !starts || !name.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) {
+        return Some("the subcode must be ter:<Name>");
+    }
+    None
 }
 
 pub struct FaultInjector {

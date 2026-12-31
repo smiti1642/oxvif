@@ -1507,7 +1507,7 @@ Single-shot and consumed on first match. `MockTransport` has the same pair.
 
 | Endpoint | Method | Parameters |
 |---|---|---|
-| `/admin/inject_fault` | POST | `action` (**required**), `code` (default `s:Receiver`), `reason` (default `Injected fault`) |
+| `/admin/inject_fault` | POST | `action` (**required**), `code` (default `s:Receiver`), `subcode` (optional), `reason` (default `Injected fault`) |
 | `/admin/clear_faults` | POST | — |
 | `/mock/snapshot.jpg` | GET | Generated BMP (`Content-Type: image/bmp`), despite the `.jpg` path |
 | `/mock/digital-input/{token}/pulse` | POST | Fires an event, then reverts |
@@ -1515,6 +1515,16 @@ Single-shot and consumed on first match. `MockTransport` has the same pair.
 
 A missing `action` returns `400`. These exist so a non-Rust client can drive
 failure paths.
+
+Without `subcode` the Fault is flat: `code` is its only code. A code that is no
+SOAP code, such as `ter:NotAuthorized`, is then answered with HTTP `200`. A
+camera sends an ONVIF error under a SOAP code instead. To get that shape, give
+both: `code=env:Sender&subcode=ter:NotAuthorized` answers `400`, with
+`ter:NotAuthorized` as `Code/Subcode/Value`, which is where
+`SoapError::not_authorized` looks. With a `subcode`, `code` must be `env:Sender`
+or `env:Receiver` (`s:` works too) and `subcode` a `ter:` name; anything else
+returns `400` and queues nothing. `MockServer::inject_fault` and
+`MockTransport::inject_fault` queue the flat Fault.
 
 **There is no authentication on `/admin`.** Bind the mock to loopback (the
 default) and do not expose it. The one caller that is refused is a page of
@@ -1552,7 +1562,8 @@ pattern, with the RTSP address of each profile under it, and setup pages for
 identity, network, DNS, ports, video encoders,
 imaging, OSD, PTZ positions and presets, alarm inputs and outputs, users and time.
 A value that is saved there is what the next ONVIF read returns, and event
-subscriptions stay. The page also triggers an alarm input, queues a fault, shows
+subscriptions stay. The page also triggers an alarm input, queues a fault in the
+shape a camera sends it ([10.2](#102-over-http-mock-server-only)), shows
 the recorded requests, exports and imports the whole state, and returns to the
 state the server started with.
 
@@ -1565,7 +1576,7 @@ The page uses these endpoints, and a test can call them too:
 | `/mock/web/state` | PATCH | A JSON merge patch (RFC 7396) of the state: objects merge, arrays are replaced. A result that is no valid state changes nothing and gets `422` with the reason. |
 | `/mock/web/state` | PUT | A whole state. The camera behaves as if it had been restarted with it, like `MockState::replace`. |
 | `/mock/web/reset` | POST | Back to the state at startup. Waiting faults and recorded requests are dropped. |
-| `/mock/web/faults` | GET | The faults that wait for a request. |
+| `/mock/web/faults` | GET | The faults that wait for a request, each with `action`, `code`, `subcode` (`null` for a flat Fault) and `reason`. |
 | `/mock/web/requests` | GET, DELETE | The latest 100 recorded requests, or `"recording": false`. DELETE drops them. |
 
 Like `/admin`, **the page asks for no login**, also on a server that enforces

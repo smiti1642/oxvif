@@ -55,6 +55,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   too. Its answers allow no content from elsewhere and no frame around the page.
   See the
   [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#104-settings-page-mock-server-only).
+- Mock server: `/admin/inject_fault` takes `subcode`. With
+  `code=env:Sender&subcode=ter:NotAuthorized` the Fault has the ONVIF error under
+  the SOAP code and the HTTP status of that code, as a camera answers, and
+  `SoapError::not_authorized` is true for it. The settings page queues its faults
+  this way. Without `subcode` the Fault is flat, as before. See the
+  [Mock reference](https://github.com/smiti1642/oxvif/blob/master/docs/mock-server.md#102-over-http-mock-server-only).
 - Mock server: `MockServerBuilder::record_requests`, `MockServer::requests` and
   `clear_requests`, `MockServer::set_digital_input` and `pulse_digital_input`, and
   `MockState::replace`, which gives a running device another state as if it had been

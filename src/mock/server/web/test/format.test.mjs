@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clock, duration, operationOf, stateFileName } from '../js/format.mjs';
+import { clock, duration, faultName, faultOf, operationOf, stateFileName } from '../js/format.mjs';
 
 test('clock writes a time in UTC, to the second', () => {
   assert.equal(clock(0), '1970-01-01 00:00:00 UTC');
@@ -27,4 +27,15 @@ test('the name of an exported state keeps only plain characters of the hostname'
 test('an operation is the end of its action', () => {
   assert.equal(operationOf('http://www.onvif.org/ver10/media/wsdl/GetProfiles'), 'GetProfiles');
   assert.equal(operationOf('Unqualified-34'), 'Unqualified-34');
+});
+
+test('a fault is named by its code and the subcode under it', () => {
+  assert.equal(faultName({ code: 'env:Sender', subcode: 'ter:Denied-35' }), 'env:Sender / ter:Denied-35');
+  assert.equal(faultName({ code: 'ter:Flat-36', subcode: null }), 'ter:Flat-36');
+  assert.equal(faultName({ code: 'env:Receiver' }), 'env:Receiver');
+});
+
+test('the name of a fault gives its parts back', () => {
+  assert.deepEqual(faultOf('env:Receiver / ter:Missing-37'), { code: 'env:Receiver', subcode: 'ter:Missing-37' });
+  assert.deepEqual(faultOf('env:Sender'), { code: 'env:Sender' });
 });

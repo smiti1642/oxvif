@@ -60,12 +60,32 @@ pub fn resp_empty(prefix: &str, tag: &str) -> String {
 /// This compatibility helper does not manufacture an ONVIF subcode hierarchy.
 /// Operation-specific structured-fault migration is tracked separately.
 pub fn resp_soap_fault(code: &str, reason: &str) -> String {
+    fault_envelope(code, None, reason)
+}
+
+/// Return a SOAP 1.2 Fault with one subcode under its code, as a camera sends
+/// an ONVIF error. The envelope binds `env:` and `s:` for the code and `ter:`
+/// for the subcode. The caller checks that the names use those prefixes, with
+/// `fault_injection::subcode_problem`.
+pub fn resp_soap_fault_with_subcode(code: &str, subcode: &str, reason: &str) -> String {
+    fault_envelope(code, Some(subcode), reason)
+}
+
+fn fault_envelope(code: &str, subcode: Option<&str>, reason: &str) -> String {
     let code = crate::types::xml_escape(code);
+    let subcode = subcode
+        .map(|name| {
+            format!(
+                "<s:Subcode><s:Value>{}</s:Value></s:Subcode>",
+                crate::types::xml_escape(name)
+            )
+        })
+        .unwrap_or_default();
     let reason = crate::types::xml_escape(reason);
     soap(
         r#"xmlns:env="http://www.w3.org/2003/05/soap-envelope" xmlns:ter="http://www.onvif.org/ver10/error""#,
         &format!(
-            r#"<s:Fault><s:Code><s:Value>{code}</s:Value></s:Code><s:Reason><s:Text xml:lang="en">{reason}</s:Text></s:Reason></s:Fault>"#
+            r#"<s:Fault><s:Code><s:Value>{code}</s:Value>{subcode}</s:Code><s:Reason><s:Text xml:lang="en">{reason}</s:Text></s:Reason></s:Fault>"#
         ),
     )
 }

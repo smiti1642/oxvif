@@ -949,7 +949,7 @@ server.clear_faults();
 
 | Endpoint | Method | 參數 |
 |---|---|---|
-| `/admin/inject_fault` | POST | 必要 `action`；`code` 預設 `s:Receiver`；`reason` 預設 `Injected fault` |
+| `/admin/inject_fault` | POST | 必要 `action`；`code` 預設 `s:Receiver`；選用 `subcode`；`reason` 預設 `Injected fault` |
 | `/admin/clear_faults` | POST | 無 |
 | `/mock/snapshot.jpg` | GET | 產生 BMP（`Content-Type: image/bmp`），雖然 path 為 `.jpg` |
 | `/mock/digital-input/{token}/pulse` | POST | 觸發 event 後還原 |
@@ -957,6 +957,14 @@ server.clear_faults();
 
 缺少 `action` 會回傳 `400`。`/admin` **沒有驗證機制**；請維持預設 loopback binding，切勿對外暴露。
 唯一會被拒絕的呼叫者，是瀏覽器裡其他網站的頁面；見[設定頁面](#104-設定頁面僅-mock-server)。
+
+沒有 `subcode` 時，Fault 是扁平的：`code` 是唯一的 code。此時若 `code` 不是 SOAP code（例如
+`ter:NotAuthorized`），回應的 HTTP 狀態是 `200`。真的攝影機會把 ONVIF 錯誤放在 SOAP code 底下。
+要得到這種格式，兩個參數都要給：`code=env:Sender&subcode=ter:NotAuthorized` 回應 `400`，
+`ter:NotAuthorized` 位於 `Code/Subcode/Value`，也就是 `SoapError::not_authorized` 讀取的位置。
+有 `subcode` 時，`code` 必須是 `env:Sender` 或 `env:Receiver`（`s:` 也可以），`subcode` 必須是
+`ter:` 開頭的名稱；其他組合回傳 `400`，不會排入任何 Fault。`MockServer::inject_fault` 與
+`MockTransport::inject_fault` 排入的是扁平 Fault。
 
 `oxvif serve --mock` 以 JSON 提供相同及更多的功能，並需要 token；見[由測試控制](http-service_zh.md#由測試控制)。
 人工操作可以改用[設定頁面](#104-設定頁面僅-mock-server)。
@@ -983,7 +991,7 @@ digital-input 端點相同。
 用瀏覽器開啟 mock 攝影機的位址（`server.base_url()`）。Mock 和真的攝影機一樣提供設定頁面：即時畫面
 （內容是測試圖樣，下方列出各 profile 的 RTSP 位址），以及識別資訊、網路、DNS、連接埠、影像編碼、影像設定、OSD、PTZ 位置與預設點、
 警報輸入與輸出、使用者、時間等設定頁。在頁面上儲存的值，就是下一次 ONVIF 讀取得到的值；event
-subscription 不受影響。頁面也能觸發警報輸入、排入 Fault、查看請求紀錄、匯出與匯入完整狀態，以及回到
+subscription 不受影響。頁面也能觸發警報輸入、以攝影機的格式排入 Fault（見 [10.2](#102-http-api僅-mock-server)）、查看請求紀錄、匯出與匯入完整狀態，以及回到
 server 啟動時的狀態。
 
 頁面使用以下端點，測試程式也可以直接呼叫：
@@ -995,7 +1003,7 @@ server 啟動時的狀態。
 | `/mock/web/state` | PATCH | 對狀態套用 JSON merge patch（RFC 7396）：物件逐欄合併，陣列整個取代。結果不是合法狀態時不做任何變更，回傳 `422` 與原因。 |
 | `/mock/web/state` | PUT | 完整狀態。攝影機的行為如同以該狀態重新開機，與 `MockState::replace` 相同。 |
 | `/mock/web/reset` | POST | 回到啟動時的狀態，並清除等待中的 Fault 與請求紀錄。 |
-| `/mock/web/faults` | GET | 等待請求的 Fault。 |
+| `/mock/web/faults` | GET | 等待請求的 Fault，每筆有 `action`、`code`、`subcode`（扁平 Fault 為 `null`）與 `reason`。 |
 | `/mock/web/requests` | GET、DELETE | 最近 100 筆請求紀錄，或 `"recording": false`。DELETE 會清除紀錄。 |
 
 和 `/admin` 一樣，**頁面不需要登入**，即使 server 對 ONVIF 請求強制驗證也是如此。狀態文件是這個 oxvif

@@ -4,6 +4,7 @@ const DAY_S = 86400;
 const HOUR_S = 3600;
 const MINUTE_S = 60;
 const FILE_NAME_LENGTH = 64;
+const FAULT_PARTS = ' / ';
 
 /**
  * A point in time as `2026-12-24 08:05:39 UTC`.
@@ -43,4 +44,23 @@ export function stateFileName(hostname) {
  */
 export function operationOf(action) {
   return action.slice(action.lastIndexOf('/') + 1);
+}
+
+/**
+ * A fault as the page names it: `env:Sender / ter:NotAuthorized`, or the code
+ * alone for a fault without a subcode.
+ * @param {{ code: string, subcode?: string | null }} fault
+ */
+export function faultName({ code, subcode }) {
+  return subcode ? `${code}${FAULT_PARTS}${subcode}` : code;
+}
+
+/**
+ * The code and the subcode out of a name that `faultName` wrote.
+ * @param {string} name
+ * @returns {{ code: string, subcode?: string }}
+ */
+export function faultOf(name) {
+  const [code, subcode] = name.split(FAULT_PARTS);
+  return subcode ? { code, subcode } : { code };
 }

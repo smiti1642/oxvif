@@ -2033,7 +2033,7 @@ async fn standalone_server() -> Result<(), oxvif::OnvifError> {
 | `.device_url()` / `.base_url()` / `.port()` | 供 `OnvifClient` / `OnvifSession` 使用的連線資訊 |
 | `.device()` / `.inject_fault(..)` / `.clear_faults()` | 與 `MockTransport` 相同 |
 
-HTTP 額外端點：`GET /mock/snapshot.jpg`、`POST /admin/inject_fault?action=&code=&reason=`、`POST /admin/clear_faults`。
+HTTP 額外端點：`GET /mock/snapshot.jpg`、`POST /admin/inject_fault?action=&code=&subcode=&reason=`、`POST /admin/clear_faults`。
 
 **`MockState`**：共用的裝置狀態（設定／斷言／持久化）：
 

@@ -144,7 +144,10 @@ impl Responder for FaultResponder {
     async fn respond(&self, ctx: &RequestCtx<'_>) -> Option<String> {
         self.faults
             .take_for_action(ctx.action)
-            .map(|f| helpers::resp_soap_fault(&f.code, &f.reason))
+            .map(|f| match &f.subcode {
+                Some(subcode) => helpers::resp_soap_fault_with_subcode(&f.code, subcode, &f.reason),
+                None => helpers::resp_soap_fault(&f.code, &f.reason),
+            })
     }
 }
 
@@ -335,6 +338,7 @@ mod tests {
                 faults.inject(PendingFault {
                     action_suffix: "DeleteProfile".into(),
                     code: "env:Receiver".into(),
+                    subcode: None,
                     reason: "effect-gate-832".into(),
                 });
             }
@@ -424,6 +428,7 @@ mod tests {
         faults.inject(PendingFault {
             action_suffix: "GetDeviceInformation".into(),
             code: "ter:NotAuthorized".into(),
+            subcode: None,
             reason: "nope".into(),
         });
         let chain = Chain::default_mock(faults, false, Default::default());
@@ -457,6 +462,7 @@ mod tests {
         faults.inject(PendingFault {
             action_suffix: "GetDeviceInformation".into(),
             code: "env:Receiver".into(),
+            subcode: None,
             reason: "pipeline-order-731 <&>".into(),
         });
         let seen = Arc::new(Mutex::new(Vec::new()));
