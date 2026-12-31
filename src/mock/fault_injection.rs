@@ -25,7 +25,7 @@ pub struct PendingFault {
     pub code: String,
     /// The ONVIF error under `code`, e.g. `"ter:NotAuthorized"` under
     /// `"env:Sender"`, which is how a camera sends one. `None` gives the
-    /// flat Fault that has `code` alone. [`subcode_problem`] says which
+    /// flat Fault that has `code` alone. `subcode_problem` says which
     /// pairs can be written.
     pub subcode: Option<String>,
     /// Human-readable reason text. Surfaces in the consumer side as
@@ -36,6 +36,7 @@ pub struct PendingFault {
 /// Why a Fault cannot have `subcode` under `code`, or `None` if it can. The
 /// envelope of the mock binds `env:` and `s:` to SOAP and `ter:` to the ONVIF
 /// errors, so a name with another prefix would be bound to nothing.
+#[cfg(feature = "mock-server")]
 pub fn subcode_problem(code: &str, subcode: &str) -> Option<&'static str> {
     if !matches!(
         code,

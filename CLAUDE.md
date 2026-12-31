@@ -247,7 +247,7 @@ done
 **All must print 0.** The two per-commit clippy lines cover exactly two of the
 1,024 feature combinations this crate's ten features allow, and a warning that
 lives only in one of the other 1,022 is invisible to the whole gate. That is
-not hypothetical — **three instances so far, all the same shape**: an item used
+not hypothetical — **four instances so far, all the same shape**: an item used
 only under a *narrower* feature than the one gating its module.
 
 | found in | symptom | fix |
@@ -255,6 +255,7 @@ only under a *narrower* feature than the one gating its module.
 | `8031ab0` | `use std::sync::Arc` in `ptz_tests.rs`, sole consumer `#[cfg(feature = "mock")]` | gate the import |
 | 0.15.0 | `redact::scrub_url_userinfo` dead under `--features health` (module is `mock` **or** `health`; only recorders use it) | `#[cfg(feature = "mock")]` on the fn + its test |
 | 0.15.0 | `use crate::metamorph::SurfaceOp` in `record.rs` tests, sole consumer `#[cfg(feature = "mock-server")]` | gate the import |
+| 0.20.0, before publishing | `fault_injection::subcode_problem` dead under `--features mock` and `--features metamorph` (module is `mock`; only the server calls it) | `#[cfg(feature = "mock-server")]` on the fn |
 
 The tell is a module gated on `any(feature = A, feature = B)`, or a test module
 whose only user of an import is itself gated. Too slow for every commit (~11
