@@ -1,13 +1,13 @@
-# 遷移至 oxvif 0.19
+# 遷移至 oxvif 0.20
 
 [English](migration.md) | [繁體中文](migration_zh.md)
 
-本指南適用於從 0.8 以後任一版本升級至 oxvif 0.19。內容依變更所涉及的 API
-範圍整理，而非依版本順序，列出 0.9.0 至 0.19 的所有原始碼不相容變更，並指出哪些
+本指南適用於從 0.8 以後任一版本升級至 oxvif 0.20。內容依變更所涉及的 API
+範圍整理，而非依版本順序，列出 0.9.0 至 0.20 的所有原始碼不相容變更，並指出哪些
 自行實作的替代做法已可由 oxvif 取代。逐版紀錄請見 [changelog](../CHANGELOG.md)。
 
 每項變更都標示其所屬版本。若目前使用 0.12，可略過所有 0.12 以前（含）的變更。
-oxvif 0.19 需要 Rust 1.88 或更新版本。
+oxvif 0.20 需要 Rust 1.88 或更新版本。
 
 | 章節 | 內容 |
 | --- | --- |
@@ -57,6 +57,8 @@ oxvif 0.19 需要 Rust 1.88 或更新版本。
 | 0.18.0 | `ExecutionOptions` 新增三個欄位 | [oxvif-cli 函式庫](#oxvif-cli-函式庫) |
 | 0.19.0 | 五個錯誤 enum 改為 `#[non_exhaustive]` | [錯誤處理](#錯誤處理) |
 | 0.19.0 | Mock 裝置的音訊項目增加，並提供 Analytics 服務 | [mock 與 mock-server](#mock-與-mock-server) |
+| 0.20.0 | Mock 的串流位址改在自己的 RTSP 伺服器上，並提供設定頁面 | [mock 與 mock-server](#mock-與-mock-server) |
+| 0.20.0 | `CommandId` 新增 `Serve` | [oxvif-cli 函式庫](#oxvif-cli-函式庫) |
 
 ## 錯誤處理
 
@@ -327,7 +329,7 @@ token 放在 struct 內。請改用上方範例。
 
 ## 事件與裝置探索
 
-0.9.0 至 0.19 之間，這兩組 API 都沒有原始碼不相容變更。可以移除的自行實作見
+0.9.0 至 0.20 之間，這兩組 API 都沒有原始碼不相容變更。可以移除的自行實作見
 [可由 oxvif 取代的自行實作](#可由-oxvif-取代的自行實作)：受管理的事件訂閱（0.18）
 與對位址清單進行探測（0.19）。另有兩項行為說明：
 
@@ -384,12 +386,19 @@ token 放在 struct 內。請改用上方範例。
   `ADC_2`），`GetServices` 列出十個服務，包括 Analytics。事件 `Seek` 與錄影匯出
   只有在測試以 `AckOnlyOperation::EventsSeek` 或 `AckOnlyOperation::RecordingExport`
   明確選用時才會回應。
+- **0.20。** Rust API 沒有變更；以下是測試可能斷言過的回應。`GetStreamUri` 回應
+  `rtsp://<host>:<RTSP port>/mock/stream/<ProfileToken>`，不再對所有 token 回應同一個固定位址；
+  不存在的 profile 會得到 `ter:NoProfile` Fault。`MockServer` 另外監聽第二個 TCP 埠供 RTSP 使用，
+  `GET /` 回應設定頁面而不是 `404`。`mock-server` feature 另外啟用 `serde_json`、`rtsp-types` 與
+  `digest_auth`。範例 `mock_fleet_serve` 已移除；`oxvif serve --mock` 讀取相同的 manifest，
+  但裝置 ID 必須是小寫。
 
 ### oxvif-cli 函式庫
 
 - **0.17。** 在互動式探索清單中，跳至第一筆符合項目改用 `gg`，不再是 `g`。
 - **0.18。** `ExecutionOptions` 新增 `soap_auth`、`media_service` 與
   `rtsp_probe`。Struct literal 請以 `..Default::default()` 結尾。
+- **0.20。** `CommandId` 新增 `Serve`。列出所有 variant 的 `match` 需要補上對應的 arm。
 
 ## 可由 oxvif 取代的自行實作
 

@@ -327,7 +327,7 @@ uses it.
 When the service accepts requests, it prints one line to standard output:
 
 ```json
-{"event":"ready","mode":"gateway","url":"http://127.0.0.1:8787","version":"0.19.0"}
+{"event":"ready","mode":"gateway","url":"http://127.0.0.1:8787","version":"0.20.0"}
 ```
 
 Read `url` from it when you use port 0. Startup errors appear in the format

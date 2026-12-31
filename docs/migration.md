@@ -1,15 +1,15 @@
-# Migrating to oxvif 0.19
+# Migrating to oxvif 0.20
 
 [English](migration.md) | [繁體中文](migration_zh.md)
 
-This guide is for upgrading to oxvif 0.19 from any release since 0.8. It lists
-every source-breaking change from 0.9.0 to 0.19 by the part of the API it
+This guide is for upgrading to oxvif 0.20 from any release since 0.8. It lists
+every source-breaking change from 0.9.0 to 0.20 by the part of the API it
 touches, not by release, and names the workarounds that oxvif now makes
 unnecessary. The [changelog](../CHANGELOG.md) keeps the release-by-release
 record.
 
 Every change carries the release that made it. Coming from 0.12, skip every
-change from 0.12 or earlier. oxvif 0.19 needs Rust 1.88 or newer.
+change from 0.12 or earlier. oxvif 0.20 needs Rust 1.88 or newer.
 
 | Section | Covers |
 | --- | --- |
@@ -59,6 +59,8 @@ change from 0.12 or earlier. oxvif 0.19 needs Rust 1.88 or newer.
 | 0.18.0 | `ExecutionOptions` gained three fields | [CLI library](#cli-library-oxvif-cli) |
 | 0.19.0 | Five error enums are `#[non_exhaustive]` | [Error handling](#error-handling) |
 | 0.19.0 | The mock device has more audio entries and an Analytics service | [Mock](#mock-mock-and-mock-server) |
+| 0.20.0 | The mock gives stream addresses on its own RTSP server and serves a page | [Mock](#mock-mock-and-mock-server) |
+| 0.20.0 | `CommandId` gained `Serve` | [CLI library](#cli-library-oxvif-cli) |
 
 ## Error handling
 
@@ -347,7 +349,7 @@ fields `v4` and `v6` and puts the token inside the struct. Use the one above.
 
 ## Events and discovery
 
-Neither API had a source-breaking change from 0.9.0 to 0.19. What you can now
+Neither API had a source-breaking change from 0.9.0 to 0.20. What you can now
 drop is in [You wrote X; now use Y](#you-wrote-x-now-use-y): managed event
 subscriptions (0.18) and probing a list of addresses (0.19). Two behaviour
 notes:
@@ -412,6 +414,14 @@ The [mock device reference](mock-server.md) has the details.
   included. Events `Seek` and recording exports answer only when the test
   opts in with `AckOnlyOperation::EventsSeek` or
   `AckOnlyOperation::RecordingExport`.
+- **0.20.** No Rust API changed; these are answers a test may have asserted.
+  `GetStreamUri` answers `rtsp://<host>:<RTSP port>/mock/stream/<ProfileToken>`
+  instead of one fixed address for every token, and faults with `ter:NoProfile`
+  for a profile that does not exist. A `MockServer` listens on a second TCP
+  port, for RTSP, and answers `GET /` with a settings page instead of `404`.
+  The `mock-server` feature also enables `serde_json`, `rtsp-types` and
+  `digest_auth`. The example `mock_fleet_serve` is gone; `oxvif serve --mock`
+  takes the same manifests, with lowercase device IDs.
 
 ### CLI library (`oxvif-cli`)
 
@@ -419,6 +429,8 @@ The [mock device reference](mock-server.md) has the details.
   `gg` instead of `g`.
 - **0.18.** `ExecutionOptions` gained `soap_auth`, `media_service` and
   `rtsp_probe`. End a struct literal with `..Default::default()`.
+- **0.20.** `CommandId` gained `Serve`. A `match` that names every variant
+  needs an arm for it.
 
 ## You wrote X; now use Y
 

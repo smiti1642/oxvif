@@ -145,6 +145,8 @@
 //!   `examples/healthcheck.rs --baseline <file.json>`.
 //! - **`mock`** / **`mock-server`** — a built-in mock ONVIF device for
 //!   unit-testing client code without a camera (see the `mock` module).
+//!   `mock-server` serves it over HTTP, with a settings page for a browser and
+//!   video over RTSP.
 //!   The `mock` feature also exposes `fixtures::CapturingTransport` /
 //!   `fixtures::FixtureTransport` for recording real-camera exchanges
 //!   into `tests/fixtures/<vendor>-<model>/` and replaying them in tests
@@ -334,7 +336,7 @@
 //! only for receipt-only workflows; no corresponding device effects are modeled.
 //!
 //! ```ignore
-//! // Cargo.toml:  oxvif = { version = "0.19", features = ["mock"] }
+//! // Cargo.toml:  oxvif = { version = "0.20", features = ["mock"] }
 //! use std::sync::Arc;
 //! use oxvif::{OnvifClient, mock::MockTransport};
 //!

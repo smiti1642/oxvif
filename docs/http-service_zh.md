@@ -293,7 +293,7 @@ curl -H "$AUTH" -H "Content-Type: application/json" \
 服務可以接受請求時，會在標準輸出印出一行：
 
 ```json
-{"event":"ready","mode":"gateway","url":"http://127.0.0.1:8787","version":"0.19.0"}
+{"event":"ready","mode":"gateway","url":"http://127.0.0.1:8787","version":"0.20.0"}
 ```
 
 使用埠 0 時，從這一行的 `url` 取得實際位址。啟動失敗時，錯誤以 `--output` 選擇的格式輸出，結束碼

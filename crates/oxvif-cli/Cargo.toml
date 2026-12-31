@@ -33,7 +33,7 @@ futures-core = "0.3"
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["http1", "server-graceful", "service", "tokio"] }
 ipnet = "2.11"
-oxvif = { version = "0.19.0", path = "../..", features = ["health", "mock-server", "serde"] }
+oxvif = { version = "0.20.0", path = "../..", features = ["health", "mock-server", "serde"] }
 percent-encoding = "2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

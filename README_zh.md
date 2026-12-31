@@ -34,6 +34,10 @@ library 與命令列工具，涵蓋裝置探索、裝置管理、Media1／Media2
 
 ## 安裝
 
+**0.20.0** 新增 `oxvif serve`：以唯讀的 HTTP/JSON 服務提供攝影機資料，供不是用 Rust 寫的後端使用，
+也可以改為提供模擬攝影機，供任何語言的測試套件使用。Mock 攝影機現在有瀏覽器設定頁面與 RTSP 影像。
+函式庫的 Rust API 沒有變更；Mock 回應不同的地方見[發行說明](https://github.com/smiti1642/oxvif/blob/v0.20.0/docs/releases/0.20.0_zh.md)。
+
 **0.19.0** 讓舊版使用者更容易升級：遷移指南涵蓋 0.9.0 以來所有原始碼不相容的變更；
 錯誤 enum 之後新增 variant 不會再破壞你的 `match`；可對一組位址清單進行探索；
 快速開始範例也能用於只提供 Media2 的攝影機。 [發行與升級說明](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)
@@ -163,7 +167,7 @@ operation，不會被宣稱為已實作。
 
 ```toml
 [dev-dependencies]
-oxvif = { version = "0.19", features = ["mock"] }
+oxvif = { version = "0.20", features = ["mock"] }
 ```
 
 ```rust
@@ -208,7 +212,7 @@ ONVIF 裝置差異很大，因此相容性宣稱以實測證據為準，不會�
 推論。歡迎提供經過敏感資料清理的其他實機報告。
 
 CLI 提供版本化的 JSON 與 JSONL 輸出。相容性變更與平台測試見
-[0.19.0 發布說明](https://github.com/smiti1642/oxvif/blob/v0.19.0/docs/releases/0.19.0_zh.md)；
+[0.20.0 發布說明](https://github.com/smiti1642/oxvif/blob/v0.20.0/docs/releases/0.20.0_zh.md)；
 CLI 裝置指令的實機驗證範圍見
 [0.18.0 發布說明](https://github.com/smiti1642/oxvif/blob/v0.18.0/docs/releases/0.18.0_zh.md)。
 

@@ -34,6 +34,7 @@ with the top-level [`README.md`](../README.md), the
 | [`support.md`](support.md) | Versioned support boundaries for the Rust library and CLI beta, including OS, credential, schema, TLS, camera-evidence, and commercial-claim limits. |
 | [`support_zh.md`](support_zh.md) | **支援與相容性政策（繁體中文）** — the Traditional Chinese counterpart to the support policy. |
 | [`releases/`](releases/) | Version-specific release notes and verification evidence. Entries marked unreleased describe staging, not public availability. |
+| [0.20.0 release notes](releases/0.20.0.md) · [繁體中文](releases/0.20.0_zh.md) | HTTP service, Mock settings page and Mock video notes for the 0.20.0 candidate. Not released. |
 | [0.19.0 release notes](releases/0.19.0.md) · [繁體中文](releases/0.19.0_zh.md) | Rust upgrade, discovery and Mock notes for 0.19.0, released 2026-12-18. CLI unchanged. |
 | [0.18.0 release notes](releases/0.18.0.md) · [繁體中文](releases/0.18.0_zh.md) | CLI, Rust and Mock upgrade notes for 0.18.0, released 2026-11-19. |
 | [0.17.1 security patch](releases/0.17.1.md) · [繁體中文](releases/0.17.1_zh.md) | Security-only release based on 0.17.0; later master features shipped in 0.18.0. |
@@ -114,7 +115,7 @@ existing users reach what 0.18 already ships. A1–A7 shipped in 0.19.0
 | [`cli-shareable-diagnostics-plan_zh.md`](active/cli-shareable-diagnostics-plan_zh.md) (Traditional Chinese only) | Shareable `diagnose --share` / `config validate --share` reports shipped in 0.18.0 (`c7590b6`). Linux/macOS binary-redirection checks and multi-vendor acceptance remain. |
 | [`recording-replay-seek-plan_zh.md`](active/recording-replay-seek-plan_zh.md) (Traditional Chinese only) | Absolute-time Replay and same-session seek: R1–R3 shipped in 0.18.0 (`0b7ae54`). R4 real-device acceptance awaits a camera or NVR with a playable H.264 recording. |
 | [`http-service-plan_zh.md`](active/http-service-plan_zh.md) (Traditional Chinese only) | All stages delivered, not released: `oxvif serve`, a read-only HTTP/JSON gateway over registered cameras, with an exclusive `--mock` mode for test suites. Lists what to confirm before the release. |
-| [`mock-video-plan_zh.md`](active/mock-video-plan_zh.md) (Traditional Chinese only) | In progress: video from a mock camera over RTSP, either a built-in changing test picture or the user's own H.264/H.265 file, without a video encoder. The trial (V0) is done. |
+| [`mock-video-plan_zh.md`](active/mock-video-plan_zh.md) (Traditional Chinese only) | V0 to V5 delivered, not released: video from a mock camera over RTSP, either a built-in changing test picture or the user's own H.264/H.265 file, without a video encoder. The test with OxDM is open. |
 
 ## `done/` — completed plans
 

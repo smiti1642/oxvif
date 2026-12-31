@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 | Range | Releases |
 | --- | --- |
-| Next | [Unreleased](#unreleased) |
+| Candidate | [0.20.0](#0200) |
 | Latest | [0.19.0](#0190---2026-12-18) |
 | Previous | [0.18.0](#0180---2026-11-19) |
 | 0.17 series | [0.17.1](#0171---2026-10-23) · [0.17.0](#0170---2026-09-14) |
@@ -20,7 +20,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [0.20.0]
+
+[0.20.0 release notes](https://github.com/smiti1642/oxvif/blob/v0.20.0/docs/releases/0.20.0.md) · [繁體中文](https://github.com/smiti1642/oxvif/blob/v0.20.0/docs/releases/0.20.0_zh.md)
 
 ### Added
 
@@ -107,11 +109,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `oxvif-cli` now contains axum and the mock server.
+- `oxvif-cli` now contains axum and the mock server. In its library, `CommandId`
+  gained `Serve`; a `match` that names every variant needs an arm for it.
 - The `mock-server` feature now enables `serde_json`, for the settings page.
 - `GET /` on a `MockServer` answers with the settings page instead of `404`.
 - A `MockServer` listens on a second TCP port, for RTSP, on the address of the
-  first. The `mock-server` feature now enables `rtsp-types` for it.
+  first. The `mock-server` feature now enables `rtsp-types` and `digest_auth`
+  for it.
 - Mock server: `GetStreamUri` answers `rtsp://<host>:<RTSP port>/mock/stream/<ProfileToken>`
   on both media services. It answered `rtsp://127.0.0.1:554/mock/stream` on Media1
   and `rtsp://127.0.0.1:554/mock/h265` on Media2, for any token. A profile that
